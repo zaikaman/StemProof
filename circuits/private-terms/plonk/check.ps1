@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [switch]$SkipBindings,
-    [switch]$SkipContractBuild
+    [switch]$SkipContractBuild,
+    [switch]$SkipSmartAccount
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
@@ -14,7 +15,7 @@ try {
     # The compiled checkout tests sign browser orders via packages/stellar/src/permission.ts.
     if (!$SkipBindings) { ./scripts/build-bindings.ps1 }
     # The PLONK feature also enables tests against the public and private-offer WASMs.
-    if (!$SkipContractBuild) { ./scripts/build-contract.ps1 -Check }
+    if (!$SkipContractBuild) { ./scripts/build-contract.ps1 -Check -SkipSmartAccount:$SkipSmartAccount }
     ./circuits/private-terms/build.ps1
     node circuits/private-terms/plonk/check.mjs
     $env:PLONK_WASM = "$PWD/target/v4/stemproof_arrangement_checkout.wasm"

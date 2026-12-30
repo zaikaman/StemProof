@@ -104,6 +104,8 @@ jobs:
           fi
           bundle_root="$(dirname "$(dirname "$bin_path")")"
           cp -a "$bundle_root/." "$kani_dir/"
+          ln -sfn "$kani_dir/bin/kani-driver" "$kani_dir/bin/cargo-kani"
+          ln -sfn "$kani_dir/bin/kani-driver" "$kani_dir/bin/kani"
           ln -sfn "$HOME/.rustup/toolchains/${KANI_TOOLCHAIN}-x86_64-unknown-linux-gnu" "$kani_dir/toolchain"
 
       - name: Cache Cargo registry and Kani target artifacts
@@ -123,6 +125,8 @@ jobs:
           export RUSTUP_TOOLCHAIN="${KANI_TOOLCHAIN}-x86_64-unknown-linux-gnu"
           export PATH="$HOME/.rustup/toolchains/${RUSTUP_TOOLCHAIN}/bin:$HOME/.kani/kani-${KANI_VERSION}/bin:$PATH"
           export CARGO="$HOME/.rustup/toolchains/${RUSTUP_TOOLCHAIN}/bin/cargo"
+          ln -sfn "$HOME/.kani/kani-${KANI_VERSION}/bin/kani-driver" "$HOME/.kani/kani-${KANI_VERSION}/bin/cargo-kani"
+          ln -sfn "$HOME/.kani/kani-${KANI_VERSION}/bin/kani-driver" "$HOME/.kani/kani-${KANI_VERSION}/bin/kani"
           ln -sfn "$HOME/.rustup/toolchains/${RUSTUP_TOOLCHAIN}" "$HOME/.kani/kani-${KANI_VERSION}/toolchain"
           cargo kani --version
           node scripts/verify-kani-mutations.mjs --package "${{ matrix.package }}"

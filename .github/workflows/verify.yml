@@ -39,7 +39,7 @@ jobs:
       - name: Cache Cargo registry and build artifacts
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          shared-key: windows-release-v2
+          shared-key: windows-release-v3
           cache-on-failure: true
       - name: Cache pinned build tools
         id: tools-cache
@@ -105,6 +105,7 @@ jobs:
         env:
           CARGO_NET_OFFLINE: 'true'
           STEMPROOF_SPLIT_CI: '1'
+          STEMPROOF_SKIP_COMPILED: '1'
         run: node scripts/quality.mjs --windows-ci
       - name: Check release transaction references and fixture checksums
         run: node scripts/fixtures/index.mjs --check
@@ -281,6 +282,14 @@ jobs:
             writeFileSync('dist/quality/reproduce-cli-partial.json', JSON.stringify({ commit, dirty, autocrlf, status: dirty ? 'failed' : 'passed', ms: Number(process.env.REPRO_MS), artifacts }, null, 2) + '\n');
             if (dirty) throw Error('CLI build modified source files');
           "
+      - name: Upload independent CLI binary for SDK/web rebuild
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: repro-cli-exe
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+          path: dist/stemproof.exe
       - name: Upload independent CLI rebuild hash
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -291,24 +300,22 @@ jobs:
           if-no-files-found: warn
           path: dist/quality/reproduce-cli-partial.json
 
-  reproduce-wasm-web:
+  reproduce-wasm-only:
     if: github.ref == 'refs/heads/main'
     runs-on: windows-2025
     defaults:
       run:
         shell: pwsh
     steps:
-      - name: Exercise opposite line endings for independent WASM and web rebuild
+      - name: Exercise opposite line endings for independent WASM rebuild
         run: git config --global core.autocrlf false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
-          cache: pnpm
       - name: Restore Rust toolchain
         id: rustup-cache
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -333,13 +340,7 @@ jobs:
         with:
           path: ~\AppData\Local\StemProof\tools\bin
           key: tools-windows-stellar-30.0.1-wasm-bindgen-0.2.130-v1
-      - name: Restore Playwright headless shell
-        id: pw-cache
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ~\AppData\Local\ms-playwright
-          key: playwright-windows-shell-${{ hashFiles('pnpm-lock.yaml') }}
-      - name: Ensure locked dependencies and build tools
+      - name: Ensure locked Cargo deps and wasm-bindgen
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $false
@@ -349,7 +350,6 @@ jobs:
             cargo fetch --locked
           }
           $PSNativeCommandUseErrorActionPreference = $true
-          pnpm install --frozen-lockfile --prefer-offline
           $tools = New-Item -ItemType Directory -Force "$env:LOCALAPPDATA/StemProof/tools/bin"
           if (!(Test-Path -LiteralPath "$tools/wasm-bindgen.exe")) {
             $archive = 'wasm-bindgen-0.2.130-x86_64-pc-windows-msvc.tar.gz'
@@ -362,17 +362,58 @@ jobs:
             tar -xzf $archivePath -C $extractDir
             Get-ChildItem $extractDir -Filter wasm-bindgen.exe -File -Recurse | Select-Object -First 1 | Copy-Item -Destination $tools -Force
           }
-      - name: Install offline browser test runtime
-        if: steps.pw-cache.outputs.cache-hit != 'true'
-        run: pnpm exec playwright install --only-shell chromium
-      - name: Rebuild WASM, SDK, web, and offline artifacts cleanly
+      - name: Rebuild browser WASM cleanly
         env:
           CARGO_NET_OFFLINE: 'true'
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          $start = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
           ./scripts/build-bindings.ps1 -OnlyWasm
+      - name: Upload independent browser WASM bindings
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: repro-wasm-generated
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+          path: generated
+
+  reproduce-sdk-web:
+    needs: [reproduce-cli, reproduce-wasm-only]
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Exercise opposite line endings for independent SDK and web rebuild
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - name: Download independent CLI binary
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: repro-cli-exe
+          path: dist
+      - name: Download independent browser WASM bindings
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: repro-wasm-generated
+          path: generated
+      - name: Install locked pnpm dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline
+      - name: Rebuild SDK, web, and offline artifacts cleanly
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $start = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
           $logDir = New-Item -ItemType Directory -Force 'target/repro-logs'
           $tracks = @(
             @{ Name = 'sdk'; Cmd = "node scripts/build-sdk.mjs; node scripts/fixtures/replay-arrangement.mjs; node scripts/check-sdk.mjs" },
@@ -433,6 +474,7 @@ jobs:
           fetch-depth: 1
           sparse-checkout: |
             .cargo
+            .config
             contracts
             crates
             third-party
@@ -812,6 +854,7 @@ jobs:
       - name: Run Rust formatting, Clippy, tests, coverage, and invariants
         env:
           CARGO_NET_OFFLINE: 'true'
+          CARGO_PROFILE_RELEASE_LTO: 'false'
         run: node scripts/quality.mjs --rust-ci
       - name: Upload Rust quality partial
         if: always()
@@ -943,7 +986,49 @@ jobs:
       - name: Rebuild PLONK parameters and verify Testnet checkout evidence
         env:
           CARGO_NET_OFFLINE: 'true'
-        run: ./circuits/private-terms/plonk/check.ps1 -SkipBindings
+        run: ./circuits/private-terms/plonk/check.ps1 -SkipBindings -SkipSmartAccount
+      - name: Run compiled arrangement contract checks
+        env:
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          $log = cargo test --locked --offline -p stemproof-arrangement-checkout --features private-offers compiled --profile contract-tests 2>&1 | Out-String
+          $exit = $LASTEXITCODE
+          $ms = [int]$sw.ElapsedMilliseconds
+          Write-Host $log
+          $env:CC_EXIT = "$exit"
+          $env:CC_MS = "$ms"
+          $env:CC_LOG = $log
+          node --input-type=module -e "
+            import { mkdirSync, writeFileSync } from 'node:fs';
+            const exit = Number(process.env.CC_EXIT);
+            const log = process.env.CC_LOG ?? '';
+            const names = ['compiled_exact_transfer_authorization', 'compiled_settlement_rollback_and_replay', 'browser_signature_settles_on_compiled_candidate'];
+            const ok = exit === 0 && names.every(n => log.includes('::' + n + ' ... ok'));
+            const row = {
+              name: 'Compiled arrangement contracts',
+              command: 'cargo test --locked --offline -p stemproof-arrangement-checkout --features private-offers compiled --profile contract-tests',
+              required: true,
+              exit,
+              ms: Number(process.env.CC_MS),
+              status: ok ? 'passed' : 'failed',
+              summary: ok ? 'Both optimized variants checked for exact transfer authorization, settlement, rollback, replay and private permissions' : 'Compiled arrangement contract checks failed',
+            };
+            mkdirSync('dist/quality', { recursive: true });
+            writeFileSync('dist/quality/compiled-contracts-partial.json', JSON.stringify({ checks: [row] }, null, 2) + '\n');
+            if (!ok) process.exitCode = 1;
+          "
+      - name: Upload compiled contracts partial
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: compiled-contracts-partial
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: warn
+          path: dist/quality/compiled-contracts-partial.json
 
   fleet-rehearsal:
     if: github.ref == 'refs/heads/main'
@@ -1365,18 +1450,12 @@ jobs:
         include:
           - { id: checkout-0, package: stemproof-checkout, shard: '0/2', save_tools: true, save_cargo: true, cache_key: linux-mutants-v3-checkout }
           - { id: checkout-1, package: stemproof-checkout, shard: '1/2', cache_key: linux-mutants-v3-checkout }
-          - { id: arrangement-0, package: stemproof-arrangement-checkout, shard: '0/12', save_cargo: true, cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-1, package: stemproof-arrangement-checkout, shard: '1/12', cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-2, package: stemproof-arrangement-checkout, shard: '2/12', cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-3, package: stemproof-arrangement-checkout, shard: '3/12', cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-4, package: stemproof-arrangement-checkout, shard: '4/12', cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-5, package: stemproof-arrangement-checkout, shard: '5/12', cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-6, package: stemproof-arrangement-checkout, shard: '6/12', cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-7, package: stemproof-arrangement-checkout, shard: '7/12', cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-8, package: stemproof-arrangement-checkout, shard: '8/12', cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-9, package: stemproof-arrangement-checkout, shard: '9/12', cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-10, package: stemproof-arrangement-checkout, shard: '10/12', cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-11, package: stemproof-arrangement-checkout, shard: '11/12', cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-0, package: stemproof-arrangement-checkout, shard: '0/6', save_cargo: true, cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-1, package: stemproof-arrangement-checkout, shard: '1/6', cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-2, package: stemproof-arrangement-checkout, shard: '2/6', cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-3, package: stemproof-arrangement-checkout, shard: '3/6', cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-4, package: stemproof-arrangement-checkout, shard: '4/6', cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-5, package: stemproof-arrangement-checkout, shard: '5/6', cache_key: linux-mutants-v3-arrangement }
           - { id: policy-0, package: stemproof-verification, shard: '0/4', file: crates/verification/src/policy.rs, cache_key: linux-mutants-v3-verification, save_cargo: true }
           - { id: policy-1, package: stemproof-verification, shard: '1/4', file: crates/verification/src/policy.rs, cache_key: linux-mutants-v3-verification }
           - { id: policy-2, package: stemproof-verification, shard: '2/4', file: crates/verification/src/policy.rs, cache_key: linux-mutants-v3-verification }
@@ -1400,6 +1479,7 @@ jobs:
         with:
           sparse-checkout: |
             .cargo
+            .config
             contracts
             crates
             third-party
@@ -1674,37 +1754,36 @@ jobs:
           - id: editions-1
             mutate: apps/studio/src/catalog/editions.ts
             end_before: 'const fadeIn ='
-          - id: editions-2
-            mutate: apps/studio/src/catalog/editions.ts
-            start_at: 'const fadeIn ='
-            end_before: 'export const editRights ='
-          - id: editions-3
-            mutate: apps/studio/src/catalog/editions.ts
-            start_at: 'export const editRights ='
+          - id: brief-3-editions-2
+            pack: brief-3-editions-2
+          - id: payouts-editions-3
+            pack: payouts-editions-3
           - id: compatibility-1
             mutate: apps/studio/src/catalog/compatibility.ts
             end_before: 'export function scoreCandidate('
           - id: compatibility-2
             mutate: apps/studio/src/catalog/compatibility.ts
             start_at: 'export function scoreCandidate('
-          - id: brief-1
+          - id: brief-1a
             mutate: apps/studio/src/catalog/brief.ts
+            end_before: 'if (typeof record.campaignId !=='
+          - id: brief-1b
+            mutate: apps/studio/src/catalog/brief.ts
+            start_at: 'if (typeof record.campaignId !=='
             end_before: 'if (record.useCode !== 1'
           - id: brief-2
             mutate: apps/studio/src/catalog/brief.ts
             start_at: 'if (record.useCode !== 1'
             end_before: 'export async function readBriefFile('
-          - id: brief-3
-            mutate: apps/studio/src/catalog/brief.ts
-            start_at: 'export async function readBriefFile('
-            end_before: 'if (input.imported) {'
           - id: brief-4
             mutate: apps/studio/src/catalog/brief.ts
             start_at: 'if (input.imported) {'
-          - id: orders-money
+          - id: orders-money-1
             mutate: apps/studio/src/orders/money.ts
-          - id: dashboard-payouts
-            mutate: apps/studio/src/dashboard/payouts.ts
+            end_before: 'export function parseAssetAmount('
+          - id: orders-money-2
+            mutate: apps/studio/src/orders/money.ts
+            start_at: 'export function parseAssetAmount('
           - id: studio-recut
             mutate: apps/studio/src/recut/cut.ts,apps/studio/src/recut/open.ts
     defaults:
@@ -1731,33 +1810,57 @@ jobs:
           pnpm install --frozen-lockfile --prefer-offline
       - name: Run TypeScript mutation shard ${{ matrix.id }}
         env:
-          STRYKER_REPORT_FILE: dist/quality/mutation/ts-mutation-${{ matrix.id }}.json
           MUTATE: ${{ matrix.mutate }}
           START_AT: ${{ matrix.start_at }}
           END_BEFORE: ${{ matrix.end_before }}
         run: |
-          $scope = $env:MUTATE
-          if ($env:START_AT -or $env:END_BEFORE) {
-            # Keep ranges contiguous and include new functions appended to the file.
-            $lines = Get-Content -LiteralPath $scope
-            $first = 1
-            $last = $lines.Count
-            if ($env:START_AT) {
-              $hit = @($lines | Select-String -SimpleMatch $env:START_AT)
-              if ($hit.Count -ne 1) { throw "Missing or ambiguous start boundary in $scope" }
-              $first = $hit[0].LineNumber
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $jobs = switch ('${{ matrix.pack }}') {
+            'brief-3-editions-2' {
+              @(
+                @{ id = 'brief-3'; mutate = 'apps/studio/src/catalog/brief.ts'; startAt = 'export async function readBriefFile('; endBefore = 'if (input.imported) {' },
+                @{ id = 'editions-2'; mutate = 'apps/studio/src/catalog/editions.ts'; startAt = 'const fadeIn ='; endBefore = 'export const editRights =' }
+              )
             }
-            if ($env:END_BEFORE) {
-              $hit = @($lines | Select-String -SimpleMatch $env:END_BEFORE)
-              if ($hit.Count -ne 1) { throw "Missing or ambiguous end boundary in $scope" }
-              $last = $hit[0].LineNumber - 1
+            'payouts-editions-3' {
+              @(
+                @{ id = 'dashboard-payouts'; mutate = 'apps/studio/src/dashboard/payouts.ts' },
+                @{ id = 'editions-3'; mutate = 'apps/studio/src/catalog/editions.ts'; startAt = 'export const editRights =' }
+              )
             }
-            if ($first -gt $last) { throw "Invalid range $first-$last in $scope" }
-            $scope += ":$first-$last"
+            default {
+              @(
+                @{ id = '${{ matrix.id }}'; mutate = $env:MUTATE; startAt = $env:START_AT; endBefore = $env:END_BEFORE }
+              )
+            }
           }
-          pnpm exec stryker run stryker.config.mjs --mutate $scope
-      - name: Upload TypeScript mutation shard
-        if: always()
+          foreach ($job in $jobs) {
+            $scope = $job.mutate
+            if ($job.startAt -or $job.endBefore) {
+              # Keep ranges contiguous and include new functions appended to the file.
+              $lines = Get-Content -LiteralPath $scope
+              $first = 1
+              $last = $lines.Count
+              if ($job.startAt) {
+                $hit = @($lines | Select-String -SimpleMatch $job.startAt)
+                if ($hit.Count -ne 1) { throw "Missing or ambiguous start boundary in $scope" }
+                $first = $hit[0].LineNumber
+              }
+              if ($job.endBefore) {
+                $hit = @($lines | Select-String -SimpleMatch $job.endBefore)
+                if ($hit.Count -ne 1) { throw "Missing or ambiguous end boundary in $scope" }
+                $last = $hit[0].LineNumber - 1
+              }
+              if ($first -gt $last) { throw "Invalid range $first-$last in $scope" }
+              $scope += ":$first-$last"
+            }
+            $env:STRYKER_REPORT_FILE = "dist/quality/mutation/ts-mutation-$($job.id).json"
+            pnpm exec stryker run stryker.config.mjs --mutate $scope
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+      - name: Upload TypeScript mutation shard (single)
+        if: always() && !matrix.pack
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mutation-ts-${{ matrix.id }}
@@ -1765,10 +1868,46 @@ jobs:
           compression-level: 1
           if-no-files-found: error
           path: dist/quality/mutation/ts-mutation-${{ matrix.id }}.json
+      - name: Upload brief-3 shard
+        if: always() && matrix.pack == 'brief-3-editions-2'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mutation-ts-brief-3
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+          path: dist/quality/mutation/ts-mutation-brief-3.json
+      - name: Upload editions-2 shard
+        if: always() && matrix.pack == 'brief-3-editions-2'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mutation-ts-editions-2
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+          path: dist/quality/mutation/ts-mutation-editions-2.json
+      - name: Upload dashboard-payouts shard
+        if: always() && matrix.pack == 'payouts-editions-3'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mutation-ts-dashboard-payouts
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+          path: dist/quality/mutation/ts-mutation-dashboard-payouts.json
+      - name: Upload editions-3 shard
+        if: always() && matrix.pack == 'payouts-editions-3'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mutation-ts-editions-3
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+          path: dist/quality/mutation/ts-mutation-editions-3.json
 
   quality-report:
     if: "!cancelled() && github.ref == 'refs/heads/main'"
-    needs: [build-windows, reproduce-cli, reproduce-wasm-web, reproduce-contracts, plonk-checks, fleet-rehearsal, security, build-web, rust-checks, judge-demo, vitest, playwright, coverage-report, workspace, mutation-rust, mutation-ts, collector]
+    needs: [build-windows, reproduce-cli, reproduce-wasm-only, reproduce-sdk-web, reproduce-contracts, plonk-checks, fleet-rehearsal, security, build-web, rust-checks, judge-demo, vitest, playwright, coverage-report, workspace, mutation-rust, mutation-ts, collector]
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -1820,7 +1959,7 @@ jobs:
           if (Test-Path target/partials/windows-quality-partial) {
             Copy-Item target/partials/windows-quality-partial/* dist -Recurse -Force
           }
-          foreach ($name in 'rust-quality', 'reproduce-cli', 'reproduce-wasm-web', 'reproduce-contracts', 'security') {
+          foreach ($name in 'rust-quality', 'reproduce-cli', 'reproduce-wasm-web', 'reproduce-contracts', 'security', 'compiled-contracts') {
             $partial = "target/partials/$name-partial"
             if (Test-Path $partial) { Copy-Item "$partial/*" dist/quality -Recurse -Force }
           }

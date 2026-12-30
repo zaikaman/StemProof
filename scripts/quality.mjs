@@ -283,6 +283,7 @@ if (rustCi) {
   if (report.status !== 'passed') process.exitCode = 1
 } else if (windowsCi) {
   const splitCi = process.env.STEMPROOF_SPLIT_CI === '1'
+  const skipCompiled = process.env.STEMPROOF_SKIP_COMPILED === '1'
   check('Source identity', row => {
     const commit = value('git rev-parse HEAD')
     const status = run('git status --porcelain=v1 --untracked-files=all')
@@ -306,7 +307,7 @@ if (rustCi) {
   // The native test harness reads the optimized WASM only at runtime.
   const [build, harness] = await Promise.all([
     checkAsync('Production build and SDK replay', 'build', 'pnpm build'),
-    checkAsync('Compile contract test harness', 'compile-contracts', compiledCommand + ' --no-run'),
+    ...(!skipCompiled ? [checkAsync('Compile contract test harness', 'compile-contracts', compiledCommand + ' --no-run')] : [Promise.resolve(null)]),
     checkAsync('Quality report tests', 'quality-tests', 'node --test scripts/quality.test.mjs scripts/mutation-merge.test.mjs'),
     checkAsync('TypeScript lint', 'lint', 'pnpm --silent lint --format json', collectLint),
   ])
@@ -316,8 +317,8 @@ if (rustCi) {
   }
   let parityAssertions = []
   await Promise.all([
-    checkAsync('Compiled arrangement contracts', 'compiled-contracts', compiledCommand,
-      collectCompiledContracts, { needs: build.status === 'passed' ? harness : build }),
+    ...(!skipCompiled ? [checkAsync('Compiled arrangement contracts', 'compiled-contracts', compiledCommand,
+      collectCompiledContracts, { needs: build.status === 'passed' ? harness : build })] : []),
     ...(!splitCi ? [
       checkAsync('Dependency and secret scans', 'audit', 'node scripts/security.mjs', collectAudit),
       checkAsync('Independent rebuild', 'reproduce', 'pwsh -NoProfile -File scripts/reproduce-build.ps1', row => {
