@@ -11,6 +11,9 @@ const rustCi = process.argv.includes('--rust-ci')
 const windowsCi = process.argv.includes('--windows-ci')
 const skipCosts = process.argv.includes('--skip-costs')
 const skipLint = process.argv.includes('--skip-lint')
+const testToolIdx = process.argv.indexOf('--rust-test-tool')
+const rustTestTool = testToolIdx >= 0 ? process.argv[testToolIdx + 1] : 'cargo'
+if (!['cargo', 'nextest'].includes(rustTestTool)) throw Error('Invalid --rust-test-tool value')
 if (rustCi && windowsCi) throw Error('Specify at most one of --rust-ci or --windows-ci')
 
 const output = 'dist/quality'
@@ -142,9 +145,12 @@ const suite = 'pwsh -NoProfile -File scripts/test.ps1 -Suite '
 
 function parseRustTests(row, log) {
   const contracts = invariants(log)
-  const count = result => [...log.matchAll(new RegExp('^test .+ \\.\\.\\. ' + result + '\\r?$', 'gm'))].length
-  row.passed = count('ok')
-  row.failed = count('FAILED')
+  const cargoCount = result => [...log.matchAll(new RegExp('^test .+ \\.\\.\\. ' + result + '\\r?$', 'gm'))].length
+  const nextestCount = result => [...log.matchAll(new RegExp('^\\s*' + result + '\\s+\\[\\s*[\\d.]+s\\](?:\\s+\\(\\s*\\d+\\/\\d+\\))?\\s+\\S+\\s+\\S+\\s*$', 'gm'))].length
+  const cargoPassed = cargoCount('ok')
+  const cargoFailed = cargoCount('FAILED')
+  row.passed = cargoPassed || nextestCount('PASS')
+  row.failed = cargoFailed || nextestCount('(?:FAIL|TIMEOUT|LEAK)')
   row.summary = row.passed + ' passed, ' + row.failed + ' failed'
   if (row.failed) row.status = 'failed'
   else if (row.exit === 0 && !row.passed) row.status = 'unavailable'
@@ -213,7 +219,8 @@ function finishRustChecks(rustTests, contracts, { skipCosts = false } = {}) {
 
 function runRustChecks({ skipCosts = false } = {}) {
   let contracts = invariants('')
-  const rustTests = command('Rust tests', suite + 'cargo -Coverage', (row, log) => {
+  const toolArg = rustTestTool === 'nextest' ? ' -TestTool nextest' : ''
+  const rustTests = command('Rust tests', suite + 'cargo -Coverage' + toolArg, (row, log) => {
     contracts = parseRustTests(row, log)
   })
   return finishRustChecks(rustTests, contracts, { skipCosts })

@@ -23,14 +23,29 @@ export function invariants(log) {
     'test_atomicity::reused_id_cannot_replace_another_digest',
   ]
   const rows = []
+  const isCargo = log.split(/^[ \t]*Running /m).some(part => part.startsWith('unittests '))
   for (const contract of ['stemproof_checkout', 'stemproof_arrangement_checkout']) {
-    const suite = log.split(/^[ \t]*Running /m).find(part => part.startsWith('unittests ') && part.split('\n')[0].includes(contract + '-'))
-    for (const test of tests) {
-      const matches = suite?.split(/\r?\n/).filter(line => line.startsWith('test ' + test + ' ... '))
-      const result = matches?.length === 1 ? matches[0] : undefined
-      const status = !result ? 'unavailable' : result.endsWith(' ok') ? 'passed'
-        : result.includes(' ... ignored') ? 'skipped' : 'failed'
-      rows.push({ contract, test, status })
+    const pkg = contract.replaceAll('_', '-')
+    if (isCargo) {
+      const suite = log.split(/^[ \t]*Running /m).find(part => part.startsWith('unittests ') && part.split('\n')[0].includes(contract + '-'))
+      for (const test of tests) {
+        const matches = suite?.split(/\r?\n/).filter(line => line.startsWith('test ' + test + ' ... '))
+        const result = matches?.length === 1 ? matches[0] : undefined
+        const status = !result ? 'unavailable' : result.endsWith(' ok') ? 'passed'
+          : result.includes(' ... ignored') ? 'skipped' : 'failed'
+        rows.push({ contract, test, status })
+      }
+    } else {
+      const lines = log.split(/\r?\n/)
+      for (const test of tests) {
+        const escaped = test.replaceAll(':', '\\:')
+        const re = new RegExp('^\\s*(PASS|FAIL|SKIP|TIMEOUT|LEAK)\\s+\\[\\s*[\\d.]+s\\](?:\\s+\\(\\s*\\d+\\/\\d+\\))?\\s+' + pkg + '(?:::[^\\s]+)?\\s+' + escaped + '\\s*$')
+        const matches = lines.map(line => re.exec(line)?.[1]).filter(Boolean)
+        const result = matches.length === 1 ? matches[0] : undefined
+        const status = !result ? 'unavailable' : result === 'PASS' ? 'passed'
+          : result === 'SKIP' ? 'skipped' : 'failed'
+        rows.push({ contract, test, status })
+      }
     }
   }
   return rows

@@ -939,10 +939,11 @@ jobs:
         with:
           path: |
             ~/.local/share/stemproof-tools/bin/cargo-llvm-cov
+            ~/.local/share/stemproof-tools/bin/cargo-nextest
             ~/.local/share/stemproof-tools/bin/stellar
             ~/.local/share/stemproof-tools/bin/ld.mold
             ~/.local/share/stemproof-tools/mold
-          key: tools-linux-rust-checks-v1
+          key: tools-linux-rust-checks-v2
       - name: Ensure locked Cargo deps and Linux check tools
         run: |
           $ErrorActionPreference = 'Stop'
@@ -964,6 +965,13 @@ jobs:
             Get-ChildItem $env:RUNNER_TEMP -Filter cargo-llvm-cov -File -Recurse | Select-Object -First 1 | Copy-Item -Destination $tools -Force
             chmod +x "$tools/cargo-llvm-cov"
           }
+          if (!(Test-Path -LiteralPath "$tools/cargo-nextest")) {
+            $archive = 'cargo-nextest-0.9.155-x86_64-unknown-linux-gnu.tar.gz'
+            Invoke-WebRequest "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.155/$archive" -OutFile "$env:RUNNER_TEMP/$archive"
+            if ((Get-FileHash "$env:RUNNER_TEMP/$archive" -Algorithm SHA256).Hash.ToLowerInvariant() -ne '57a03a92e0777006803c182d1008645f63970ee1a6ccba205f06ae9971d3ded3') { throw 'Tool hash mismatch for cargo-nextest' }
+            tar -xzf "$env:RUNNER_TEMP/$archive" -C $tools cargo-nextest
+            chmod +x "$tools/cargo-nextest"
+          }
           if (!(Test-Path -LiteralPath "$tools/stellar")) {
             $archive = 'stellar-cli-30.0.1-x86_64-unknown-linux-gnu.tar.gz'
             Invoke-WebRequest "https://github.com/stellar/stellar-cli/releases/download/v30.0.1/$archive" -OutFile "$env:RUNNER_TEMP/$archive"
@@ -981,12 +989,13 @@ jobs:
             tar -xzf "$env:RUNNER_TEMP/$archive" --strip-components=1 -C $moldDir
             ln -sfn "$moldDir/bin/mold" "$tools/ld.mold"
           }
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value $tools
           Add-Content -LiteralPath $env:GITHUB_ENV -Value "RUSTFLAGS=-C link-arg=-fuse-ld=mold -C link-arg=-B$tools"
       - name: Run Rust tests, coverage, and invariants
         env:
           CARGO_NET_OFFLINE: 'true'
           CARGO_PROFILE_RELEASE_LTO: 'false'
-        run: node scripts/quality.mjs --rust-ci --skip-costs --skip-lint
+        run: node scripts/quality.mjs --rust-ci --skip-costs --skip-lint --rust-test-tool nextest
       - name: Upload Rust quality partial
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -1654,6 +1663,7 @@ jobs:
   mutation-rust:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -1673,8 +1683,9 @@ jobs:
           - { id: permissions-0, package: stemproof-verification, shard: '0/2', file: crates/verification/src/permissions.rs, cache_key: linux-mutants-v3-verification }
           - { id: permissions-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/permissions.rs, cache_key: linux-mutants-v3-verification }
           - { id: transfers, package: stemproof-verification, shard: '0/1', file: crates/verification/src/transfers.rs, cache_key: linux-mutants-v3-verification }
-          - { id: verification-b, package: stemproof-verification, cache_key: linux-mutants-v3-verification, pack: verification-b }
-          - { id: audio, package: stemproof-audio, cache_key: linux-mutants-v3-audio, save_cargo: true, pack: audio }
+          - { id: settlement-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/settlement.rs, cache_key: linux-mutants-v3-verification }
+          - { id: campaign, package: stemproof-verification, shard: '0/1', file: crates/verification/src/campaign.rs, cache_key: linux-mutants-v3-verification }
+          - { id: identity, package: stemproof-verification, shard: '0/1', file: crates/verification/src/identity.rs, cache_key: linux-mutants-v3-verification }
     defaults:
       run:
         shell: pwsh
@@ -1965,6 +1976,7 @@ jobs:
     needs: build-web
     if: "!cancelled() && github.ref == 'refs/heads/main'"
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -1974,7 +1986,7 @@ jobs:
           - { id: scope-0, package: stemproof-verification, shard: '0/2', file: crates/verification/src/scope.rs, cache_key: linux-mutants-v3-verification }
           - { id: scope-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/scope.rs, cache_key: linux-mutants-v3-verification }
           - { id: settlement-0, package: stemproof-verification, shard: '0/2', file: crates/verification/src/settlement.rs, cache_key: linux-mutants-v3-verification }
-          - { id: settlement-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/settlement.rs, cache_key: linux-mutants-v3-verification }
+          - { id: audio, package: stemproof-audio, cache_key: linux-mutants-v3-audio, save_cargo: true, pack: audio }
           - { id: verification-a, package: stemproof-verification, cache_key: linux-mutants-v3-verification, pack: verification-a }
           - { id: package, package: stemproof-package, cache_key: linux-mutants-v3-package, save_cargo: true, pack: package }
     defaults:
@@ -2080,6 +2092,12 @@ jobs:
                 @{ id = 'digest'; pkg = 'stemproof-package'; shard = '0/1'; file = 'crates/package/src/digest.rs' }
               )
             }
+            'audio' {
+              @(
+                @{ id = 'render'; pkg = 'stemproof-audio'; shard = '0/1'; file = 'crates/audio/src/render.rs' },
+                @{ id = 'recipe'; pkg = 'stemproof-audio'; shard = '0/1'; file = 'crates/audio/src/recipe.rs' }
+              )
+            }
             default {
               @(
                 @{ id = '${{ matrix.id }}'; pkg = '${{ matrix.package }}'; shard = '${{ matrix.shard }}'; file = '${{ matrix.file }}' }
@@ -2166,6 +2184,30 @@ jobs:
             dist/quality/mutation/rust-digest/summary.json
             dist/quality/mutation/rust-digest/mutants.out/mutants.json
             dist/quality/mutation/rust-digest/mutants.out/outcomes.json
+      - name: Upload render shard
+        if: always() && matrix.pack == 'audio'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mutation-rust-render
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+          path: |
+            dist/quality/mutation/rust-render/summary.json
+            dist/quality/mutation/rust-render/mutants.out/mutants.json
+            dist/quality/mutation/rust-render/mutants.out/outcomes.json
+      - name: Upload recipe shard
+        if: always() && matrix.pack == 'audio'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mutation-rust-recipe
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+          path: |
+            dist/quality/mutation/rust-recipe/summary.json
+            dist/quality/mutation/rust-recipe/mutants.out/mutants.json
+            dist/quality/mutation/rust-recipe/mutants.out/outcomes.json
 
   mutation-ts:
     needs: build-verifiers

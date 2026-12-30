@@ -60,6 +60,15 @@ test('a passing contract cannot mask another contract or a missing test', () => 
     'passed', 'unavailable', 'unavailable', 'unavailable', 'unavailable', 'unavailable',
     'failed', 'failed', 'unavailable', 'unavailable', 'unavailable', 'skipped',
   ])
+  const nextestRows = invariants([
+    '        PASS [   0.512s] (  1/12) stemproof-checkout test::atomic_checkout',
+    '        FAIL [   0.123s] (  2/12) stemproof-arrangement-checkout test::atomic_checkout',
+    '        SKIP [   0.000s] (  3/12) stemproof-arrangement-checkout test_atomicity::reused_id_cannot_replace_another_digest',
+  ].join('\n'))
+  assert.deepEqual(nextestRows.map(r => r.status), [
+    'passed', 'unavailable', 'unavailable', 'unavailable', 'unavailable', 'unavailable',
+    'failed', 'unavailable', 'unavailable', 'unavailable', 'unavailable', 'skipped',
+  ])
 })
 
 test('a missing or different SDK finding never counts as parity', () => {

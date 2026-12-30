@@ -8,6 +8,8 @@ param(
     [string]$CoverageDir = 'coverage/unit',
     [switch]$SkipBuild,
     [string]$Shard = '',
+    [ValidateSet('cargo', 'nextest')]
+    [string]$TestTool = 'cargo',
     [ValidateRange(1,16)]
     [int]$Workers = 3
 )
@@ -86,7 +88,14 @@ if ($Suite -in 'all','cargo') {
         }
         $covDir = 'dist/quality/coverage'
         New-Item -ItemType Directory -Force $covDir | Out-Null
-        Run-Check cargo @('llvm-cov','--offline','--locked','--workspace','--no-report')
+        if ($TestTool -eq 'nextest') {
+            if (!(Get-Command cargo-nextest -ErrorAction SilentlyContinue)) {
+                Stop-Setup 'Install cargo-nextest into %LOCALAPPDATA%\StemProof\tools\bin (Windows), ~/.local/share/stemproof-tools/bin (Linux), or PATH'
+            }
+            Run-Check cargo @('llvm-cov','nextest','--offline','--locked','--workspace','--no-report','--status-level','pass','--final-status-level','none','--color','never')
+        } else {
+            Run-Check cargo @('llvm-cov','--offline','--locked','--workspace','--no-report')
+        }
         $nativeReport = @('llvm-cov','report','--ignore-filename-regex','crates[/\\]wasm[/\\]src[/\\]')
         Run-Check cargo ($nativeReport + @('--json','--summary-only','--output-path',"$covDir/rust-coverage.json"))
         Run-Check cargo ($nativeReport + @('--lcov','--output-path',"$covDir/rust.lcov"))
