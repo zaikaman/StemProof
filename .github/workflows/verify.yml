@@ -812,6 +812,7 @@ jobs:
             crates
             third-party
             scripts
+            circuits/private-terms
             Cargo.toml
             Cargo.lock
             rust-toolchain.toml
@@ -1250,7 +1251,7 @@ jobs:
 
   plonk-checks:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-latest
     defaults:
       run:
         shell: pwsh
@@ -1270,20 +1271,20 @@ jobs:
           path: |
             generated
             dist/stemproof
-          key: linux-arm64-rust-outputs-v1-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.cargo/**', 'crates/**', 'contracts/**', 'third-party/soroban-*/**') }}
+          key: linux-rust-outputs-v3-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.cargo/**', 'crates/**', 'contracts/**', 'third-party/soroban-*/**') }}
       - name: Restore Rust toolchain
         id: rustup-cache
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          path: ~/.rustup/toolchains/1.93.0-aarch64-unknown-linux-gnu
-          key: rustup-linux-arm64-${{ hashFiles('rust-toolchain.toml') }}
+          path: ~/.rustup/toolchains/1.93.0-x86_64-unknown-linux-gnu
+          key: rustup-linux-${{ hashFiles('rust-toolchain.toml') }}
       - name: Install Rust toolchain
         if: steps.rustup-cache.outputs.cache-hit != 'true'
         run: rustup toolchain install --no-self-update
       - name: Cache Cargo registry and PLONK build artifacts
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          shared-key: linux-arm64-plonk-v1
+          shared-key: linux-plonk-v2
           cache-directories: |
             target/contract-tests
             target/wasm32v1-none
@@ -1299,7 +1300,7 @@ jobs:
             ~/.local/share/stemproof-tools/bin/wasm-bindgen
             ~/.local/share/stemproof-tools/bin/ld.mold
             ~/.local/share/stemproof-tools/mold
-          key: tools-linux-arm64-plonk-v1
+          key: tools-linux-plonk-v1
       - name: Cache Powers of Tau transcript
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
@@ -1318,25 +1319,25 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           $tools = New-Item -ItemType Directory -Force "$HOME/.local/share/stemproof-tools/bin"
           if (!(Test-Path -LiteralPath "$tools/stellar")) {
-            $archive = 'stellar-cli-30.0.1-aarch64-unknown-linux-gnu.tar.gz'
+            $archive = 'stellar-cli-30.0.1-x86_64-unknown-linux-gnu.tar.gz'
             Invoke-WebRequest "https://github.com/stellar/stellar-cli/releases/download/v30.0.1/$archive" -OutFile "$env:RUNNER_TEMP/$archive"
-            if ((Get-FileHash "$env:RUNNER_TEMP/$archive" -Algorithm SHA256).Hash.ToLowerInvariant() -ne '145785bb4bfd9711a7af1b4cf13a38ae31034421401a5fed061be35baf01373a') { throw 'Tool hash mismatch for Stellar CLI' }
+            if ((Get-FileHash "$env:RUNNER_TEMP/$archive" -Algorithm SHA256).Hash.ToLowerInvariant() -ne '48c70074020e09af0a3ebbd2bf62d53c9aec47935e49a112d3cd90fb4e37658f') { throw 'Tool hash mismatch for Stellar CLI' }
             tar -xzf "$env:RUNNER_TEMP/$archive" -C $tools stellar
             chmod +x "$tools/stellar"
           }
           if (!(Test-Path -LiteralPath "$tools/wasm-bindgen")) {
-            $archive = 'wasm-bindgen-0.2.130-aarch64-unknown-linux-musl.tar.gz'
+            $archive = 'wasm-bindgen-0.2.130-x86_64-unknown-linux-musl.tar.gz'
             Invoke-WebRequest "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/$archive" -OutFile "$env:RUNNER_TEMP/$archive"
-            if ((Get-FileHash "$env:RUNNER_TEMP/$archive" -Algorithm SHA256).Hash.ToLowerInvariant() -ne '99ffc93ce80081b91632e2b539b782821a8f3439ab0fddc645287462b2f55d3d') { throw 'Tool hash mismatch for wasm-bindgen' }
+            if ((Get-FileHash "$env:RUNNER_TEMP/$archive" -Algorithm SHA256).Hash.ToLowerInvariant() -ne '9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f') { throw 'Tool hash mismatch for wasm-bindgen' }
             tar -xzf "$env:RUNNER_TEMP/$archive" -C $env:RUNNER_TEMP
             Get-ChildItem $env:RUNNER_TEMP -Filter wasm-bindgen -File -Recurse | Select-Object -First 1 | Copy-Item -Destination $tools -Force
             chmod +x "$tools/wasm-bindgen"
           }
           $moldDir = "$HOME/.local/share/stemproof-tools/mold"
           if (!(Test-Path -LiteralPath "$tools/ld.mold")) {
-            $archive = 'mold-3.1.0-aarch64-linux.tar.gz'
+            $archive = 'mold-3.1.0-x86_64-linux.tar.gz'
             Invoke-WebRequest "https://github.com/rui314/mold/releases/download/v3.1.0/$archive" -OutFile "$env:RUNNER_TEMP/$archive"
-            if ((Get-FileHash "$env:RUNNER_TEMP/$archive" -Algorithm SHA256).Hash.ToLowerInvariant() -ne '0d909d590c4e4bdba49722cf7a6c5afabc1475823d27e5af677eb58bb8f4118e') { throw 'Tool hash mismatch for mold' }
+            if ((Get-FileHash "$env:RUNNER_TEMP/$archive" -Algorithm SHA256).Hash.ToLowerInvariant() -ne '9254744b9abdc64614d3a1fdd9b651344f5e41d2519e1a17dc41ff65a37bd76d') { throw 'Tool hash mismatch for mold' }
             Remove-Item -Recurse -Force $moldDir -ErrorAction SilentlyContinue
             New-Item -ItemType Directory -Force $moldDir | Out-Null
             tar -xzf "$env:RUNNER_TEMP/$archive" --strip-components=1 -C $moldDir
@@ -1354,7 +1355,7 @@ jobs:
             }
           }
           Add-Content -LiteralPath $env:GITHUB_PATH -Value $tools
-          Add-Content -LiteralPath $env:GITHUB_ENV -Value "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-C link-arg=-fuse-ld=mold -C link-arg=-B$tools"
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-C link-arg=-fuse-ld=mold -C link-arg=-B$tools"
       - name: Build WASM bindings on cache miss
         if: steps.rust-outputs.outputs.cache-hit != 'true'
         env:
@@ -1413,7 +1414,7 @@ jobs:
 
   fleet-rehearsal:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-latest
     defaults:
       run:
         shell: pwsh
@@ -1429,15 +1430,15 @@ jobs:
         id: rustup-cache
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          path: ~/.rustup/toolchains/1.93.0-aarch64-unknown-linux-gnu
-          key: rustup-linux-arm64-${{ hashFiles('rust-toolchain.toml') }}
+          path: ~/.rustup/toolchains/1.93.0-x86_64-unknown-linux-gnu
+          key: rustup-linux-${{ hashFiles('rust-toolchain.toml') }}
       - name: Install Rust toolchain
         if: steps.rustup-cache.outputs.cache-hit != 'true'
         run: rustup toolchain install --no-self-update
       - name: Cache Cargo registry and fleet build artifacts
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          shared-key: linux-arm64-fleet-v1
+          shared-key: linux-fleet-v1
           cache-directories: |
             target/fleet
             target/fleet-prior
@@ -1447,8 +1448,8 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: target/debug
-          key: linux-arm64-fleet-debug-${{ hashFiles('Cargo.lock', 'contracts/**/*.rs', 'crates/**/*.rs') }}
-          restore-keys: linux-arm64-fleet-debug-${{ hashFiles('Cargo.lock') }}-
+          key: linux-fleet-debug-${{ hashFiles('Cargo.lock', 'contracts/**/*.rs', 'crates/**/*.rs') }}
+          restore-keys: linux-fleet-debug-${{ hashFiles('Cargo.lock') }}-
       - name: Restore Linux stellar and mold tools
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
@@ -1456,7 +1457,7 @@ jobs:
             ~/.local/share/stemproof-tools/bin/stellar
             ~/.local/share/stemproof-tools/bin/ld.mold
             ~/.local/share/stemproof-tools/mold
-          key: tools-linux-arm64-plonk-v1
+          key: tools-linux-plonk-v1
       - name: Ensure locked Cargo deps and stellar CLI
         run: |
           $ErrorActionPreference = 'Stop'
@@ -1470,24 +1471,24 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           $tools = New-Item -ItemType Directory -Force "$HOME/.local/share/stemproof-tools/bin"
           if (!(Test-Path -LiteralPath "$tools/stellar")) {
-            $archive = 'stellar-cli-30.0.1-aarch64-unknown-linux-gnu.tar.gz'
+            $archive = 'stellar-cli-30.0.1-x86_64-unknown-linux-gnu.tar.gz'
             Invoke-WebRequest "https://github.com/stellar/stellar-cli/releases/download/v30.0.1/$archive" -OutFile "$env:RUNNER_TEMP/$archive"
-            if ((Get-FileHash "$env:RUNNER_TEMP/$archive" -Algorithm SHA256).Hash.ToLowerInvariant() -ne '145785bb4bfd9711a7af1b4cf13a38ae31034421401a5fed061be35baf01373a') { throw 'Tool hash mismatch for Stellar CLI' }
+            if ((Get-FileHash "$env:RUNNER_TEMP/$archive" -Algorithm SHA256).Hash.ToLowerInvariant() -ne '48c70074020e09af0a3ebbd2bf62d53c9aec47935e49a112d3cd90fb4e37658f') { throw 'Tool hash mismatch for Stellar CLI' }
             tar -xzf "$env:RUNNER_TEMP/$archive" -C $tools stellar
             chmod +x "$tools/stellar"
           }
           $moldDir = "$HOME/.local/share/stemproof-tools/mold"
           if (!(Test-Path -LiteralPath "$tools/ld.mold")) {
-            $archive = 'mold-3.1.0-aarch64-linux.tar.gz'
+            $archive = 'mold-3.1.0-x86_64-linux.tar.gz'
             Invoke-WebRequest "https://github.com/rui314/mold/releases/download/v3.1.0/$archive" -OutFile "$env:RUNNER_TEMP/$archive"
-            if ((Get-FileHash "$env:RUNNER_TEMP/$archive" -Algorithm SHA256).Hash.ToLowerInvariant() -ne '0d909d590c4e4bdba49722cf7a6c5afabc1475823d27e5af677eb58bb8f4118e') { throw 'Tool hash mismatch for mold' }
+            if ((Get-FileHash "$env:RUNNER_TEMP/$archive" -Algorithm SHA256).Hash.ToLowerInvariant() -ne '9254744b9abdc64614d3a1fdd9b651344f5e41d2519e1a17dc41ff65a37bd76d') { throw 'Tool hash mismatch for mold' }
             Remove-Item -Recurse -Force $moldDir -ErrorAction SilentlyContinue
             New-Item -ItemType Directory -Force $moldDir | Out-Null
             tar -xzf "$env:RUNNER_TEMP/$archive" --strip-components=1 -C $moldDir
             ln -sfn "$moldDir/bin/mold" "$tools/ld.mold"
           }
           Add-Content -LiteralPath $env:GITHUB_PATH -Value $tools
-          Add-Content -LiteralPath $env:GITHUB_ENV -Value "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-C link-arg=-fuse-ld=mold -C link-arg=-B$tools"
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-C link-arg=-fuse-ld=mold -C link-arg=-B$tools"
       - name: Cache the archived verifier dependencies and rehearse the fleet offline
         run: |
           ./scripts/migrate-fleet.ps1 -PrepareHistory
