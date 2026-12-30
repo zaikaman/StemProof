@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 mod brief;
 mod fixtures;
+mod media;
 mod policy;
 mod proof;
 mod verify;
@@ -16,9 +17,14 @@ const HELP: &str = "Usage:
   stemproof verify-confidential RECEIPT.conf --policy FILE --validators FILE [--view-key AUDITOR.spview]
   stemproof decision RECEIPT.json [--keys trusted.json] [--audio preview.wav]
   stemproof verify-arrangement MASTER.wav --backup FILE.stpf --brief FILE --policy FILE --validators FILE
+  stemproof ingest INPUT --out OUTPUT.wav [--mono] [--json]
+  stemproof embed AUDIO.(wav|flac) --backup FILE.stpf --out OUTPUT.(wav|flac)
+  stemproof rendition create --backup FILE.stpf --file DELIVERY --out OUT.json
+    [--master MASTER.wav] [--transform auto|lossless|lossy|gain|trim] [--gain-mb INT]
+    [--signing-key-file FILE | --signature HEX | --unsigned]
   stemproof arrange RECIPE.bin --sources SOURCES.bin --out MASTER.wav
-  stemproof verify MASTER.wav [--backup FILE.stpf] [--brief brief.json]
-    [--policy policy.json --validators validators.toml] [--json]
+  stemproof verify AUDIO.(wav|flac|mp3|ogg|m4a|aac) [--backup FILE.stpf] [--evidence-dir DIR]
+    [--rendition FILE.json] [--brief brief.json] [--policy policy.json --validators validators.toml] [--json]
   stemproof brief create --campaign HEX --recipient HEX --label TEXT --use-code 1 --use-at UTC_SECONDS --out FILE
   stemproof brief check --brief FILE
   stemproof policy enroll --deployment FILE --roster FILE --validators FILE --out FILE
@@ -55,7 +61,31 @@ fn options(command: &str, mut args: impl Iterator<Item = String>) -> Result<Opti
         "verify-confidential" => &["--view-key", "--policy", "--validators"],
         "decision" => &["--keys", "--audio"],
         "arrange" => &["--sources", "--out"],
-        "verify" | "verify-arrangement" => &["--brief", "--backup", "--policy", "--validators"],
+        "verify" | "verify-arrangement" => &[
+            "--brief",
+            "--backup",
+            "--evidence-dir",
+            "--rendition",
+            "--policy",
+            "--validators",
+        ],
+        "ingest" => &["--out", "--mono"],
+        "embed" => &["--backup", "--out"],
+        "rendition" => &[
+            "--backup",
+            "--file",
+            "--master",
+            "--out",
+            "--transform",
+            "--gain-mb",
+            "--bitrate-kbps",
+            "--sample-rate",
+            "--channels",
+            "--frames",
+            "--signing-key-file",
+            "--signature",
+            "--unsigned",
+        ],
         "brief" => &[
             "--brief",
             "--campaign",
@@ -87,7 +117,10 @@ fn options(command: &str, mut args: impl Iterator<Item = String>) -> Result<Opti
     };
     let mut opts = Options::new();
     while let Some(k) = args.next() {
-        let value = if k == "--json" {
+        let value = if matches!(k.as_str(), "--json" | "--mono" | "--unsigned") {
+            if k != "--json" && !allowed.contains(&k.as_str()) {
+                return Err("USAGE");
+            }
             String::new()
         } else {
             if !allowed.contains(&k.as_str()) {
@@ -132,6 +165,9 @@ fn run() -> Result<u8, &'static str> {
             match cmd.as_str() {
                 "brief" => brief::run(&path, &opts)?,
                 "policy" => policy::run(&path, &opts)?,
+                "ingest" => media::ingest(&path, &opts)?,
+                "embed" => media::embed(&path, &opts)?,
+                "rendition" => media::rendition(&path, &opts)?,
                 "verify-arrangement" => {
                     let load = |key: &str, max: u64| read(opts.get(key).ok_or("USAGE")?, max);
                     let ledger = stemproof_verification::multitrack::verify(

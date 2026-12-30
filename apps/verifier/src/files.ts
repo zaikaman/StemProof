@@ -24,11 +24,13 @@ export function read(file: File, kind: Kind, signal: AbortSignal): Promise<Uint8
         return
       }
       const bytes = new Uint8Array(reader.result)
-      if (kind === 'wav' && (ascii(bytes, 0) !== 'RIFF' || ascii(bytes, 8) !== 'WAVE')) {
-        reject(new Error('Choose a RIFF WAV master.'))
+      const isWav = ascii(bytes, 0) === 'RIFF' && ascii(bytes, 8) === 'WAVE'
+      const isFlac = ascii(bytes, 0) === 'fLaC'
+      if (kind === 'wav' && !isWav && !isFlac) {
+        reject(new Error('Choose a RIFF WAV or FLAC master.'))
         return
       }
-      // External JSON, TOML, STPF and RIFF contents are validated by Rust, never by name or MIME.
+      // External JSON, TOML, STPF, RIFF and FLAC contents are validated by Rust, never by name or MIME.
       resolve(bytes)
     }
     reader.readAsArrayBuffer(file)
@@ -48,6 +50,7 @@ export interface AudioData {
 // Only read samples after the Rust verifier has checked chunk structure and bounds.
 // This path is strictly for playback. No UI value contributes to a finding.
 export function samples(wav: Uint8Array, backup: Uint8Array | undefined, withStems: boolean): AudioData | undefined {
+  if (wav.length < 12 || ascii(wav, 0) !== 'RIFF' || ascii(wav, 8) !== 'WAVE') return
   const view = new DataView(wav.buffer, wav.byteOffset, wav.byteLength)
   let master: Int16Array | undefined
   let masterOffset = 0

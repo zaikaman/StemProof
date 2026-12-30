@@ -1,4 +1,4 @@
-import { initSync, review } from '@stemproof/generated/stemproof.js'
+import { initSync, peekEvidenceMasterDigest, review } from '@stemproof/generated/stemproof.js'
 import type { Review } from './types'
 import { samples, type AudioData } from './files'
 
@@ -10,12 +10,20 @@ export interface Request {
   validators: Uint8Array
   wasmModule?: WebAssembly.Module | undefined
 }
+export interface PeekRequest {
+  kind: 'peek'
+  header: Uint8Array
+  wasmModule?: WebAssembly.Module | undefined
+}
 export interface Result extends Review { audio: AudioData | undefined }
-export type Reply = { result: Result } | { error: 'INIT_FAILED' | 'REVIEW_FAILED' }
+export type Reply =
+  | { result: Result }
+  | { masterDigest: string | null }
+  | { error: 'INIT_FAILED' | 'REVIEW_FAILED' }
 
 let initialized = false
 
-self.onmessage = ({ data }: MessageEvent<Request>) => {
+self.onmessage = ({ data }: MessageEvent<Request | PeekRequest>) => {
   let error: 'INIT_FAILED' | 'REVIEW_FAILED' = 'INIT_FAILED'
   try {
     if (!initialized) {
@@ -24,6 +32,16 @@ self.onmessage = ({ data }: MessageEvent<Request>) => {
       initialized = true
     }
     error = 'REVIEW_FAILED'
+    if ('kind' in data) {
+      let masterDigest: string | null = null
+      try {
+        masterDigest = peekEvidenceMasterDigest(data.header)
+      } catch {
+        masterDigest = null
+      }
+      self.postMessage({ masterDigest } satisfies Reply)
+      return
+    }
     const { wav, backup, brief, policy, validators } = data
     const verified: Review = JSON.parse(review(wav, backup, brief, policy, validators))
     // Multitrack reports omit the private manifest. Use the checkout from

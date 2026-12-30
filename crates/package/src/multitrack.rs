@@ -205,6 +205,23 @@ pub fn unpack_sources(mut b: &[u8]) -> Result<Vec<Source<'_>>, &'static str> {
     }
     Ok(sources)
 }
+
+/// Fast header-only master digest extraction for v1/v2 `Evidence` or v3/v4 `Sidecar`.
+/// Used for content-addressed sidecar vault lookup; never substitutes for full verification.
+pub fn peek_master_digest(raw: &[u8]) -> Result<Hash, &'static str> {
+    if raw.starts_with(MAGIC) {
+        let mut rest = &raw[MAGIC.len()..];
+        let manifest: Manifest = record(field(&mut rest, limits::RECORD)?)?;
+        return Ok(manifest.edition.master_digest);
+    }
+    if raw.starts_with(b"STPF\x01\0") {
+        let mut rest = &raw[6..];
+        let m_bytes = field(&mut rest, limits::RECORD)?;
+        let manifest = crate::manifest::Manifest::decode(m_bytes)?;
+        return Ok(manifest.edition.master_digest);
+    }
+    Err("BAD_STPF")
+}
 pub struct Sidecar<'a> {
     pub manifest: Manifest,
     pub sources: Vec<Source<'a>>,

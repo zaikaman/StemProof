@@ -75,7 +75,7 @@ describe('campaign file opening', () => {
 
   it('rejects unsupported, colliding and excessive inputs', async () => {
     await expect(openVerifierFiles([file('cover.png')], {})).rejects.toThrow(/Unsupported file type/)
-    await expect(openVerifierFiles([file('a.wav'), file('b.wav'), file('c.wav')], {})).rejects.toThrow(/up to two WAVs/)
+    await expect(openVerifierFiles([file('a.wav'), file('b.wav'), file('c.wav')], {})).rejects.toThrow(/up to two WAV or FLAC masters/)
     await expect(openVerifierFiles([file('a.stpf'), file('b.stpf'), file('c.stpf')], {})).rejects.toThrow(/up to two .stpf/)
     const kit = await kitFile()
     await expect(openVerifierFiles([kit, await kitFile()], {})).rejects.toThrow(/one review kit/)

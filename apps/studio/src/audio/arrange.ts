@@ -1,4 +1,4 @@
-import { arrangementLimits, importRecording as decode } from '@stemproof/generated/stemproof.js'
+import { BindingError, arrangementLimits, importRecording as decode, ingestAudio } from '@stemproof/generated/stemproof.js'
 
 export type Recording = {
   purchase?: { txHash: string; flags: number; until: number; artist: string }
@@ -30,13 +30,29 @@ export const duration = (s: Pick<Session, 'clips'>) => Math.max(0, ...s.clips.ma
 export async function importRecording(file: File): Promise<Recording> {
   if (file.size > getLimits().bytes) throw Error('This recording exceeds the import limit.')
   const buffer = await file.arrayBuffer()
+  const bytes = new Uint8Array(buffer)
 
   try {
-    const { digest, channels, frames, offset } = JSON.parse(decode(new Uint8Array(buffer)))
+    const { digest, channels, frames, offset } = JSON.parse(decode(bytes))
     const pcm = new Uint8Array(buffer.slice(offset, offset + frames * channels * 2))
     return { id: digest, name: file.name, channels, frames, pcm }
-  } catch {
-    throw Error('Choose an original mono or stereo 48 kHz, 16-bit PCM WAV up to 120 seconds.')
+  } catch (err) {
+    if (err instanceof BindingError) err.free()
+    try {
+      const ingested = ingestAudio(bytes, false)
+      try {
+        const { digest, channels, frames, offset } = JSON.parse(ingested.info)
+        const wav = ingested.takeWav()
+        const pcm = wav.slice(offset, offset + frames * channels * 2)
+        return { id: digest, name: file.name, channels, frames, pcm }
+      } catch (inner) {
+        ingested.free()
+        throw inner
+      }
+    } catch (inner) {
+      if (inner instanceof BindingError) inner.free()
+      throw Error('Choose a valid WAV, FLAC or AIFF recording up to 120 seconds (or convert MP3/OGG/AAC in Publish).')
+    }
   }
 }
 

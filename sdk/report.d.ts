@@ -38,6 +38,8 @@ export interface Context {
   pqKeyIds?: string[] | null
   smartAccount?: string | null
   delegateId?: string | null
+  renditionDigest?: string | null
+  renditionTransform?: string | null
 }
 export interface Report {
   schema: 'stemproof/review/1' | 'stemproof/review/2'

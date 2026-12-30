@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { normalize } from './audioConvert'
 import { analyzeAudio } from './audioAnalysis'
-import { importRecording } from '../audio/arrange'
 import { interleavedToAnalysisPcm } from '../audio/stereoAnalysis'
 import { formatDb, levels } from '../audio/levels'
 import { seconds } from '../timeline/ArrangementLane'
@@ -28,12 +27,20 @@ export type DetectedAudio = {
 }
 
 async function prepareRecording(file: File) {
-  try {
-    return { file, recording: await importRecording(file), converted: false }
-  } catch {
-    const normalized = await normalize(file)
-    const wav = new File([normalized.wavBytes], file.name.replace(/\.[^.]+$/, '.wav'), { type: 'audio/wav' })
-    return { file: wav, recording: await importRecording(wav), converted: normalized.converted }
+  const normalized = await normalize(file)
+  const wav = normalized.converted
+    ? new File([normalized.wavBytes], file.name.replace(/\.[^.]+$/, '.wav'), { type: 'audio/wav' })
+    : file
+  return {
+    file: wav,
+    recording: {
+      id: normalized.pcmDigest,
+      name: wav.name,
+      channels: normalized.channels,
+      frames: normalized.frames,
+      pcm: new Uint8Array(normalized.pcm.buffer, normalized.pcm.byteOffset, normalized.pcm.byteLength),
+    },
+    converted: normalized.converted,
   }
 }
 
@@ -96,7 +103,11 @@ export function useRecordingPreparation(
           })
           describe(
             [
-              converted ? 'Converted to mono PCM16' : 'Original PCM preserved',
+              converted
+                ? r.channels === 1
+                  ? 'Converted to mono PCM16'
+                  : 'Converted to stereo PCM16'
+                : 'Original PCM preserved',
               r.channels === 1 ? 'Mono' : 'Stereo',
               seconds(r.frames).toFixed(2) + ' s',
               'Peak ' + formatDb(peakDb) + ' dBFS',

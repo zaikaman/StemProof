@@ -43,7 +43,10 @@ describe('verifier file reads', () => {
     expect(await read(new File([wav], 'a.stpf'), 'backup', signal)).toEqual(wav)
 
     const bad = new File(['not a riff file'], 'bad.wav')
-    await expect(read(bad, 'wav', signal)).rejects.toThrow('Choose a RIFF WAV master.')
+    await expect(read(bad, 'wav', signal)).rejects.toThrow('Choose a RIFF WAV or FLAC master.')
+    const flacHeader = new Uint8Array([0x66, 0x4c, 0x61, 0x43, 0x00, 0x00, 0x00, 0x22])
+    expect(await read(new File([flacHeader], 'mix.flac'), 'wav', signal)).toEqual(flacHeader)
+    expect(samples(flacHeader, undefined, false)).toBeUndefined()
     const brief = new File(['{"schema":"stemproof/brief/1"}'], 'brief.json')
     expect(new Uint8Array(await read(brief, 'brief', signal))).toEqual(
       new Uint8Array(await brief.arrayBuffer()),

@@ -762,7 +762,7 @@ async function runBrowserBatch(label, dir, filesToLoad, trustPaths, expectCounts
     await page.getByTestId('policy').setInputFiles(trustPaths.policy)
     await page.getByTestId('validators').setInputFiles(trustPaths.validators)
     await page.locator('details.batch-check > summary').click()
-    const fileInput = page.locator('details.batch-check input[type="file"][accept=".wav,.stpf"]')
+    const fileInput = page.locator('details.batch-check input[type="file"][accept=".wav,.flac,.stpf"]')
     const start = performance.now()
     await fileInput.setInputFiles(filesToLoad)
     const statusText = `${expectCounts.total} of ${expectCounts.total} checked`
@@ -980,7 +980,7 @@ async function main() {
       { name: 'reencode_mp3_320_wav', kind: 'reencode-lossy', wav: edits.reencode_mp3_320_wav, backup: { path: arr.sidecarPath, bytes: arr.sidecar }, brief: arr.brief, expectOverall: 'fail', expectChecks: { ...baseChecks, audio: 'fail' }, expectReason: 'MASTER_MISMATCH' },
       { name: 'reencode_opus_192_wav', kind: 'reencode-lossy', wav: edits.reencode_opus_192_wav, backup: { path: arr.sidecarPath, bytes: arr.sidecar }, brief: arr.brief, expectOverall: 'fail', expectChecks: { ...baseChecks, audio: 'fail' }, expectReason: 'MASTER_MISMATCH' },
       { name: 'reencode_aac_256_wav', kind: 'reencode-lossy', wav: edits.reencode_aac_256_wav, backup: { path: arr.sidecarPath, bytes: arr.sidecar }, brief: arr.brief, expectOverall: 'fail', expectChecks: { ...baseChecks, audio: 'fail' }, expectReason: 'MASTER_MISMATCH' },
-      { name: 'reencode_flac_raw', kind: 'reencode-raw', wav: edits.reencode_flac_raw, backup: { path: arr.sidecarPath, bytes: arr.sidecar }, brief: arr.brief, expectOverall: 'fail', expectChecks: { structure: 'fail' }, expectReason: 'BAD_RIFF' },
+      { name: 'reencode_flac_raw', kind: 'reencode-raw', wav: edits.reencode_flac_raw, backup: { path: arr.sidecarPath, bytes: arr.sidecar }, brief: arr.brief, expectOverall: 'unknown', expectChecks: baseChecks, expectReason: 'NO_POLICY' },
       { name: 'reencode_mp3_raw', kind: 'reencode-raw', wav: edits.reencode_mp3_raw, backup: { path: arr.sidecarPath, bytes: arr.sidecar }, brief: arr.brief, expectOverall: 'fail', expectChecks: { structure: 'fail' }, expectReason: 'BAD_RIFF' },
       { name: 'sample_flip_head_lsb', kind: 'sample-flip', wav: edits.sample_flip_head_lsb, backup: { path: arr.sidecarPath, bytes: arr.sidecar }, brief: arr.brief, expectOverall: 'fail', expectChecks: { ...baseChecks, audio: 'fail' }, expectReason: 'MASTER_MISMATCH' },
       { name: 'sample_flip_mid_lsb', kind: 'sample-flip', wav: edits.sample_flip_mid_lsb, backup: { path: arr.sidecarPath, bytes: arr.sidecar }, brief: arr.brief, expectOverall: 'fail', expectChecks: { ...baseChecks, audio: 'fail' }, expectReason: 'MASTER_MISMATCH' },
@@ -1082,7 +1082,7 @@ async function main() {
     { name: 'reencode_mp3_320_wav_no_backup', kind: 'metadata-stripped', wavPath: orbitAEdits.reencode_mp3_320_wav.path, wavBytes: orbitAEdits.reencode_mp3_320_wav.bytes, backup: null, brief: [briefAPath, briefA], expectOverall: 'unknown', expectChecks: { structure: 'unknown', settlement: 'unknown' }, expectReason: 'EVIDENCE_MISSING' },
     { name: 'reencode_opus_192_wav_with_backup', kind: 'reencode-lossy', wavPath: orbitAEdits.reencode_opus_192_wav.path, wavBytes: orbitAEdits.reencode_opus_192_wav.bytes, backup: [orbitBackupAPath, orbitBackupA], brief: [briefAPath, briefA], expectOverall: 'fail', expectChecks: { audio: 'fail', settlement: 'pass' }, expectReason: 'MASTER_MISMATCH' },
     { name: 'reencode_aac_256_wav_with_backup', kind: 'reencode-lossy', wavPath: orbitAEdits.reencode_aac_256_wav.path, wavBytes: orbitAEdits.reencode_aac_256_wav.bytes, backup: [orbitBackupAPath, orbitBackupA], brief: [briefAPath, briefA], expectOverall: 'fail', expectChecks: { audio: 'fail', settlement: 'pass' }, expectReason: 'MASTER_MISMATCH' },
-    { name: 'reencode_flac_raw', kind: 'reencode-raw', wavPath: orbitAEdits.reencode_flac_raw.path, wavBytes: orbitAEdits.reencode_flac_raw.bytes, backup: [orbitBackupAPath, orbitBackupA], brief: [briefAPath, briefA], expectOverall: 'fail', expectChecks: { structure: 'fail' }, expectReason: 'BAD_RIFF' },
+    { name: 'reencode_flac_raw', kind: 'reencode-raw', wavPath: orbitAEdits.reencode_flac_raw.path, wavBytes: orbitAEdits.reencode_flac_raw.bytes, backup: [orbitBackupAPath, orbitBackupA], brief: [briefAPath, briefA], expectOverall: 'pass', expectChecks: { audio: 'pass', settlement: 'pass' }, expectReason: 'PACKAGE_VALID' },
     { name: 'reencode_mp3_raw', kind: 'reencode-raw', wavPath: orbitAEdits.reencode_mp3_raw.path, wavBytes: orbitAEdits.reencode_mp3_raw.bytes, backup: [orbitBackupAPath, orbitBackupA], brief: [briefAPath, briefA], expectOverall: 'fail', expectChecks: { structure: 'fail' }, expectReason: 'BAD_RIFF' },
     { name: 'sample_flip_mid_lsb_with_backup', kind: 'sample-flip', wavPath: orbitAEdits.sample_flip_mid_lsb.path, wavBytes: orbitAEdits.sample_flip_mid_lsb.bytes, backup: [orbitBackupAPath, orbitBackupA], brief: [briefAPath, briefA], expectOverall: 'fail', expectChecks: { audio: 'fail', settlement: 'pass' }, expectReason: 'MASTER_MISMATCH' },
     { name: 'sample_flip_tail_lsb_with_backup', kind: 'sample-flip', wavPath: orbitAEdits.sample_flip_tail_lsb.path, wavBytes: orbitAEdits.sample_flip_tail_lsb.bytes, backup: [orbitBackupAPath, orbitBackupA], brief: [briefAPath, briefA], expectOverall: 'fail', expectChecks: { audio: 'fail', settlement: 'pass' }, expectReason: 'MASTER_MISMATCH' },
@@ -1172,7 +1172,7 @@ async function main() {
       b1Dir,
       b1Files,
       { brief: elecBriefPath, policy: policyV4Path, validators: validatorsPath },
-      { total: 24, pass: 0, fail: 16, unknown: 8 },
+      { total: 24, pass: 0, fail: 19, unknown: 5 },
     ))
 
     // Batch 2: 24 certified Testnet deliveries against Spring brief (exit 0 pass, exit 1 fail, exit 2 unknown)
@@ -1205,7 +1205,7 @@ async function main() {
       b2Dir,
       b2Files,
       { brief: briefAPath, policy: policyV4Path, validators: validatorsPath },
-      { total: 24, pass: 6, fail: 14, unknown: 4 },
+      { total: 24, pass: 8, fail: 14, unknown: 2 },
     ))
 
     // Batch 3: 48-file mixed real CC0 acoustic + electronic throughput batch
@@ -1226,7 +1226,7 @@ async function main() {
       b3Dir,
       b3Files,
       { brief: elecBriefPath, policy: policyV4Path, validators: validatorsPath },
-      { total: 48, pass: 0, fail: 32, unknown: 16 },
+      { total: 48, pass: 0, fail: 38, unknown: 10 },
     ))
   }
 

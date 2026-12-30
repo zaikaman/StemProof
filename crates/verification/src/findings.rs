@@ -71,6 +71,11 @@ reasons! {
     PqKeyMissing=>"PQ_KEY_MISSING", PqKeyMismatch=>"PQ_KEY_MISMATCH",
     DelegationValid=>"DELEGATION_VALID", DelegationExpired=>"DELEGATION_EXPIRED",
     DelegationRevoked=>"DELEGATION_REVOKED", DelegationCapExceeded=>"DELEGATION_CAP_EXCEEDED",
+    RenditionMatch=>"RENDITION_MATCH", RenditionMismatch=>"RENDITION_MISMATCH",
+    BadRendition=>"BAD_RENDITION", BadRenditionSig=>"BAD_RENDITION_SIGNATURE",
+    RenditionParentMismatch=>"RENDITION_PARENT_MISMATCH",
+    RenditionTransformMismatch=>"RENDITION_TRANSFORM_MISMATCH",
+    MultipleBackupsMatch=>"MULTIPLE_BACKUPS_MATCH",
 }
 impl Serialize for Reason {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
@@ -125,7 +130,8 @@ impl Finding {
             | Reason::MissingProof
             | Reason::Unavailable
             | Reason::MissingSigner
-            | Reason::ManualReview => Status::Unknown,
+            | Reason::ManualReview
+            | Reason::MultipleBackupsMatch => Status::Unknown,
             _ => Status::Fail,
         };
         Self::new(check, None, status, code)

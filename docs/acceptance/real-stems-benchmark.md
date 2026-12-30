@@ -4,9 +4,9 @@ Windows x64 desktop, Intel Core i5-14400F (16 logical CPUs), 32 GiB RAM, Node.js
 
 Tested artifacts (SHA-256):
 
-- `dist/stemproof.exe`: `f3d417fbbe2300ecfac77dc7ddae584ad4096bd3f3303677e678e429d5c2c1f7`
-- `generated/stemproof_bg.wasm`: `1a1efaf9f3101250416aeda371d4a1aa60a7463f148fc7d3c0d9be33b52958a9`
-- `dist/verifier.html`: `7c003e344ba971ac604291ac2336785a29eef28ef7e52f2add48d591667f2951`
+- `dist/stemproof.exe`: `8000fe0bc0fe00cf9daecb50679ad721383347d9627027e996b80478dd02473c`
+- `generated/stemproof_bg.wasm`: `5087e0471d5fba32b435797fec982d9293fb754cd6af467f6055df9f8bc2095a`
+- `dist/verifier.html`: `6ea22e6f911e761b99b7ddf46a710e070199348935bf110db6e41a3ef5d44831`
 
 ## Scope and honesty disclosure
 
@@ -38,7 +38,7 @@ Pinned manifest: [tests/bench/cc0-corpus.json](../../tests/bench/cc0-corpus.json
 
 ### Raw intake findings
 
-**0 of 12** raw third-party recordings were accepted directly by `importMono` or `importRecording` because StemProof requires canonical 48 kHz, 16-bit signed little-endian PCM WAV (`mono` for `importMono`; `mono` or `stereo` for `importRecording`). Every source file was 44.1 kHz stereo; 9 were FLAC (`BAD_RIFF`) and 3 were WAV (`BAD_FORMAT`, including two 24-bit recordings).
+Strict canonical import (`importMono` / `importRecording`) accepts only 48 kHz, 16-bit signed little-endian PCM WAV (`0/12` raw files). All 12 raw third-party recordings now normalize cleanly with **zero external tools** via pure-Rust `stemproof ingest` / WASM `ingestAudio` (preserving stereo 48 kHz PCM16, with exact CLI/WASM WAV byte parity). Every source file was 44.1 kHz stereo; 9 were FLAC (`BAD_RIFF` under strict import) and 3 were WAV (`BAD_FORMAT` under strict import, including two 24-bit recordings).
 
 | Stem ID | Source repo | Upstream credit | Codec | Rate | Ch | Bits | Duration (s) | Raw bytes | Raw `importMono` / `importRecording` | 48 kHz mono frames | Peak abs (1ch / 2ch) |
 | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | --- |
@@ -74,26 +74,26 @@ All four arrangements rendered bit-identically between `generated/stemproof_bg.w
 
 Totals across all 104 rows:
 
-- `overall`: 0 pass, 88 fail, 16 unknown (all 16 unknown rows are baseline, lossless FLAC roundtrip, or missing sidecar; settlement is `unknown` for all 104 rows).
-- `audio`: 24 pass, 56 fail, 24 unknown.
-- `signatures`: 76 pass, 12 fail, 16 unknown.
-- `scope`: 68 pass, 8 fail, 28 unknown.
+- `overall`: 0 pass, 84 fail, 20 unknown (all 20 unknown rows are baseline, lossless FLAC/raw-FLAC roundtrips, or missing sidecar; settlement is `unknown` for all 104 rows).
+- `audio`: 28 pass, 56 fail, 20 unknown.
+- `signatures`: 80 pass, 12 fail, 12 unknown.
+- `scope`: 72 pass, 8 fail, 24 unknown.
 - `settlement`: 0 pass, 0 fail, 104 unknown (`NO_POLICY`).
-- CLI wall time (includes Windows process spawn): min 17.36 ms, median 39.17 ms, p95 60.72 ms, max 66.96 ms, mean 38.95 ms, total 4,050.88 ms.
-- WASM in-process time: min 0.24 ms, median 25.44 ms, p95 70.86 ms, max 91.04 ms, mean 27.40 ms, total 2,849.24 ms.
+- CLI wall time (includes Windows process spawn): min 19.28 ms, median 63.85 ms, p95 90.98 ms, max 102.80 ms, mean 61.86 ms, total 6,433.42 ms.
+- WASM in-process time: min 0.25 ms, median 80.79 ms, p95 150.91 ms, max 265.11 ms, mean 82.09 ms, total 8,537.00 ms.
 
-| Category | Rows | Overall (P / F / U) | Audio (P / F / U) | Settlement (P / F / U) | CLI median (ms) | WASM median (ms) | Observed behavior |
-| --- | ---: | --- | --- | --- | ---: | ---: | --- |
-| `baseline` (unmodified, `brief/1` & `brief/2`) | 8 | 0 / 0 / 8 | 8 / 0 / 0 | 0 / 0 / 8 | 54.00 | 56.65 | `PCM_MATCH`, `SIGNATURES_MATCH`, `EDITION_APPROVED` (`brief/2`) |
-| `gain` (+0.5 dB, -1 dB, +6 dB) | 12 | 0 / 12 / 0 | 0 / 12 / 0 | 0 / 0 / 12 | 37.09 | 25.88 | `MASTER_MISMATCH` |
-| `trim` (head/tail 1 frame, head 10 ms, tail 100 ms) | 16 | 0 / 16 / 0 | 0 / 16 / 0 | 0 / 0 / 16 | 37.03 | 18.35 | `MASTER_MISMATCH` |
-| `reencode-lossless` (WAV -> FLAC -> WAV) | 4 | 0 / 0 / 4 | 4 / 0 / 0 | 0 / 0 / 4 | 51.98 | 55.30 | PCM identical; `PCM_MATCH` |
-| `reencode-lossy` (MP3 320k, Opus 192k, AAC 256k -> WAV) | 12 | 0 / 12 / 0 | 0 / 12 / 0 | 0 / 0 / 12 | 34.36 | 22.20 | `MASTER_MISMATCH` |
-| `reencode-raw` (raw `.flac`, `.mp3` container) | 8 | 0 / 8 / 0 | 0 / 0 / 8 | 0 / 0 / 8 | 20.12 | 0.43 | `BAD_RIFF` rejected before sidecar parsing |
-| `sample-flip` (1 LSB at head, mid, tail) | 12 | 0 / 12 / 0 | 0 / 12 / 0 | 0 / 0 / 12 | 42.78 | 26.41 | `MASTER_MISMATCH` |
-| `scope` (wrong campaign, wrong recipient, edition length -1) | 12 | 0 / 12 / 0 | 12 / 0 / 0 | 0 / 0 / 12 | 54.14 | 56.49 | `CAMPAIGN_MISMATCH`, `RECIPIENT_MISMATCH`, `EDITION_DURATION` |
-| `evidence` (missing `.stpf` sidecar) | 4 | 0 / 0 / 4 | 0 / 0 / 4 | 0 / 0 / 4 | 20.94 | 6.62 | `EVIDENCE_MISSING` |
-| `tamper` (source LSB, agreement, grant sig, edition sig) | 16 | 0 / 16 / 0 | 0 / 4 / 12 | 0 / 0 / 16 | 34.84 | 19.20 | `SOURCE_MISMATCH`, `TERMS_CHANGED`, `BAD_GRANT`, `BAD_EDITION_SIGNATURE` |
+| Category | Rows | Overall (P / F / U) | Audio (P / F / U) | Settlement (P / F / U) | Observed behavior |
+| --- | ---: | --- | --- | --- | --- |
+| `baseline` (unmodified, `brief/1` & `brief/2`) | 8 | 0 / 0 / 8 | 8 / 0 / 0 | 0 / 0 / 8 | `PCM_MATCH`, `SIGNATURES_MATCH`, `EDITION_APPROVED` (`brief/2`) |
+| `gain` (+0.5 dB, -1 dB, +6 dB) | 12 | 0 / 12 / 0 | 0 / 12 / 0 | 0 / 0 / 12 | `MASTER_MISMATCH` (`actual.diff.kind = uniform_gain`) |
+| `trim` (head/tail 1 frame, head 10 ms, tail 100 ms) | 16 | 0 / 16 / 0 | 0 / 16 / 0 | 0 / 0 / 16 | `MASTER_MISMATCH` (`actual.diff.kind = exact_trim_or_shift`) |
+| `reencode-lossless` (WAV -> FLAC -> WAV) | 4 | 0 / 0 / 4 | 4 / 0 / 0 | 0 / 0 / 4 | PCM identical; `PCM_MATCH` |
+| `reencode-lossy` (MP3 320k, Opus 192k, AAC 256k -> WAV) | 12 | 0 / 12 / 0 | 0 / 12 / 0 | 0 / 0 / 12 | `MASTER_MISMATCH` (`actual.diff.kind = lossy_or_processing`) |
+| `reencode-raw` (raw `.flac`, `.mp3` container) | 8 | 0 / 4 / 4 | 4 / 0 / 4 | 0 / 0 / 8 | Raw `.flac` decodes in pure Rust (`PCM_MATCH`); raw `.mp3` fails `BAD_RIFF` without `--rendition` |
+| `sample-flip` (1 LSB at head, mid, tail) | 12 | 0 / 12 / 0 | 0 / 12 / 0 | 0 / 0 / 12 | `MASTER_MISMATCH` (`actual.diff.kind = sample_edit`) |
+| `scope` (wrong campaign, wrong recipient, edition length -1) | 12 | 0 / 12 / 0 | 12 / 0 / 0 | 0 / 0 / 12 | `CAMPAIGN_MISMATCH`, `RECIPIENT_MISMATCH`, `EDITION_DURATION` |
+| `evidence` (missing `.stpf` sidecar) | 4 | 0 / 0 / 4 | 0 / 0 / 4 | 0 / 0 / 4 | `EVIDENCE_MISSING` |
+| `tamper` (source LSB, agreement, grant sig, edition sig) | 16 | 0 / 16 / 0 | 0 / 4 / 12 | 0 / 0 / 16 | `SOURCE_MISMATCH`, `TERMS_CHANGED`, `BAD_GRANT`, `BAD_EDITION_SIGNATURE` |
 
 ### Measured PCM differences on `cc0-electronic` (576,000 stereo frames / 1,152,000 samples)
 
@@ -120,10 +120,10 @@ Totals across all 104 rows:
 
 Same edit transforms applied to historical Stellar Testnet `checkout_v4` masters (`fixtures/orbit/masters/a.wav`, `b.wav`, `recut.wav`, `stripped.wav`, `a.stpf`) with `fixtures/orbit/trust/policy.json` and `fixtures/trust/validators.toml`. **25/25** matched exact CLI/WASM JSON report parity.
 
-- `overall`: 5 pass (exit 0), 17 fail (exit 1), 3 unknown (exit 2).
-- `settlement`: 20 pass (`TRANSFERS_MATCH`), 0 fail, 5 unknown (3 missing-evidence/stripped rows + 2 raw non-RIFF rows).
-- CLI wall time: min 37.30 ms, median 84.56 ms, p95 105.26 ms, max 105.73 ms, mean 79.96 ms, total 1,999.07 ms.
-- WASM in-process time: min 1.72 ms, median 35.78 ms, p95 86.53 ms, max 106.34 ms, mean 42.63 ms, total 1,065.78 ms.
+- `overall`: 6 pass (exit 0), 16 fail (exit 1), 3 unknown (exit 2).
+- `settlement`: 21 pass (`TRANSFERS_MATCH`), 0 fail, 4 unknown (3 missing-evidence/stripped rows + 1 raw `.mp3` row).
+- CLI wall time: min 37.54 ms, median 127.97 ms, p95 138.73 ms, max 140.21 ms, mean 112.43 ms, total 2,810.83 ms.
+- WASM in-process time: min 2.90 ms, median 150.50 ms, p95 172.34 ms, max 201.91 ms, mean 127.88 ms, total 3,197.10 ms.
 
 | Category | Rows | Overall (P / F / U) | Audio (P / F / U) | Settlement (P / F / U) | Notes |
 | --- | ---: | --- | --- | --- | --- |
@@ -136,7 +136,7 @@ Same edit transforms applied to historical Stellar Testnet `checkout_v4` masters
 | `reencode-lossless` (FLAC -> WAV with backup) | 1 | 1 / 0 / 0 | 1 / 0 / 0 | 1 / 0 / 0 | PCM preserved; exit 0 |
 | `metadata-stripped` (FLAC/MP3 -> WAV, no backup) | 2 | 0 / 0 / 2 | 0 / 0 / 2 | 0 / 0 / 2 | Re-encoding drops embedded `stpf` chunk -> `EVIDENCE_MISSING` |
 | `reencode-lossy` (MP3 320k, Opus 192k, AAC 256k with backup) | 3 | 0 / 3 / 0 | 0 / 3 / 0 | 3 / 0 / 0 | `MASTER_MISMATCH`; settlement still passes |
-| `reencode-raw` (raw `.flac`, `.mp3` container) | 2 | 0 / 2 / 0 | 0 / 0 / 2 | 0 / 0 / 2 | `BAD_RIFF` |
+| `reencode-raw` (raw `.flac`, `.mp3` container) | 2 | 1 / 1 / 0 | 1 / 0 / 1 | 1 / 0 / 1 | Raw `.flac` with backup passes (exit 0); raw `.mp3` fails `BAD_RIFF` |
 
 ## Offline Chromium batch delivery benchmark
 
@@ -144,22 +144,22 @@ Executed inside `dist/verifier.html#verify` (`Batch` component) with `offline: t
 
 | Batch | WAVs | Uploaded files | WAV MiB | Total input MiB | Wall time (ms) | Files/s | WAV MiB/s | Input MiB/s | Peak renderer MiB | Overall (P / F / U) | Eligible / Deliverable |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| `cc0-electronic-24-mixed` | 24 | 44 | 50.15 | 143.60 | 1,846.09 | 13.00 | 27.17 | 77.79 | 243.5 | 0 / 16 / 8 | 0 / 0 |
-| `testnet-spring-24-mixed` | 24 | 38 | 88.19 | 147.77 | 1,863.01 | 12.88 | 47.34 | 79.32 | 256.6 | 6 / 14 / 4 | 6 / 0 |
-| `cc0-48-throughput` | 48 | 88 | 100.31 | 287.21 | 2,897.00 | 16.57 | 34.62 | 99.14 | 282.5 | 0 / 32 / 16 | 0 / 0 |
+| `cc0-electronic-24-mixed` | 24 | 44 | 50.15 | 143.60 | 3,404.16 | 7.05 | 14.73 | 42.18 | 280.9 | 0 / 19 / 5 | 0 / 0 |
+| `testnet-spring-24-mixed` | 24 | 38 | 88.19 | 147.77 | 3,396.96 | 7.07 | 25.96 | 43.50 | 289.0 | 8 / 14 / 2 | 8 / 0 |
+| `cc0-48-throughput` | 48 | 88 | 100.31 | 287.21 | 6,482.20 | 7.40 | 15.47 | 44.31 | 337.9 | 0 / 38 / 10 | 0 / 0 |
 
 Per-check batch totals:
 
-- `cc0-electronic-24-mixed`: `structure` 20/0/4, `audio` 8/12/4, `signatures` 20/0/4, `scope` 16/4/4, `settlement` 0/0/24 (`UNSUPPORTED_VERSION` because `proof = "{}"`).
-- `testnet-spring-24-mixed`: `structure` 20/0/4, `audio` 7/13/4, `signatures` 20/0/4, `scope` 19/1/4, `settlement` 20/0/4. `deliverable` is `0` because the campaign brief is `stemproof/brief/1` rather than an edition-approval `stemproof/brief/2`.
-- `cc0-48-throughput`: `structure` 40/0/8, `audio` 16/24/8, `signatures` 40/0/8, `scope` 32/8/8, `settlement` 0/0/48.
+- `cc0-electronic-24-mixed`: `structure` 24/0/0, `audio` 12/12/0, `signatures` 24/0/0, `scope` 17/7/0, `settlement` 0/0/24 (`UNSUPPORTED_VERSION` because `proof = "{}"`). Digest-based backup recovery matched 3 stripped wrong-campaign deliveries to their `.stpf` backups (`fail`) and 1 stripped matching delivery (`unknown`).
+- `testnet-spring-24-mixed`: `structure` 22/0/2, `audio` 9/13/2, `signatures` 22/0/2, `scope` 21/1/2, `settlement` 22/0/2. Both `21-stripped-no-backup.wav` and `22-flac-no-backup.wav` recovered via unique audio-digest lookup against deduplicated `a.stpf` copies (`pass`). `deliverable` is `0` because the campaign brief is `stemproof/brief/1` rather than an edition-approval `stemproof/brief/2`.
+- `cc0-48-throughput`: `structure` 48/0/0, `audio` 24/24/0, `signatures` 48/0/0, `scope` 34/14/0, `settlement` 0/0/48.
 
 Peak renderer working set sums Windows renderer `PeakWorkingSet64` (excluding browser and GPU processes).
 
 ## Practical findings and limits
 
-1. **Third-party audio rarely arrives in canonical ingest format.** All 12 real CC0 sources were 44.1 kHz stereo (9 FLAC, 2 at 24-bit); operators must transcode to 48 kHz 16-bit PCM WAV before ingest.
-2. **Re-encoding strips embedded RIFF `stpf` evidence.** Even lossless FLAC roundtrips lose the embedded `stpf` chunk unless the detached `.stpf` sidecar travels with the WAV, turning an otherwise valid delivery into `unknown` (`EVIDENCE_MISSING`).
-3. **Exact PCM verification has zero false passes across tested edits.** Every tested gain change (down to +0.5 dB / -1 dB), trim (down to 1 frame), lossy transcode (up to MP3 320 kbps, Opus 192 kbps, AAC 256 kbps), and 1-LSB sample flip failed `audio` while keeping `settlement` valid when paired with a certified backup.
-4. **No perceptual robustness.** By design, StemProof is cryptographic/bit-exact, not perceptual fingerprinting: intentional loudness normalization, mastering EQ, or lossy delivery formats require re-signing a new edition from the authorized stems.
-5. **Memory overhead on large batches.** `cc0-48-throughput` (287.21 MiB uploaded) peaked at 282.5 MiB renderer working set, above the 256 MiB single-review goal documented in [performance.md](performance.md).
+1. **Canonical ingest removes manual transcoding for WAV, FLAC, and AIFF.** Strict `importMono`/`importRecording` still reject non-48 kHz/24-bit/FLAC inputs (`0/12`), while pure-Rust `stemproof ingest` / WASM `ingestAudio` normalize all 12 real CC0 stems to canonical 48 kHz stereo PCM16 with exact CLI/WASM parity (Studio also preserves stereo and uses Web Audio + Rust resampling for lossy MP3/OGG/Opus/M4A/AAC).
+2. **Embedded FLAC evidence and digest-based recovery mitigate metadata stripping.** `stemproof embed` stores chunked `stpf` evidence in RFC 9639 `APPLICATION` blocks inside lossless FLAC without re-encoding; `--evidence-dir` (CLI) and `Batch` audio-digest lookup recover renamed stripped copies while deduplicating identical backups and returning `MULTIPLE_BACKUPS_MATCH` (exit 2) when two distinct campaigns share identical PCM.
+3. **Exact PCM verification stays fail-closed with actionable diagnostics.** Every unsigned gain change (down to +0.5 dB / -1 dB), trim (down to 1 frame), lossy transcode (up to MP3 320 kbps, Opus 192 kbps, AAC 256 kbps), and 1-LSB flip fails `MASTER_MISMATCH` with structured `actual.diff` diagnostics (`uniform_gain`, `exact_trim_or_shift`, `lossy_or_processing`, `sample_edit`) while keeping `settlement` valid when paired with a certified backup.
+4. **Signed derived renditions (`stemproof/rendition/1`) attest non-identical deliverables.** Editors can sign gain, trim, FLAC, MP3, Opus, or AAC deliverables anchored to the parent edition and musician grant flags (`RENDITION_MATCH` rather than `PCM_MATCH`); lossy renditions verify the editor signature over exact delivered file bytes and container magic without decoding perceptual equivalence offline.
+5. **Memory and runtime overhead on large batches.** `cc0-48-throughput` (287.21 MiB uploaded) ran in 6,482.20 ms and peaked at 337.9 MiB renderer working set (above the 256 MiB single-review goal in [performance.md](performance.md)) because digest-based recovery triggers a second full verification pass on stripped files and `MASTER_MISMATCH` re-renders the recipe for differential diagnostics.

@@ -42,6 +42,10 @@ pub struct Context {
     pub smart_account: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub delegate_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rendition_digest: Option<Hash>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rendition_transform: Option<String>,
 }
 impl Context {
     pub fn external(brief: Option<&Brief>, policy: Option<&Policy>, raw: &[u8]) -> Self {

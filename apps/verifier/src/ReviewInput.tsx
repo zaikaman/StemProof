@@ -36,7 +36,7 @@ export function ReviewInput({
         : file
           ? 'Replace ' + label
           : (slot === 'a' ? 'Open WAV' : 'Compare WAV') + ', ' + label}
-      accept=".wav,audio/wav"
+      accept=".wav,.flac,audio/wav,audio/flac"
       onChange={(e) => {
         if (e.target.files?.[0]) session.select(key, e.target.files[0])
         e.target.value = ''

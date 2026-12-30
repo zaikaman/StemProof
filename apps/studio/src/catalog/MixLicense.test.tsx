@@ -127,7 +127,14 @@ beforeEach(() => {
     frames: 96000,
     pcm: new Uint8Array(new Int16Array([100, 200, 300, 400]).buffer),
   }))
-  mocks.normalize.mockResolvedValue({ wavBytes: new Uint8Array([9, 9]), converted: true })
+  mocks.normalize.mockResolvedValue({
+    wavBytes: new Uint8Array([9, 9]),
+    pcmDigest: 'rec-1',
+    channels: 2,
+    frames: 96000,
+    converted: false,
+    pcm: new Int16Array([100, 200, 300, 400]),
+  })
   mocks.analyzeAudio.mockReturnValue({ bpm: 128, musicalKey: 'C major', camelot: '8B' })
   mocks.levels.mockReturnValue({ peakDb: -1.2, rmsDb: -12.5, clipping: false })
   URL.createObjectURL = vi.fn(() => 'blob:preview')
@@ -360,7 +367,7 @@ describe('MixLicense PublishRecording', () => {
     expect(dropzone.getAttribute('data-drag')).toBeNull()
     fireEvent.change(screen.getByLabelText('Choose recording'), { target: { files: [file()] } })
     await screen.findByRole('region', { name: 'Mastering deck' })
-    expect(mocks.importRecording).toHaveBeenCalled()
+    expect(mocks.normalize).toHaveBeenCalled()
     expect(mocks.analyzeAudio).toHaveBeenCalled()
     expect(mocks.analyzeAudio.mock.calls[0]![0]).toEqual(new Int16Array([150, 350]))
     expect(mocks.levels).toHaveBeenCalled()
@@ -444,12 +451,13 @@ describe('MixLicense PublishRecording', () => {
   it('analyzes right-only stereo material without changing the original PCM', async () => {
     const sourcePcm = new Int16Array([0, 1000, 0, -1000, 0, 2000, 0, -2000])
     const originalBytes = new Uint8Array(sourcePcm.buffer).slice()
-    mocks.importRecording.mockImplementationOnce(async (input: File) => ({
-      id: 'rec-stereo',
-      name: input.name,
+    mocks.normalize.mockImplementationOnce(async () => ({
+      wavBytes: new Uint8Array([9, 9]),
+      pcmDigest: 'rec-stereo',
       channels: 2,
       frames: 4,
-      pcm: new Uint8Array(sourcePcm.buffer),
+      converted: false,
+      pcm: sourcePcm,
     }))
     render(
       <PublishRecording
@@ -469,8 +477,14 @@ describe('MixLicense PublishRecording', () => {
 
   it('converts audio, reports failures, handles drops, originals and modal stages', async () => {
     // Conversion path.
-    mocks.importRecording
-      .mockRejectedValueOnce(new Error('unsupported'))
+    mocks.normalize.mockResolvedValueOnce({
+      wavBytes: new Uint8Array([9, 9]),
+      pcmDigest: 'rec-conv',
+      channels: 2,
+      frames: 96000,
+      converted: true,
+      pcm: new Int16Array([100, 200, 300, 400]),
+    })
     render(
       <PublishRecording
         layout="page"
@@ -485,8 +499,8 @@ describe('MixLicense PublishRecording', () => {
     fireEvent.drop(dropzone, { dataTransfer: { files: [dropped] } })
     await screen.findByRole('region', { name: 'Mastering deck' })
     expect(mocks.normalize).toHaveBeenCalledWith(dropped)
-    expect(screen.getByText('Converted mono')).toBeTruthy()
-    expect(screen.getByText(/Converted to mono PCM16/)).toBeTruthy()
+    expect(screen.getByText('Converted stereo')).toBeTruthy()
+    expect(screen.getByText(/Converted to stereo PCM16/)).toBeTruthy()
 
     // Conversion failure message.
     cleanup()

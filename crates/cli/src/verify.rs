@@ -17,9 +17,13 @@ pub fn run(path: &str, opts: &Options, machine: bool) -> Result<u8, &'static str
 }
 
 pub fn evaluate(wav: &[u8], opts: &Options) -> Result<(Report, u8), &'static str> {
-    let backup = opts
+    let explicit_backup = opts
         .get("--backup")
         .map(|p| bounded(p, stemproof_package::multitrack::MAX_SIDECAR as u64))
+        .transpose()?;
+    let rendition = opts
+        .get("--rendition")
+        .map(|p| bounded(p, SMALL))
         .transpose()?;
     let external = |key: &str| -> Result<Vec<u8>, &'static str> {
         let Some(path) = opts.get(key) else {
@@ -33,13 +37,60 @@ pub fn evaluate(wav: &[u8], opts: &Options) -> Result<(Report, u8), &'static str
         }
         Ok(data)
     };
-    let report = review(
-        wav,
-        backup.as_deref(),
-        &external("--brief")?,
-        &external("--policy")?,
-        &external("--validators")?,
-    );
+    let brief_bytes = external("--brief")?;
+    let policy_bytes = external("--policy")?;
+    let validators_bytes = external("--validators")?;
+
+    let report = if let Some(rend_bytes) = rendition.as_deref() {
+        let backup_bytes = explicit_backup.as_deref().ok_or("USAGE")?;
+        stemproof_verification::rendition::review(
+            wav,
+            backup_bytes,
+            rend_bytes,
+            &brief_bytes,
+            &policy_bytes,
+            &validators_bytes,
+        )
+    } else if explicit_backup.is_none()
+        && let Some(dir) = opts.get("--evidence-dir")
+    {
+        match crate::media::resolve_evidence_dir(wav, dir)? {
+            crate::media::VaultLookup::Ambiguous(candidates) => {
+                crate::media::ambiguous_report(wav, &candidates)
+            }
+            crate::media::VaultLookup::Unique(path, backup_bytes) => {
+                let mut r = review(
+                    wav,
+                    Some(&backup_bytes),
+                    &brief_bytes,
+                    &policy_bytes,
+                    &validators_bytes,
+                );
+                if let Some(name) = path.file_name().map(|n| n.to_string_lossy().into_owned())
+                    && let Some(f) = r.findings.iter_mut().find(|f| {
+                        f.check == stemproof_verification::findings::Check::Structure
+                            && f.status == Status::Pass
+                    })
+                {
+                    f.detail = format!(
+                        "Matched by audio digest from evidence dir ({name}). Identical stripped PCM cannot identify the original purchase."
+                    );
+                }
+                r
+            }
+            crate::media::VaultLookup::None => {
+                review(wav, None, &brief_bytes, &policy_bytes, &validators_bytes)
+            }
+        }
+    } else {
+        review(
+            wav,
+            explicit_backup.as_deref(),
+            &brief_bytes,
+            &policy_bytes,
+            &validators_bytes,
+        )
+    };
     let code = match report.overall {
         Status::Pass => 0,
         Status::Fail => 1,

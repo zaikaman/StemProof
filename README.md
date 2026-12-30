@@ -25,7 +25,7 @@ Real **Stellar Testnet** fees on [`CBZMR5ON…`](https://stellar.expert/explorer
 
 **[Open the hosted demo](https://stemproof.vercel.app/#listen)** in desktop Chromium. No wallet, account or install required.
 
-For local replay, use **Node.js 22.18+** and **pnpm 10.22.0**. Clone while online. The demo needs no dependency install, environment variables or database; on first run, `demo.mjs` downloads the packaged capsule (`browser.json.gz`, ~72 MiB, from the [`v1.0.0` GitHub Release](https://github.com/zaikaman/StemProof/releases/tag/v1.0.0) or `STEMPROOF_DEMO_URL`) and verifies its SHA-256 against `demo/SHA256SUMS`. Subsequent runs stay offline.
+For local replay, use **Node.js 22.18+** and **pnpm 10.22.0**. Clone while online. The demo needs no dependency install, environment variables or database; on first run, `demo.mjs` downloads the packaged capsule (`browser.json.gz`, ~72 MiB, from the [`v1.1.0` GitHub Release](https://github.com/zaikaman/StemProof/releases/tag/v1.1.0) or `STEMPROOF_DEMO_URL`) and verifies its SHA-256 against `demo/SHA256SUMS`. Subsequent runs stay offline.
 
 **5-second zero-clone check** (Node.js 22+, no clone or install): verify both certified `checkout_v4` purchases and all three Testnet XLM payouts directly against Stellar Horizon.
 
@@ -165,7 +165,7 @@ These sources anchor the operational problem, not adoption or ROI. No demand, pr
 | Delivery | [Workspace service](apps/workspace-service) coordinates catalog access, certificate collection and private review. | [Connected setup and environment variables](docs/operations/vercel-heroku.md) · [Example configuration](.env.example) |
 | Review | The [Rust verifier](crates/verification) powers the CLI, [browser WASM](apps/verifier) and [SDK](sdk/README.md). | [Native, SDK and browser comparison](scripts/check-sdk.mjs) · [Integrate CLI](docs/INTEGRATE.md) · [Developer integration](docs/guides/developer-platform.md) |
 
-For CI or post-production intake without building from source, use the pinned [`v1.0.0` `stemproof-verify` tarball and GitHub Action gate](docs/INTEGRATE.md). Measured third-party stem results: [CC0 real-stem benchmark](docs/acceptance/real-stems-benchmark.md).
+For CI or post-production intake without building from source, use the pinned [`v1.1.0` `stemproof-verify` tarball and GitHub Action gate](docs/INTEGRATE.md). Measured third-party stem results: [CC0 real-stem benchmark](docs/acceptance/real-stems-benchmark.md).
 
 ### Verify a delivery from PowerShell
 
@@ -178,6 +178,23 @@ $trust = @('--policy','fixtures/orbit/trust/policy.json','--validators','fixture
 ```
 
 Expect exit **0** for Spring and **1** for Winter. The second report should contain both `CAMPAIGN_MISMATCH` and `TRANSFERS_MATCH`. Missing evidence returns **2**. Only exit 0 clears a delivery.
+
+Additional CLI workflows for third-party intake, metadata stripping, and derived deliverables:
+
+```powershell
+# Canonicalize WAV (8/16/24/32-bit, float, extensible), FLAC, or AIFF to 48 kHz PCM16 (pure Rust; preserves stereo)
+./dist/stemproof.exe ingest input.flac --out canonical.wav
+
+# Embed verified stpf evidence in canonical WAV or RFC 9639 FLAC APPLICATION blocks without re-encoding
+./dist/stemproof.exe embed lossless.flac --backup master.stpf --out proven.flac
+
+# Recover stripped lossless deliveries from a directory of .stpf backups (refuses ambiguity with MULTIPLE_BACKUPS_MATCH)
+./dist/stemproof.exe verify stripped.wav --evidence-dir backups/ --brief brief.json @trust
+
+# Sign and verify a derived gain, trim, FLAC, MP3, Opus, or AAC rendition against its parent edition and grant flags
+./dist/stemproof.exe rendition create --backup master.stpf --file delivery.mp3 --signing-key-file editor.seed --out delivery.rendition.json
+./dist/stemproof.exe verify delivery.mp3 --backup master.stpf --rendition delivery.rendition.json --brief brief.json @trust
+```
 
 See [testing.md](docs/release/testing.md) to run the Rust, Vitest and Playwright suites locally, and [GitHub Actions](https://github.com/zaikaman/StemProof/actions/workflows/verify.yml) for revision-specific CI results, coverage and mutation checks.
 

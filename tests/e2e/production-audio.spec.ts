@@ -11,7 +11,7 @@ test('normalizes production recordings, preserves PCM and rejects excess duratio
   const replace = page.getByLabel('Replace file')
   const upload = (bytes: Uint8Array) => replace.setInputFiles({ name: 'take.wav', mimeType: 'audio/wav', buffer: Buffer.from(bytes) })
   await input.setInputFiles({ name: 'take.wav', mimeType: 'audio/wav', buffer: Buffer.from(generateStereoWav(45)) })
-  await expect(page.getByText(/Converted to mono PCM16.*45.00 s/)).toBeVisible()
+  await expect(page.getByText(/Converted to stereo PCM16.*45.00 s/)).toBeVisible()
   await expect(page.getByLabel('Listing preview')).toContainText('take')
   const levels = page.getByLabel('Recording levels')
   await expect(levels).toBeVisible()
@@ -19,7 +19,7 @@ test('normalizes production recordings, preserves PCM and rejects excess duratio
   await expect(levels).toContainText('dBFS')
   for (const ext of ['flac', 'aiff', 'mp3', 'ogg']) {
     await replace.setInputFiles('tests/setup/audio/tone.' + ext)
-    await expect(page.getByText(/Converted to mono PCM16.*0\.2\d s/)).toBeVisible()
+    await expect(page.getByText(/Converted to stereo PCM16.*0\.2\d s/)).toBeVisible()
     await expect(levels).toContainText(/−2[01]\.\d dBFS/)
   }
   await upload(generateClippingWav())

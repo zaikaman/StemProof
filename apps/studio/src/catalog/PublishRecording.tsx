@@ -165,7 +165,7 @@ export function PublishRecording({
     setFile(next)
   }
 
-  const displayTitle = (source?.name ?? '').replace(/\.(wav|flac|aiff|aif|mp3|ogg)$/i, '').trim()
+  const displayTitle = (source?.name ?? '').replace(/\.(wav|flac|aiff|aif|mp3|ogg|opus|m4a|aac)$/i, '').trim()
   const totalSec = durationSec || (prepared ? seconds(prepared.frames) : 0)
   const progress = totalSec > 0 ? Math.max(0, Math.min(1, currentTime / totalSec)) : 0
   const agreementBytes = new TextEncoder().encode(agreement).length
@@ -275,7 +275,7 @@ export function PublishRecording({
                   {error ? (
                     <span role="alert" className="sp-alert sp-alert-fail">{error}</span>
                   ) : (
-                    <p>Use a 48 kHz, 16-bit PCM WAV to keep stereo. FLAC, AIFF, MP3 and OGG convert to mono.</p>
+                    <p>WAV, FLAC, AIFF, MP3, OGG, Opus, M4A and AAC normalize to canonical 48 kHz PCM16, keeping mono or stereo.</p>
                   )}
                   <span className="fc-btn fc-btn-primary pub-drop-cta">
                     <IconUpload size={16} />
@@ -307,7 +307,9 @@ export function PublishRecording({
                     {prepared.clipping
                       ? 'Check peak'
                       : prepared.converted
-                        ? 'Converted mono'
+                        ? prepared.channels === 1
+                          ? 'Converted mono'
+                          : 'Converted stereo'
                         : 'Original PCM'}
                   </StatusBadge>
                   {!original && (

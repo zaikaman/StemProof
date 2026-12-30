@@ -47,12 +47,12 @@ export function verify(
         entry.initialized = true
         resolve(reply.result)
       } else {
-        if (typeof reply === 'string' || reply.error === 'INIT_FAILED') dropWorker()
+        if (typeof reply === 'string' || ('error' in reply && reply.error === 'INIT_FAILED')) dropWorker()
         else entry.initialized = true
         reject(
           new Error(
             'Review stopped (' +
-              (typeof reply === 'string' ? reply : reply.error) +
+              (typeof reply === 'string' ? reply : 'error' in reply ? reply.error : 'UNEXPECTED_REPLY') +
               '). Select your file again.',
           ),
         )

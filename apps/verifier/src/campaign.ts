@@ -32,19 +32,19 @@ export async function openVerifierFiles(files: File[], previous: Inputs): Promis
   const jsons: File[] = []
 
   for (const file of files) {
-    if (/\.wav$/i.test(file.name)) wavs.push(file)
+    if (/\.(wav|flac)$/i.test(file.name)) wavs.push(file)
     else if (/\.stpf$/i.test(file.name)) backups.push(file)
     else if (/\.spteam$/i.test(file.name)) kits.push(file)
     else if (/\.toml$/i.test(file.name)) tomls.push(file)
     else if (/\.json$/i.test(file.name)) jsons.push(file)
     else {
       throw Error(
-        'Unsupported file type. Choose WAVs, .stpf backups, brief.json, review-kit.spteam, policy.json, or validators.toml.',
+        'Unsupported file type. Choose WAV or FLAC masters, .stpf backups, brief.json, review-kit.spteam, policy.json, or validators.toml.',
       )
     }
   }
 
-  if (wavs.length > 2) throw Error('Choose up to two WAVs.')
+  if (wavs.length > 2) throw Error('Choose up to two WAV or FLAC masters.')
   if (backups.length > 2) throw Error('Choose up to two .stpf backups.')
   if (kits.length > 1) throw Error('Choose one review kit (.spteam).')
   if (tomls.length > 1) throw Error('Choose one validators.toml file.')

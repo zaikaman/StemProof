@@ -9,7 +9,7 @@ use crate::{
 use externalize_core::Network;
 use sha2::{Digest, Sha256};
 use stemproof_audio::pcm::stereo;
-use stemproof_package::{digest, multitrack::Sidecar, riff, scalars::Decimal};
+use stemproof_package::{digest, multitrack::Sidecar, scalars::Decimal};
 
 const TESTNET_USDC_SAC: &str = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
 
@@ -91,12 +91,14 @@ fn review_evidence(
     let mut schema = "stemproof/review/1";
     let pass = |check, code| Finding::new(check, None, Status::Pass, code);
     let mut frames = 0;
-    let parsed = riff::read(wav).and_then(|(pcm, embedded)| {
+    let parsed = crate::rendition::read_container(wav).and_then(|container| {
+        let pcm = container.pcm;
+        let embedded = container.embedded;
         frames = pcm.len() / 4;
-        if embedded != is_embedded.then_some(backup) {
+        if embedded.as_deref() != is_embedded.then_some(backup) {
             return Err("AMBIGUOUS_EVIDENCE");
         }
-        context.master_digest = Some(hex::encode(stereo(pcm)?.digest()));
+        context.master_digest = Some(hex::encode(stereo(&pcm)?.digest()));
         Ok((pcm, Sidecar::decode(backup)?))
     });
     match parsed {
@@ -170,8 +172,26 @@ fn review_evidence(
             }
             findings.push(pass(Check::Structure, "PACKAGE_VALID"));
             findings.push(pass(Check::Signatures, "SIGNATURES_MATCH"));
-            findings.push(match audio(pcm, &side) {
+            findings.push(match audio(&pcm, &side) {
                 Ok(()) => pass(Check::Audio, "PCM_MATCH"),
+                Err("MASTER_MISMATCH") => {
+                    if let Ok(recipe) = side.manifest.recipe()
+                        && let Ok((expected_pcm, _)) = recipe.render(&side.sources)
+                    {
+                        let diff = stemproof_audio::diff::analyze(&expected_pcm, &pcm);
+                        Finding::error(Check::Audio, "MASTER_MISMATCH")
+                            .detail(crate::rendition::diff_summary(&diff))
+                            .values(
+                                side.manifest.edition.master_digest,
+                                serde_json::json!({
+                                    "masterDigest": context.master_digest,
+                                    "diff": crate::rendition::diff_json(&diff),
+                                }),
+                            )
+                    } else {
+                        Finding::error(Check::Audio, "MASTER_MISMATCH")
+                    }
+                }
                 Err(code) => Finding::error(Check::Audio, code),
             });
             findings.extend(identity::order(p, m.edition.editor, policy.as_ref().ok()));

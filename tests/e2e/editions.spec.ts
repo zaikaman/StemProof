@@ -8,7 +8,7 @@ test('delivery brief pins a specific Spring export offline', async ({ page }, in
   ])
   const panel = page.locator('.batch-check')
   await panel.locator('summary').first().click()
-  await panel.locator('input[accept=".wav,.stpf"]').setInputFiles(['fixtures/masters/a.wav', 'fixtures/masters/recut.wav'])
+  await panel.locator('input[accept=".wav,.flac,.stpf"]').setInputFiles(['fixtures/masters/a.wav', 'fixtures/masters/recut.wav'])
   await panel.locator('.delivery-spec summary').click()
   await panel.getByRole('group', { name: /recut.wav/ }).getByLabel('Approval').selectOption('approved')
   const check = async (name: string) => {
