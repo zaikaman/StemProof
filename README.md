@@ -24,7 +24,7 @@ pnpm demo
 
 With Node alone, run `node demo.mjs`. Open the printed loopback URL if needed. Stop with Ctrl+C. Use `node demo.mjs -Check` to verify the package without opening a browser.
 
-The player replays certified **Stellar Testnet** purchases from 29 December 2026. No funds move during replay. The local catalog supports auditioning. A new purchase in [hosted Studio](https://stemproof.vercel.app/#studio) requires network access and a funded Testnet wallet.
+The player replays certified **Stellar Testnet** purchases from 29 December 2026. No funds move during replay. The local `pnpm demo` capsule stays offline by design (`connect-src 'self'`). On [the hosted demo](https://stemproof.vercel.app/#listen), click **Run fresh Testnet check** on the **Listen** screen before comparing to execute a live `checkout_v4` purchase with a disposable in-memory keypair funded by Friendbot (no wallet required, 60-second cooldown, Testnet XLM only, key discarded after signing). It verifies ledger confirmation and all three payouts on [CBZMR5ON…](https://stellar.expert/explorer/testnet/contract/CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD). Friendbot rate limits apply. The local catalog supports auditioning. Custom purchases in [hosted Studio](https://stemproof.vercel.app/#studio) still require network access and a funded Testnet wallet.
 
 ## Try the campaign switch
 

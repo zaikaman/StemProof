@@ -31,6 +31,11 @@ import { usePlayer } from './Player'
 import { ReportActions } from './ReportActions'
 import { Payments } from './Payments'
 import { Compare } from './Compare'
+import {
+  LiveTestnetCheckButton,
+  LiveTestnetCheckPanel,
+  useLiveTestnetCheck,
+} from './LiveTestnetCheck'
 import { disclaimer } from './report/model'
 
 const stepLabels = ['1. Listen', '2. Compare', '3. Switch campaign']
@@ -76,6 +81,7 @@ export function Listening() {
   const [paymentSlot, setPaymentSlot] = useState<'a' | 'b' | null>(null)
   const [failReportSlot, setFailReportSlot] = useState<'a' | 'b' | null>(null)
   const [guideOpen, setGuideOpen] = useState(false)
+  const liveCheck = useLiveTestnetCheck()
 
   useEffect(() => {
     const controller = new AbortController()
@@ -254,27 +260,31 @@ export function Listening() {
                   </div>
                   <div className="demo-files">
                     <span>Historical Testnet replay. Works offline without a wallet.</span>
-                    <ActionDialog
-                      label="Offline example files"
-                      description="Private licensed WAVs and the private evidence backup contain original recordings and agreements. Keep them private. For your own mix, get a review kit from an independent source you trust."
-                    >
-                      {Object.entries(downloads).map(([group, files]) => (
-                        <section key={group} className="example-downloads">
-                          <h3>{group}</h3>
-                          {files.map(([name, path]) => (
-                            <a
-                              key={path}
-                              className="fc-btn fc-btn-secondary fc-btn-sm"
-                              download
-                              href={new URL('examples/' + path, document.baseURI).href}
-                            >
-                              {name}
-                            </a>
-                          ))}
-                        </section>
-                      ))}
-                    </ActionDialog>
+                    <div className="demo-files-actions">
+                      <LiveTestnetCheckButton live={liveCheck} />
+                      <ActionDialog
+                        label="Offline example files"
+                        description="Private licensed WAVs and the private evidence backup contain original recordings and agreements. Keep them private. For your own mix, get a review kit from an independent source you trust."
+                      >
+                        {Object.entries(downloads).map(([group, files]) => (
+                          <section key={group} className="example-downloads">
+                            <h3>{group}</h3>
+                            {files.map(([name, path]) => (
+                              <a
+                                key={path}
+                                className="fc-btn fc-btn-secondary fc-btn-sm"
+                                download
+                                href={new URL('examples/' + path, document.baseURI).href}
+                              >
+                                {name}
+                              </a>
+                            ))}
+                          </section>
+                        ))}
+                      </ActionDialog>
+                    </div>
                   </div>
+                  <LiveTestnetCheckPanel live={liveCheck} />
                 </>
               ) : (
                 <div className="demo-result">

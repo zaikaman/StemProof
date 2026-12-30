@@ -15,7 +15,9 @@ Open [the two masters](https://stemproof.vercel.app/#listen) in Chromium. To run
 3. Choose **Try another campaign → Northstar Winter**. Now B passes. Both payments remain valid. Download the matching PDF for the client.
 4. Change one sample in B. Audio fails while the payment still passes. Restore B. Use **Review offline** to [repeat the comparison disconnected](https://github.com/zaikaman/StemProof/blob/main/docs/demo/rehearsal.md).
 
-The player replays real project-controlled Stellar Testnet purchases. It never asks the judge to sign or spend.
+The player replays real project-controlled Stellar Testnet purchases from 29 December 2026. It never asks the judge to sign or spend.
+
+To trigger a **live** transaction without a wallet while online, open [the hosted demo](https://stemproof.vercel.app/#listen) and select **Run fresh Testnet check** on the **Listen** screen before comparing (`pnpm demo` keeps external requests blocked for offline replay). It funds a disposable in-memory keypair via Friendbot, submits a fresh three-payout `checkout_v4` order, and verifies the confirmed ledger and transfers (60-second cooldown; Testnet XLM only; key discarded after signing).
 
 ## Why Stellar matters
 

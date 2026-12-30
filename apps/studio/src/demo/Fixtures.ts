@@ -144,3 +144,12 @@ export async function loadComparison(signal: AbortSignal) {
   const [core, extras] = await Promise.all([loadComparisonCore(signal), loadScenarioExtras(signal)])
   return { ...core, ...extras }
 }
+
+export type { LiveCheckResult, LiveCheckStage, LiveCheckTransfer } from './liveCheck'
+
+export async function runLiveTestnetCheck(
+  options?: import('./liveCheck').LiveCheckOptions,
+): Promise<import('./liveCheck').LiveCheckResult> {
+  const { runLiveTestnetCheck: run } = await import('./liveCheck')
+  return run(options)
+}

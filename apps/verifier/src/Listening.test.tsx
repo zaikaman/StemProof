@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@stemproof/demo-fixtures', () => ({
   loadComparisonCore: mocks.loadComparisonCore,
   loadScenarioExtras: mocks.loadScenarioExtras,
+  runLiveTestnetCheck: vi.fn(),
 }))
 vi.mock('./campaign', () => ({ download: mocks.download }))
 vi.mock('./exampleDownloads', () => ({
@@ -164,9 +165,13 @@ vi.mock('@stemproof/ui', async () => {
       },
     },
     reviewKit: () => new Uint8Array([9, 8, 7]),
+    Fingerprint: ({ value }: { value: string }) => <span>{value}</span>,
+    StatusBadge: ({ children }: { children?: React.ReactNode }) => <span>{children}</span>,
+    Spinner: () => <span />,
     IconArrowLeft: () => <span />,
     IconArrowRight: () => <span />,
     IconDownload: () => <span />,
+    IconExternalLink: () => <span />,
     IconFile: () => <span />,
     IconInfo: () => <span />,
     IconRefresh: () => <span />,

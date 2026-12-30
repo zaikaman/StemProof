@@ -24,7 +24,10 @@ const headers = rules.map((rule) => {
 })
 for (const rule of headers) {
   for (const header of rule.headers) {
-    if (header.key === 'Content-Security-Policy')
+    if (
+      header.key === 'Content-Security-Policy' &&
+      !header.value.includes('https://friendbot.stellar.org')
+    )
       header.value = header.value.replace(
         "connect-src 'self'",
         "connect-src 'self' https://friendbot.stellar.org",
