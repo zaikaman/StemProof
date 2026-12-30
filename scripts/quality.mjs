@@ -268,8 +268,12 @@ function runBuildIntegrity(build, { deferCompiled = false } = {}) {
   if (!deferCompiled) {
     command('Compiled arrangement contracts', compiledCommand, collectCompiledContracts, { needs: build })
   }
+  const skipContracts = process.env.STEMPROOF_SKIP_CONTRACTS === '1'
+  const checkedPaths = skipContracts
+    ? artifactPaths.filter(p => !p.endsWith('checkout.wasm'))
+    : artifactPaths
   const integrity = check('Build integrity', row => {
-    for (const path of artifactPaths) {
+    for (const path of checkedPaths) {
       const bytes = readFileSync(path)
       if (!bytes.length) throw Error('Empty ' + path)
       manifest.artifacts.push({ path, bytes: bytes.length, sha256: hash('sha256', bytes) })
@@ -283,7 +287,7 @@ function runBuildIntegrity(build, { deferCompiled = false } = {}) {
       }
     }
     row.status = 'passed'
-    row.summary = (artifactPaths.length - 2) + ' artifacts and two lockfiles hashed with SHA-256, download checksums matched'
+    row.summary = (checkedPaths.length - 2) + ' artifacts and two lockfiles hashed with SHA-256, download checksums matched'
   }, { needs: build })
   write('build-manifest', { ...manifest, status: integrity.status })
   return integrity

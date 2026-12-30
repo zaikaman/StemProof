@@ -106,6 +106,7 @@ jobs:
           CARGO_NET_OFFLINE: 'true'
           STEMPROOF_SPLIT_CI: '1'
           STEMPROOF_SKIP_COMPILED: '1'
+          STEMPROOF_SKIP_CONTRACTS: '1'
         run: node scripts/quality.mjs --windows-ci
       - name: Verify README and DORAHACKS doc-to-chain claims
         run: |
@@ -205,14 +206,126 @@ jobs:
             dist/integrations/intake.mjs
             dist/integrations/cli.mjs
             dist/integrations/SHA256SUMS
-            target/wasm32v1-none/release/stemproof_checkout.wasm
-            target/wasm32v1-none/release/stemproof_arrangement_checkout.wasm
-            target/private-offers/stemproof_arrangement_checkout.wasm
-            target/v4/stemproof_arrangement_checkout.wasm
             pnpm-lock.yaml
             Cargo.lock
             generated
             apps/studio/dist
+
+  build-windows-contracts:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Exercise Windows line endings for contract build
+        run: git config --global core.autocrlf true
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+          sparse-checkout: |
+            .cargo
+            .config
+            contracts
+            crates
+            third-party
+            scripts
+            packages
+            fixtures/trust
+            circuits/private-terms
+          persist-credentials: false
+      - name: Restore Rust toolchain
+        id: rustup-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~\.rustup\toolchains\1.93.0-x86_64-pc-windows-msvc
+          key: rustup-windows-${{ hashFiles('rust-toolchain.toml') }}
+      - name: Install Rust toolchain
+        if: steps.rustup-cache.outputs.cache-hit != 'true'
+        run: rustup toolchain install --no-self-update
+      - name: Cache Cargo registry and contract build artifacts
+        id: cargo-cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: windows-contracts-v1
+          cache-on-failure: true
+      - name: Restore pinned build tools
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~\AppData\Local\StemProof\tools\bin
+          key: tools-windows-stellar-30.0.1-wasm-bindgen-0.2.130-v1
+      - name: Ensure locked Cargo deps and stellar CLI
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ('${{ steps.cargo-cache.outputs.cache-hit }}' -ne 'true') {
+            $PSNativeCommandUseErrorActionPreference = $false
+            cargo metadata --locked --offline --format-version 1 --filter-platform wasm32v1-none | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+              $PSNativeCommandUseErrorActionPreference = $true
+              cargo fetch --locked
+            }
+          }
+          $PSNativeCommandUseErrorActionPreference = $true
+          $tools = New-Item -ItemType Directory -Force "$env:LOCALAPPDATA/StemProof/tools/bin"
+          if (!(Test-Path -LiteralPath "$tools/stellar.exe")) {
+            $archive = 'stellar-cli-30.0.1-x86_64-pc-windows-msvc.tar.gz'
+            $archivePath = Join-Path $env:RUNNER_TEMP $archive
+            $extractDir = Join-Path $env:RUNNER_TEMP 'stellar-extract'
+            Invoke-WebRequest "https://github.com/stellar/stellar-cli/releases/download/v30.0.1/$archive" -OutFile $archivePath
+            if ((Get-FileHash $archivePath -Algorithm SHA256).Hash.ToLowerInvariant() -ne '5511d1c40f733b936bb6cd61d9296c318581b2fffc534402d0be0aea3a2427e3') { throw "Tool hash mismatch for $archive" }
+            if (Test-Path -LiteralPath $extractDir) { Remove-Item -Recurse -Force $extractDir }
+            New-Item -ItemType Directory -Force $extractDir | Out-Null
+            tar -xzf $archivePath -C $extractDir
+            Get-ChildItem $extractDir -Filter stellar.exe -File -Recurse | Select-Object -First 1 | Copy-Item -Destination $tools -Force
+          }
+      - name: Build and verify Soroban contracts on Windows
+        env:
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          ./scripts/build-contract.ps1 -Check -SkipTypecheck -SkipSmartAccount
+          $wasm = 'target/wasm32v1-none/release/stemproof_checkout.wasm'
+          $profile = node --input-type=module -e "import {TESTNET_IDENTITY} from './packages/stellar/src/identity.ts'; console.log(JSON.stringify(TESTNET_IDENTITY))" | ConvertFrom-Json
+          if ((Get-FileHash $wasm).Hash -ne $profile.deploymentWasmHash) { throw 'Deployment hash mismatch' }
+          $paths = @(
+            'target/wasm32v1-none/release/stemproof_checkout.wasm',
+            'target/wasm32v1-none/release/stemproof_arrangement_checkout.wasm',
+            'target/private-offers/stemproof_arrangement_checkout.wasm',
+            'target/v4/stemproof_arrangement_checkout.wasm'
+          )
+          $dirty = [bool]((git status --porcelain | Out-String).Trim())
+          $commit = (git rev-parse HEAD).Trim()
+          $autocrlf = (git config --get --default false core.autocrlf).Trim()
+          $artifacts = foreach ($p in $paths) {
+            $item = Get-Item -LiteralPath $p
+            [ordered]@{ path = $p; bytes = [int64]$item.Length; sha256 = (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant() }
+          }
+          New-Item -ItemType Directory -Force dist/quality | Out-Null
+          [ordered]@{ commit = $commit; dirty = $dirty; autocrlf = $autocrlf; status = if ($dirty) { 'failed' } else { 'passed' }; artifacts = @($artifacts) } |
+            ConvertTo-Json -Depth 5 | Set-Content -LiteralPath dist/quality/windows-contracts-partial.json -Encoding utf8NoBOM
+          if ($dirty) { throw 'Contract build modified source files' }
+      - name: Upload Windows contract artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-contracts
+          retention-days: 7
+          compression-level: 1
+          if-no-files-found: error
+          path: |
+            target/wasm32v1-none/release/stemproof_checkout.wasm
+            target/wasm32v1-none/release/stemproof_arrangement_checkout.wasm
+            target/private-offers/stemproof_arrangement_checkout.wasm
+            target/v4/stemproof_arrangement_checkout.wasm
+      - name: Upload Windows contracts partial
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-contracts-partial
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: warn
+          path: dist/quality/windows-contracts-partial.json
 
   reproduce-cli:
     if: github.ref == 'refs/heads/main'
@@ -1817,11 +1930,8 @@ jobs:
           - { id: audio, package: stemproof-audio, cache_key: linux-mutants-v4-audio, save_cargo: true, pack: audio }
           - { id: transfers, package: stemproof-verification, shard: '0/1', file: crates/verification/src/transfers.rs, cache_key: linux-mutants-v4-verification }
           - { id: settlement-0, package: stemproof-verification, shard: '0/2', file: crates/verification/src/settlement.rs, cache_key: linux-mutants-v4-verification }
-          - { id: settlement-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/settlement.rs, cache_key: linux-mutants-v4-verification }
           - { id: campaign, package: stemproof-verification, shard: '0/1', file: crates/verification/src/campaign.rs, cache_key: linux-mutants-v4-verification }
-          - { id: identity, package: stemproof-verification, shard: '0/1', file: crates/verification/src/identity.rs, cache_key: linux-mutants-v4-verification }
           - { id: scope, package: stemproof-verification, cache_key: linux-mutants-v4-verification, pack: scope }
-          - { id: package, package: stemproof-package, cache_key: linux-mutants-v4-package, save_cargo: true, pack: package }
     defaults:
       run:
         shell: pwsh
@@ -1850,6 +1960,7 @@ jobs:
         if: steps.rustup-cache.outputs.cache-hit != 'true'
         run: rustup toolchain install --no-self-update
       - name: Cache Cargo registry and optimized mutant test artifacts
+        id: rust-cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: ${{ matrix.cache_key }}
@@ -1880,11 +1991,13 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $false
-          $hostTriple = ((rustc -vV | Select-String '^host:\s+').Line -replace '^host:\s+', '').Trim()
-          cargo metadata --locked --offline --format-version 1 --filter-platform $hostTriple | Out-Null
-          if ($LASTEXITCODE -ne 0) {
-            $PSNativeCommandUseErrorActionPreference = $true
-            cargo fetch --locked
+          if ('${{ steps.rust-cache.outputs.cache-hit }}' -ne 'true') {
+            $hostTriple = ((rustc -vV | Select-String '^host:\s+').Line -replace '^host:\s+', '').Trim()
+            cargo metadata --locked --offline --format-version 1 --filter-platform $hostTriple | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+              $PSNativeCommandUseErrorActionPreference = $true
+              cargo fetch --locked
+            }
           }
           $PSNativeCommandUseErrorActionPreference = $true
           $tools = New-Item -ItemType Directory -Force "$HOME/.local/share/stemproof-tools/bin"
@@ -2177,9 +2290,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { id: checkout-0, package: stemproof-checkout, shard: '0/2', save_cargo: true, cache_key: linux-mutants-v4-checkout }
+          - { id: identity, package: stemproof-verification, shard: '0/1', file: crates/verification/src/identity.rs, cache_key: linux-mutants-v4-verification }
           - { id: checkout-1, package: stemproof-checkout, shard: '1/2', cache_key: linux-mutants-v4-checkout }
+          - { id: settlement-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/settlement.rs, cache_key: linux-mutants-v4-verification }
+          - { id: package, package: stemproof-package, cache_key: linux-mutants-v4-package, save_cargo: true, pack: package }
           - { id: verification-a, package: stemproof-verification, cache_key: linux-mutants-v4-verification, pack: verification-a }
+          - { id: checkout-0, package: stemproof-checkout, shard: '0/2', save_cargo: true, cache_key: linux-mutants-v4-checkout }
     defaults:
       run:
         shell: pwsh
@@ -2208,6 +2324,7 @@ jobs:
         if: steps.rustup-cache.outputs.cache-hit != 'true'
         run: rustup toolchain install --no-self-update
       - name: Cache Cargo registry and optimized mutant test artifacts
+        id: rust-cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: ${{ matrix.cache_key }}
@@ -2226,11 +2343,13 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $false
-          $hostTriple = ((rustc -vV | Select-String '^host:\s+').Line -replace '^host:\s+', '').Trim()
-          cargo metadata --locked --offline --format-version 1 --filter-platform $hostTriple | Out-Null
-          if ($LASTEXITCODE -ne 0) {
-            $PSNativeCommandUseErrorActionPreference = $true
-            cargo fetch --locked
+          if ('${{ steps.rust-cache.outputs.cache-hit }}' -ne 'true') {
+            $hostTriple = ((rustc -vV | Select-String '^host:\s+').Line -replace '^host:\s+', '').Trim()
+            cargo metadata --locked --offline --format-version 1 --filter-platform $hostTriple | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+              $PSNativeCommandUseErrorActionPreference = $true
+              cargo fetch --locked
+            }
           }
           $PSNativeCommandUseErrorActionPreference = $true
           $tools = New-Item -ItemType Directory -Force "$HOME/.local/share/stemproof-tools/bin"
@@ -2409,20 +2528,28 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - id: orders-money-1
-            mutate: apps/studio/src/orders/money.ts
-            end_before: 'export function parseAssetAmount('
-          - id: brief-4
+          - id: brief-2-3
+            pack: brief-2-3
+          - id: editions-1-2
+            mutate: apps/studio/src/catalog/editions.ts
+            end_before: 'export const editRights ='
+          - id: brief-1a
             mutate: apps/studio/src/catalog/brief.ts
-            start_at: 'if (input.imported) {'
+            end_before: 'if (typeof record.campaignId !=='
           - id: brief-1b
             mutate: apps/studio/src/catalog/brief.ts
             start_at: 'if (typeof record.campaignId !=='
             end_before: 'if (record.useCode !== 1'
-          - id: brief-2-3
-            pack: brief-2-3
+          - id: compatibility
+            mutate: apps/studio/src/catalog/compatibility.ts
+          - id: brief-4
+            mutate: apps/studio/src/catalog/brief.ts
+            start_at: 'if (input.imported) {'
           - id: studio-recut
             mutate: apps/studio/src/recut/cut.ts,apps/studio/src/recut/open.ts
+          - id: orders-money-1
+            mutate: apps/studio/src/orders/money.ts
+            end_before: 'export function parseAssetAmount('
     defaults:
       run:
         shell: pwsh
@@ -2519,7 +2646,7 @@ jobs:
           path: dist/quality/mutation/ts-mutation-brief-3.json
 
   mutation-ts:
-    needs: [build-web]
+    needs: [build-verifiers, collector]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -2527,23 +2654,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - id: payouts-editions-3
+            pack: payouts-editions-3
           - id: orders-money-2
             mutate: apps/studio/src/orders/money.ts
             start_at: 'export function parseAssetAmount('
-          - id: payouts-editions-3
-            pack: payouts-editions-3
-          - id: editions-2
-            mutate: apps/studio/src/catalog/editions.ts
-            start_at: 'const fadeIn ='
-            end_before: 'export const editRights ='
-          - id: brief-1a
-            mutate: apps/studio/src/catalog/brief.ts
-            end_before: 'if (typeof record.campaignId !=='
-          - id: editions-1
-            mutate: apps/studio/src/catalog/editions.ts
-            end_before: 'const fadeIn ='
-          - id: compatibility
-            mutate: apps/studio/src/catalog/compatibility.ts
     defaults:
       run:
         shell: pwsh
@@ -2666,7 +2781,7 @@ jobs:
 
   quality-report:
     if: "!cancelled() && github.ref == 'refs/heads/main'"
-    needs: [build-windows, reproduce-cli, reproduce-wasm-only, reproduce-sdk-web, reproduce-contracts, plonk-checks, fleet-rehearsal, security, build-verifiers, build-web, rust-lint, rust-checks, rust-checks-arrangement, judge-demo, vitest, playwright, coverage-report, workspace, mutation-rust, mutation-rust-fast, mutation-ts-fast, mutation-ts, collector]
+    needs: [build-windows, build-windows-contracts, reproduce-cli, reproduce-wasm-only, reproduce-sdk-web, reproduce-contracts, plonk-checks, fleet-rehearsal, security, build-verifiers, build-web, rust-lint, rust-checks, rust-checks-arrangement, judge-demo, vitest, playwright, coverage-report, workspace, mutation-rust, mutation-rust-fast, mutation-ts-fast, mutation-ts, collector]
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -2704,6 +2819,12 @@ jobs:
           name: stemproof-build
           path: target/distributed-build
         continue-on-error: true
+      - name: Retrieve the distributed Windows contract binaries
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: windows-contracts
+          path: target/distributed-build/target
+        continue-on-error: true
       - name: Download merged coverage summary
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -2725,6 +2846,8 @@ jobs:
             if (Test-Path $partial) { Copy-Item "$partial/*" dist/quality -Recurse -Force }
           }
           $mergeCovFailed = $false
+          node scripts/merge-windows-contracts.mjs
+          if ($LASTEXITCODE -ne 0) { $mergeCovFailed = $true }
           node scripts/merge-rust-coverage.mjs
           if ($LASTEXITCODE -ne 0) { $mergeCovFailed = $true }
           $mutFailed = $false

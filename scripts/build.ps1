@@ -38,8 +38,11 @@ function Wait-BuildTracks([hashtable[]]$Items) {
     return $failed
 }
 
+$skipContracts = $env:STEMPROOF_SKIP_CONTRACTS -eq '1'
 $bindingsTrack = Start-BuildTrack 'bindings' './scripts/build-bindings.ps1'
-$contractsTrack = Start-BuildTrack 'contracts' @'
+$contractsTrack = $null
+if (!$skipContracts) {
+    $contractsTrack = Start-BuildTrack 'contracts' @'
 if ($env:STEMPROOF_SPLIT_CI -eq '1') {
     ./scripts/build-contract.ps1 -Check -SkipTypecheck -SkipSmartAccount
 } else {
@@ -49,14 +52,14 @@ $wasm = 'target/wasm32v1-none/release/stemproof_checkout.wasm'
 $profile = node --input-type=module -e "import {TESTNET_IDENTITY} from './packages/stellar/src/identity.ts'; console.log(JSON.stringify(TESTNET_IDENTITY))" | ConvertFrom-Json
 if ((Get-FileHash $wasm).Hash -ne $profile.deploymentWasmHash) { throw 'Deployment hash mismatch' }
 '@
+}
 $failed = @(Wait-BuildTracks @($bindingsTrack))
 if ($failed.Count) {
-    $null = Wait-BuildTracks @($contractsTrack)
+    if ($contractsTrack) { $null = Wait-BuildTracks @($contractsTrack) }
     throw "Parallel build tracks failed: $($failed -join ', ')"
 }
 
 $phase2 = @(
-    $contractsTrack,
     (Start-BuildTrack 'sdk' @'
 node scripts/build-sdk.mjs
 node scripts/fixtures/replay-arrangement.mjs
@@ -70,6 +73,7 @@ node scripts/build-offline.ts
     (Start-BuildTrack 'fixtures-index' 'node scripts/fixtures/index.mjs --check'),
     (Start-BuildTrack 'enrollment' './scripts/check-enrollment.ps1')
 )
+if ($contractsTrack) { $phase2 = @($contractsTrack) + $phase2 }
 $failed = @(Wait-BuildTracks $phase2)
 if ($failed.Count) {
     throw "Parallel build tracks failed: $($failed -join ', ')"
@@ -79,7 +83,11 @@ $wasm='target/wasm32v1-none/release/stemproof_checkout.wasm'
 # Preserve earlier evidence and unrelated local files in dist. Only replace the generated product.
 $stage=(New-Item -ItemType Directory "dist/build-$([guid]::NewGuid())").FullName
 foreach($dir in 'contract','offline','service','wasm'){New-Item -ItemType Directory "$stage/$dir"|Out-Null}
-Copy-Item $wasm,packages/stellar/src/generated/checkout.ts,contracts/checkout/abi.json "$stage/contract"
+if ($skipContracts) {
+    Copy-Item packages/stellar/src/generated/checkout.ts,contracts/checkout/abi.json "$stage/contract"
+} else {
+    Copy-Item $wasm,packages/stellar/src/generated/checkout.ts,contracts/checkout/abi.json "$stage/contract"
+}
 Copy-Item generated/stemproof* "$stage/wasm"
 Copy-Item dist/stemproof.exe,dist/SHA256SUMS,dist/studio-offline.html,dist/verifier.html "$stage/offline"
 Copy-Item apps/verifier/dist "$stage/studio" -Recurse
