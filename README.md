@@ -129,7 +129,7 @@ The verifier checks the proof, the certified settlement and the supplied commitm
 
 Run `pnpm verify:testnet --hosted` online. It reads the deployed executable and key, checks all 13 transactions (deployment, registration, Spring/Winter public & PLONK, CAP-71, CAP-84 and CAP-87), then checks the backend and both hosted capability endpoints. It sends no payments.
 
-Verify the deployed contract bytecode against GitHub-signed build provenance from [Attest Contracts](https://github.com/zaikaman/StemProof/actions/workflows/attest-contracts.yml) (available once run on `main`; see [SEP-55 upgrade status](docs/release/deployments.md#verified-build-provenance)):
+Verify the deployed contract bytecode against GitHub-signed build provenance from [Attest Contracts](https://github.com/zaikaman/StemProof/actions/workflows/attest-contracts.yml) (see [SEP-55 upgrade status](docs/release/deployments.md#verified-build-provenance)):
 
 ```sh
 stellar contract fetch --id CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD --network testnet --out-file cbzmr5on.wasm
