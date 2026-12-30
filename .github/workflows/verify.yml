@@ -61,7 +61,7 @@ jobs:
           cargo metadata --locked --offline --format-version 1 --filter-platform x86_64-pc-windows-msvc | Out-Null
           $fetch = $null
           if ($LASTEXITCODE -ne 0) {
-            $fetch = Start-Process cargo -ArgumentList 'fetch', '--locked' -WindowStyle Hidden -PassThru -RedirectStandardError "$env:RUNNER_TEMP/cargo-fetch.log"
+            $fetch = Start-Process cargo -ArgumentList 'fetch', '--locked' -PassThru -RedirectStandardError "$env:RUNNER_TEMP/cargo-fetch.log"
           }
           $PSNativeCommandUseErrorActionPreference = $true
           try {
@@ -889,7 +889,7 @@ jobs:
           cargo metadata --locked --offline --format-version 1 --filter-platform $hostTriple | Out-Null
           $fetch = $null
           if ($LASTEXITCODE -ne 0) {
-            $fetch = Start-Process cargo -ArgumentList 'fetch', '--locked' -WindowStyle Hidden -PassThru -RedirectStandardError "$env:RUNNER_TEMP/cargo-fetch.log"
+            $fetch = Start-Process cargo -ArgumentList 'fetch', '--locked' -PassThru -RedirectStandardError "$env:RUNNER_TEMP/cargo-fetch.log"
           }
           $PSNativeCommandUseErrorActionPreference = $true
           $tools = New-Item -ItemType Directory -Force "$HOME/.local/share/stemproof-tools/bin"
@@ -929,6 +929,7 @@ jobs:
               }
             }
           }
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value $tools
           Add-Content -LiteralPath $env:GITHUB_ENV -Value "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-C link-arg=-fuse-ld=mold -C link-arg=-B$tools"
       - name: Build WASM bindings on cache miss
         if: steps.rust-outputs.outputs.cache-hit != 'true'
@@ -1013,6 +1014,7 @@ jobs:
             tar -xzf "$env:RUNNER_TEMP/$archive" --strip-components=1 -C $moldDir
             ln -sfn "$moldDir/bin/mold" "$tools/ld.mold"
           }
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value $tools
           Add-Content -LiteralPath $env:GITHUB_ENV -Value "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-C link-arg=-fuse-ld=mold -C link-arg=-B$tools"
       - name: Cache the archived verifier dependencies and rehearse the fleet offline
         run: |
@@ -1466,7 +1468,7 @@ jobs:
           if (!(Test-Path -LiteralPath "$tools/cargo-nextest")) {
             $archive = 'cargo-nextest-0.9.155-x86_64-unknown-linux-gnu.tar.gz'
             Invoke-WebRequest "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.155/$archive" -OutFile "$env:RUNNER_TEMP/$archive"
-            if ((Get-FileHash "$env:RUNNER_TEMP/$archive" -Algorithm SHA256).Hash.ToLowerInvariant() -ne '57a03a92e0777006803c182d1008645f06ae9971d3ded3') { throw 'Tool hash mismatch for cargo-nextest' }
+            if ((Get-FileHash "$env:RUNNER_TEMP/$archive" -Algorithm SHA256).Hash.ToLowerInvariant() -ne '57a03a92e0777006803c182d1008645f63970ee1a6ccba205f06ae9971d3ded3') { throw 'Tool hash mismatch for cargo-nextest' }
             tar -xzf "$env:RUNNER_TEMP/$archive" -C $tools cargo-nextest
             chmod +x "$tools/cargo-nextest"
           }
@@ -1487,6 +1489,7 @@ jobs:
             tar -xzf "$env:RUNNER_TEMP/$archive" -C $tools stellar
             chmod +x "$tools/stellar"
           }
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value $tools
           Add-Content -LiteralPath $env:GITHUB_ENV -Value "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-C link-arg=-fuse-ld=mold -C link-arg=-B$tools"
       - name: Run Rust mutation shard ${{ matrix.id }}
         env:

@@ -96,9 +96,10 @@ jobs:
           rm -rf "$extract"
           mkdir -p "$extract"
           tar -xzf "$archive" -C "$extract"
-          bin_path="$(find "$extract" -type f -name cargo-kani | head -n 1)"
+          bin_path="$(find "$extract" \( -type f -o -type l \) \( -name cargo-kani -o -name kani-driver \) | head -n 1)"
           if [[ -z "$bin_path" ]]; then
             echo "cargo-kani binary not found in archive" >&2
+            find "$extract" -maxdepth 4 >&2
             exit 1
           fi
           bundle_root="$(dirname "$(dirname "$bin_path")")"
