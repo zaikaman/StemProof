@@ -1,6 +1,6 @@
 # @stemproof/verify
 
-Use Node 24 or a modern browser module worker with WebAssembly enabled. Install the downloaded package with `npm install ./verify.tgz`. The package embeds the same Rust verifier as the workspace. It has no runtime dependencies, network requests or wallet requirement. Check the download against SHA256SUMS from a trusted release.
+Use Node 22+ or a modern browser module worker with WebAssembly enabled. Install the downloaded package with `npm install ./verify.tgz`. The package embeds the same Rust verifier as the workspace. It has no runtime dependencies, network requests or wallet requirement. Check the download against SHA256SUMS from a trusted release.
 
 ## Verify a private payment
 

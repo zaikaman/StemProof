@@ -14,7 +14,13 @@ StemProof lets the editor check the delivered audio, signed permissions and Stel
 
 **[Open the hosted demo](https://stemproof.vercel.app/#listen)** in desktop Chromium. No wallet, account or install required.
 
-For local replay, use **Node.js 24** and **pnpm 10.22.0**. Clone while online. The packaged demo needs no dependency install, environment variables or database.
+For local replay, use **Node.js 22.18+** and **pnpm 10.22.0**. Clone while online. The packaged demo needs no dependency install, environment variables or database.
+
+**5-second zero-clone check** (Node.js 22+, no clone or install): verify both certified `checkout_v4` purchases and all three Testnet XLM payouts directly against Stellar Horizon.
+
+```sh
+node --input-type=module -e "const c='000000120000000172c8f5cdbcaa1e3bd26d625443dd81685aa7a71e1323375c93443cda74a38743',m='0000000f0000000b636865636b6f75745f763400',want=['2.0000000 GDDIOI6U2EYQJX3GUDZ2DVE6ACAP3MD6FCNLABBVIHAQ5AE3OEMLQQB4','3.0000000 GDMSS53BE4LMG3SELTY2J2FOAYKKHX737COSVUUKKWOWCKEYEI2TP7KM','4.0000000 GDSCA46T5JPP5FFALEIUMDTSG4WCX7RH6U2YZ3JWGTQT3DL27VSTN6VB']; const rows=await Promise.all([['Spring (Master A)','00dbcf3bd172e9c1e112bab6970b39ca57338f67445b867865cd961162e0f690'],['Winter (Master B)','ad4adb5b3cc099762ba98d93b9d7c1dc38236084961de1ea94fe5156829d508f']].map(async([name,h])=>{const r=await fetch('https://horizon-testnet.stellar.org/transactions/'+h+'/operations',{signal:AbortSignal.timeout(10000)}); if(!r.ok) throw Error(name+' HTTP '+r.status); const op=(await r.json())._embedded.records[0],p=i=>Buffer.from(op.parameters[i].value,'base64').toString('hex'); const pay=op.asset_balance_changes.filter(x=>x.type==='transfer'&&x.asset_type==='native').map(x=>x.amount+' '+x.to).sort(); if(!op.transaction_successful||p(0)!==c||p(1)!==m||pay.join()!==want.join()) throw Error(name+' mismatch'); return name+' OK | checkout_v4 | '+op.created_at+' | '+pay.map(s=>Number(s.split(' ')[0])+' XLM -> '+s.split(' ')[1].slice(0,8)).join(', ')})); console.log(rows.join(String.fromCharCode(10)))"
+```
 
 ```sh
 git clone --depth 1 https://github.com/zaikaman/StemProof.git

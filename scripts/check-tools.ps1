@@ -24,7 +24,7 @@ Check-Version cargo-clippy '^clippy 0\.1\.93 ' 'via rustup component add clippy'
 foreach ($target in 'wasm32v1-none','wasm32-unknown-unknown') {
     Check-Version rustup "(?m)^$target\r?$" "target add $target" @('target','list','--installed')
 }
-Check-Version node '^v24\.\d+\.\d+$' '24.x'
+Check-Version node '^v(22\.(1[89]|[2-9]\d)|2[3-9]\.\d+|[3-9]\d\.\d+)\.\d+$' '>=22.18.0'
 Check-Version pnpm '^10\.22\.0$' '10.22.0'
 Check-Version go '^go version go1\.26\.12 windows/amd64$' '1.26.12' @('version')
 Check-Version stellar '^stellar 30\.0\.1( |$)' '30.0.1 before deployment'

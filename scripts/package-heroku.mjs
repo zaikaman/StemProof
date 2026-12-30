@@ -95,7 +95,7 @@ const herokuPkg = {
   type: 'module',
   packageManager: rootPkg.packageManager,
   engines: {
-    node: rootPkg.engines.node,
+    node: '24.x',
   },
   scripts: {
     'heroku-postbuild':

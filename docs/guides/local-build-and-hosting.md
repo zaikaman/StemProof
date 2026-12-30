@@ -2,7 +2,7 @@
 
 ## Windows x64 source build
 
-The optional source rebuild targets **Windows x64**. Install Git, PowerShell 7 (`pwsh`), MSVC C++ Build Tools with the Windows SDK, rustup, Node.js 24.x and pnpm 10.22.0. The [Rust toolchain file](../../rust-toolchain.toml) selects Rust 1.93.0, `wasm32v1-none` for Soroban and `wasm32-unknown-unknown` for the browser.
+The optional source rebuild targets **Windows x64**. Install Git, PowerShell 7 (`pwsh`), MSVC C++ Build Tools with the Windows SDK, rustup, Node.js 22.18+ and pnpm 10.22.0. The [Rust toolchain file](../../rust-toolchain.toml) selects Rust 1.93.0, `wasm32v1-none` for Soroban and `wasm32-unknown-unknown` for the browser.
 
 Install **Stellar CLI 30.0.1** and **wasm-bindgen CLI 0.2.130** using the [Windows downloads and checksums](../build/toolchain.md). Put the executables on `PATH` or in `$env:LOCALAPPDATA\StemProof\tools\bin`. You can stop before the exnode instructions for the offline demo.
 

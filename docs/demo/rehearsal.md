@@ -1,6 +1,6 @@
 # Full Orbit rehearsal
 
-From the project root run `pnpm demo` or `node demo.mjs` with Node.js 24. Keep a desktop Chromium window and the download folder available. The local server needs no account or secrets.
+From the project root run `pnpm demo` or `node demo.mjs` with Node.js 22.18+. Keep a desktop Chromium window and the download folder available. The local server needs no account or secrets.
 
 1. Play the two masters. Switch mid-song and open Master A’s receipt. The three musicians received 2, 3 and 4 Testnet XLM in one checkout.
 2. Select **Check both licenses**. Master A passes for Northstar Spring. Master B reports `CAMPAIGN_MISMATCH`.

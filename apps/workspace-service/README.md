@@ -1,6 +1,6 @@
 # Marketplace and workspace service
 
-Node 24 serves the signed Testnet catalog, private reviews, encrypted Studio sync, permissions, arrangement APIs and hosted receipt collector. Run **pnpm bindings** from the repository root before starting. Supply the variables in [the environment template](../../.env.example) through the service environment. Keep storage credentials and database URLs out of the frontend. The local checks below do not load the root environment file.
+Node 22.18+ serves the signed Testnet catalog, private reviews, encrypted Studio sync, permissions, arrangement APIs and hosted receipt collector. Run **pnpm bindings** from the repository root before starting. Supply the variables in [the environment template](../../.env.example) through the service environment. Keep storage credentials and database URLs out of the frontend. The local checks below do not load the root environment file.
 
 ## Disposable local run
 

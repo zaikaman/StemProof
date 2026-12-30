@@ -19,7 +19,7 @@ One operator used the project’s Testnet accounts. The checks below distinguish
 
 ## Run locally
 
-Use desktop Chromium, Node.js 24 and pnpm 10.22.0. The capsule runs directly from the checkout. No dependency installation or secrets are needed for the first two commands.
+Use desktop Chromium, Node.js 22.18+ and pnpm 10.22.0. The capsule runs directly from the checkout. No dependency installation or secrets are needed for the first two commands.
 
 ```powershell
 node demo.mjs -Check
