@@ -33,6 +33,8 @@ That distinction matters again when the client orders a shorter ad. The [six-sec
 
 **CI and post-house integration.** Install the pinned [`v1.0.0` release tarball](https://github.com/zaikaman/StemProof/releases/tag/v1.0.0) (no npm account required) for the offline `stemproof-verify` CLI and copy-paste GitHub Action gate: [docs/INTEGRATE.md](https://github.com/zaikaman/StemProof/blob/main/docs/INTEGRATE.md).
 
+**Real-stem benchmark.** An operator-run [CC0 benchmark](https://github.com/zaikaman/StemProof/blob/main/docs/acceptance/real-stems-benchmark.md) tests 12 third-party CC0 recordings, 104 unsettled CC0 + 25 historical Testnet matrix rows (exact CLI/WASM parity), and offline Chromium batch checks (12.9–16.6 files/s), showing that re-encoding strips embedded `stpf` chunks unless the `.stpf` sidecar travels alongside the WAV.
+
 ## Stellar 2026 features
 
 **Private licensing.** A musician can prove a confidential payment meets a signed minimum and the requested edits and timing fit the agreement. Two single-recording purchases combine ERC-7984 transfers with PLONK campaign proofs. In [Developers](https://stemproof.vercel.app/#developers), click **Matching brief** and **Wrong brief**. The same redacted receipt passes once and fails once. The three-musician WAV comparison uses separate public XLM purchases.
