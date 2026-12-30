@@ -3,6 +3,8 @@ param(
     [string[]]$Package = @(),
     [string[]]$File = @(),
     [string]$Shard = '',
+    [ValidateSet('', 'slice', 'round-robin')]
+    [string]$Sharding = '',
     [switch]$InPlace,
     [switch]$CopyTarget,
     [switch]$ListOnly,
@@ -72,6 +74,7 @@ if ($packages.Count -gt 0) {
 }
 foreach ($f in $File) { $argsList += @('--file', $f) }
 if ($Shard) { $argsList += @('--shard', $Shard) }
+if ($Sharding) { $argsList += @('--sharding', $Sharding) }
 $private = $packages.Count -eq 1 -and $packages[0] -eq 'stemproof-arrangement-checkout'
 if ($private) {
     $argsList += @('--features', 'v4')

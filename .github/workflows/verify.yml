@@ -1542,23 +1542,22 @@ jobs:
         include:
           - { id: checkout-0, package: stemproof-checkout, shard: '0/2', save_tools: true, save_cargo: true, cache_key: linux-mutants-v3-checkout }
           - { id: checkout-1, package: stemproof-checkout, shard: '1/2', cache_key: linux-mutants-v3-checkout }
-          - { id: arrangement-0, package: stemproof-arrangement-checkout, shard: '0/10', save_cargo: true, cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-1, package: stemproof-arrangement-checkout, shard: '1/10', cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-2, package: stemproof-arrangement-checkout, shard: '2/10', cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-3, package: stemproof-arrangement-checkout, shard: '3/10', cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-4, package: stemproof-arrangement-checkout, shard: '4/10', cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-5, package: stemproof-arrangement-checkout, shard: '5/10', cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-6, package: stemproof-arrangement-checkout, shard: '6/10', cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-7, package: stemproof-arrangement-checkout, shard: '7/10', cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-8, package: stemproof-arrangement-checkout, shard: '8/10', cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-9, package: stemproof-arrangement-checkout, shard: '9/10', cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-0, package: stemproof-arrangement-checkout, shard: '0/8', sharding: round-robin, save_cargo: true, cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-1, package: stemproof-arrangement-checkout, shard: '1/8', sharding: round-robin, cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-2, package: stemproof-arrangement-checkout, shard: '2/8', sharding: round-robin, cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-3, package: stemproof-arrangement-checkout, shard: '3/8', sharding: round-robin, cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-4, package: stemproof-arrangement-checkout, shard: '4/8', sharding: round-robin, cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-5, package: stemproof-arrangement-checkout, shard: '5/8', sharding: round-robin, cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-6, package: stemproof-arrangement-checkout, shard: '6/8', sharding: round-robin, cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-7, package: stemproof-arrangement-checkout, shard: '7/8', sharding: round-robin, cache_key: linux-mutants-v3-arrangement }
           - { id: policy-0-va, package: stemproof-verification, cache_key: linux-mutants-v3-verification, save_cargo: true, pack: policy-0-va }
           - { id: policy-1, package: stemproof-verification, shard: '1/4', file: crates/verification/src/policy.rs, cache_key: linux-mutants-v3-verification }
           - { id: policy-2, package: stemproof-verification, shard: '2/4', file: crates/verification/src/policy.rs, cache_key: linux-mutants-v3-verification }
           - { id: policy-3, package: stemproof-verification, shard: '3/4', file: crates/verification/src/policy.rs, cache_key: linux-mutants-v3-verification }
           - { id: scope-0, package: stemproof-verification, shard: '0/2', file: crates/verification/src/scope.rs, cache_key: linux-mutants-v3-verification }
           - { id: scope-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/scope.rs, cache_key: linux-mutants-v3-verification }
-          - { id: settlement, package: stemproof-verification, cache_key: linux-mutants-v3-verification, pack: settlement }
+          - { id: settlement-0, package: stemproof-verification, shard: '0/2', file: crates/verification/src/settlement.rs, cache_key: linux-mutants-v3-verification }
+          - { id: settlement-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/settlement.rs, cache_key: linux-mutants-v3-verification }
           - { id: permissions-0, package: stemproof-verification, shard: '0/2', file: crates/verification/src/permissions.rs, cache_key: linux-mutants-v3-verification }
           - { id: permissions-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/permissions.rs, cache_key: linux-mutants-v3-verification }
           - { id: transfers, package: stemproof-verification, shard: '0/1', file: crates/verification/src/transfers.rs, cache_key: linux-mutants-v3-verification }
@@ -1684,12 +1683,6 @@ jobs:
                 @{ id = 'reproduce'; pkg = 'stemproof-verification'; shard = '0/1'; file = 'crates/verification/src/reproduce.rs' }
               )
             }
-            'settlement' {
-              @(
-                @{ id = 'settlement-0'; pkg = 'stemproof-verification'; shard = '0/2'; file = 'crates/verification/src/settlement.rs' },
-                @{ id = 'settlement-1'; pkg = 'stemproof-verification'; shard = '1/2'; file = 'crates/verification/src/settlement.rs' }
-              )
-            }
             'verification-b' {
               @(
                 @{ id = 'campaign'; pkg = 'stemproof-verification'; shard = '0/1'; file = 'crates/verification/src/campaign.rs' },
@@ -1718,6 +1711,7 @@ jobs:
           foreach ($job in $jobs) {
             $scope = @{}
             if ($job.file) { $scope.File = $job.file }
+            if ('${{ matrix.sharding }}') { $scope.Sharding = '${{ matrix.sharding }}' }
             $outDir = "dist/quality/mutation/rust-$($job.id)"
             ./scripts/mutation-rust.ps1 -Package $job.pkg -Shard $job.shard @scope -Profile mutants -TestTool nextest -InPlace -Output $outDir
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -1771,30 +1765,6 @@ jobs:
             dist/quality/mutation/rust-reproduce/summary.json
             dist/quality/mutation/rust-reproduce/mutants.out/mutants.json
             dist/quality/mutation/rust-reproduce/mutants.out/outcomes.json
-      - name: Upload settlement-0 shard
-        if: always() && matrix.pack == 'settlement'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: mutation-rust-settlement-0
-          retention-days: 1
-          compression-level: 1
-          if-no-files-found: error
-          path: |
-            dist/quality/mutation/rust-settlement-0/summary.json
-            dist/quality/mutation/rust-settlement-0/mutants.out/mutants.json
-            dist/quality/mutation/rust-settlement-0/mutants.out/outcomes.json
-      - name: Upload settlement-1 shard
-        if: always() && matrix.pack == 'settlement'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: mutation-rust-settlement-1
-          retention-days: 1
-          compression-level: 1
-          if-no-files-found: error
-          path: |
-            dist/quality/mutation/rust-settlement-1/summary.json
-            dist/quality/mutation/rust-settlement-1/mutants.out/mutants.json
-            dist/quality/mutation/rust-settlement-1/mutants.out/outcomes.json
       - name: Upload campaign shard
         if: always() && matrix.pack == 'verification-b'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

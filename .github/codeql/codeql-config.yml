@@ -1,0 +1,17 @@
+name: "StemProof Rust CodeQL Config"
+
+query-filters:
+  - exclude:
+      id:
+        - rust/diagnostics/ast-consistency-counts
+        - rust/diagnostics/cfg-consistency-counts
+        - rust/diagnostics/data-flow-consistency-counts
+        - rust/diagnostics/ssa-consistency-counts
+        - rust/diagnostics/type-inference-consistency-counts
+        - rust/diagnostics/unresolved-macro-calls
+        - rust/summary/nodes-at-type-path-length-limit
+        - rust/summary/summary-statistics
+        - rust/summary/summary-statistics-reduced
+        - rust/summary/query-sink-counts
+        - rust/telemetry/extraction-information
+        - rust/telemetry/database-quality-diagnostics

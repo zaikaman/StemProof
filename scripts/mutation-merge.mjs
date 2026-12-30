@@ -43,9 +43,9 @@ const SPLIT_MODULE_SHARDS = {
 const rustShards = new Map([
   ['checkout-0', { package: 'stemproof-checkout', shard: '0/2' }],
   ['checkout-1', { package: 'stemproof-checkout', shard: '1/2' }],
-  ...Array.from({ length: 10 }, (_, index) => [
+  ...Array.from({ length: 8 }, (_, index) => [
     'arrangement-' + index,
-    { package: 'stemproof-arrangement-checkout', shard: index + '/10' },
+    { package: 'stemproof-arrangement-checkout', shard: index + '/8' },
   ]),
   ...selectedRustModules.flatMap(({ id, package: pkg, file }) => {
     const count = SPLIT_MODULE_SHARDS[id] ?? 1

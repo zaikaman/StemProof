@@ -139,17 +139,18 @@ function value(cmd) {
 }
 const suite = 'pwsh -NoProfile -File scripts/test.ps1 -Suite '
 
-function runRustChecks({ skipCosts = false } = {}) {
-  let contracts = invariants('')
-  const rustTests = command('Rust tests', suite + 'cargo -Coverage', (row, log) => {
-    contracts = invariants(log)
-    const count = result => [...log.matchAll(new RegExp('^test .+ \\.\\.\\. ' + result + '\\r?$', 'gm'))].length
-    row.passed = count('ok')
-    row.failed = count('FAILED')
-    row.summary = row.passed + ' passed, ' + row.failed + ' failed'
-    if (row.failed) row.status = 'failed'
-    else if (row.exit === 0 && !row.passed) row.status = 'unavailable'
-  })
+function parseRustTests(row, log) {
+  const contracts = invariants(log)
+  const count = result => [...log.matchAll(new RegExp('^test .+ \\.\\.\\. ' + result + '\\r?$', 'gm'))].length
+  row.passed = count('ok')
+  row.failed = count('FAILED')
+  row.summary = row.passed + ' passed, ' + row.failed + ' failed'
+  if (row.failed) row.status = 'failed'
+  else if (row.exit === 0 && !row.passed) row.status = 'unavailable'
+  return contracts
+}
+
+function finishRustChecks(rustTests, contracts, { skipCosts = false } = {}) {
   check('Rust coverage', row => {
     const data = read(join(output, 'coverage/rust-coverage.json'))
     const totals = data.data?.[0]?.totals
@@ -207,6 +208,14 @@ function runRustChecks({ skipCosts = false } = {}) {
     command('Checkout host estimates', 'node scripts/checkout-costs.mjs', null, { needs: rustTests })
   }
   return contracts
+}
+
+function runRustChecks({ skipCosts = false } = {}) {
+  let contracts = invariants('')
+  const rustTests = command('Rust tests', suite + 'cargo -Coverage', (row, log) => {
+    contracts = parseRustTests(row, log)
+  })
+  return finishRustChecks(rustTests, contracts, { skipCosts })
 }
 
 function collectLint(row, text) {
@@ -277,8 +286,15 @@ if (rustCi) {
     row.status = 'passed'
   })
   command('Rust formatting', 'cargo fmt --all -- --check')
-  command('Clippy', 'cargo clippy --offline --locked --workspace --all-targets -- -D warnings')
-  runRustChecks({ skipCosts })
+  // cargo-llvm-cov writes to target/llvm-cov-target while Clippy uses target/debug.
+  let contracts = invariants('')
+  const [, rustTests] = await Promise.all([
+    checkAsync('Clippy', 'clippy', 'cargo clippy --offline --locked --workspace --all-targets -- -D warnings'),
+    checkAsync('Rust tests', 'rust-tests', suite + 'cargo -Coverage', (row, log) => {
+      contracts = parseRustTests(row, log)
+    }),
+  ])
+  finishRustChecks(rustTests, contracts, { skipCosts })
   report.finished = new Date().toISOString()
   report.status = requiredPassed(checks) ? 'passed' : 'failed'
   write('rust-partial', { commit: value('git rev-parse HEAD'), started: report.started, finished: report.finished, tools: manifest.tools, checks, status: report.status })
