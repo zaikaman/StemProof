@@ -1928,7 +1928,9 @@ jobs:
           - { id: audio, package: stemproof-audio, cache_key: linux-mutants-v4-audio, save_cargo: true, pack: audio }
           - { id: transfers, package: stemproof-verification, shard: '0/1', file: crates/verification/src/transfers.rs, cache_key: linux-mutants-v4-verification }
           - { id: settlement-0, package: stemproof-verification, shard: '0/2', file: crates/verification/src/settlement.rs, cache_key: linux-mutants-v4-verification }
+          - { id: settlement-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/settlement.rs, cache_key: linux-mutants-v4-verification }
           - { id: campaign, package: stemproof-verification, shard: '0/1', file: crates/verification/src/campaign.rs, cache_key: linux-mutants-v4-verification }
+          - { id: identity, package: stemproof-verification, shard: '0/1', file: crates/verification/src/identity.rs, cache_key: linux-mutants-v4-verification }
           - { id: scope, package: stemproof-verification, cache_key: linux-mutants-v4-verification, pack: scope }
     defaults:
       run:
@@ -2092,7 +2094,7 @@ jobs:
             if ($job.file) { $scope.File = $job.file }
             if ('${{ matrix.sharding }}') { $scope.Sharding = '${{ matrix.sharding }}' }
             $outDir = "dist/quality/mutation/rust-$($job.id)"
-            ./scripts/mutation-rust.ps1 -Package $job.pkg -Shard $job.shard @scope -Profile mutants -TestTool nextest -Jobs 2 -CopyTarget -Output $outDir
+            ./scripts/mutation-rust.ps1 -Package $job.pkg -Shard $job.shard @scope -Profile mutants -TestTool nextest -InPlace -Output $outDir
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             git diff --exit-code HEAD -- crates contracts
           }
@@ -2286,11 +2288,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { id: identity, package: stemproof-verification, shard: '0/1', file: crates/verification/src/identity.rs, cache_key: linux-mutants-v4-verification }
-          - { id: checkout-1, package: stemproof-checkout, shard: '1/2', cache_key: linux-mutants-v4-checkout }
-          - { id: settlement-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/settlement.rs, cache_key: linux-mutants-v4-verification }
           - { id: package, package: stemproof-package, cache_key: linux-mutants-v4-package, save_cargo: true, pack: package }
           - { id: verification-a, package: stemproof-verification, cache_key: linux-mutants-v4-verification, pack: verification-a }
+          - { id: checkout-1, package: stemproof-checkout, shard: '1/2', cache_key: linux-mutants-v4-checkout }
           - { id: checkout-0, package: stemproof-checkout, shard: '0/2', save_cargo: true, cache_key: linux-mutants-v4-checkout }
     defaults:
       run:
@@ -2412,7 +2412,7 @@ jobs:
             $scope = @{}
             if ($job.file) { $scope.File = $job.file }
             $outDir = "dist/quality/mutation/rust-$($job.id)"
-            ./scripts/mutation-rust.ps1 -Package $job.pkg -Shard $job.shard @scope -Profile mutants -TestTool nextest -Jobs 2 -CopyTarget -Output $outDir
+            ./scripts/mutation-rust.ps1 -Package $job.pkg -Shard $job.shard @scope -Profile mutants -TestTool nextest -InPlace -Output $outDir
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             git diff --exit-code HEAD -- crates contracts
           }
@@ -2544,6 +2544,8 @@ jobs:
           - id: orders-money-1
             mutate: apps/studio/src/orders/money.ts
             end_before: 'export function parseAssetAmount('
+          - id: payouts-editions-3
+            pack: payouts-editions-3
     defaults:
       run:
         shell: pwsh
@@ -2579,6 +2581,12 @@ jobs:
               @(
                 @{ id = 'brief-2'; mutate = 'apps/studio/src/catalog/brief.ts'; startAt = 'if (record.useCode !== 1'; endBefore = 'export async function readBriefFile(' },
                 @{ id = 'brief-3'; mutate = 'apps/studio/src/catalog/brief.ts'; startAt = 'export async function readBriefFile('; endBefore = 'if (input.imported) {' }
+              )
+            }
+            'payouts-editions-3' {
+              @(
+                @{ id = 'dashboard-payouts'; mutate = 'apps/studio/src/dashboard/payouts.ts' },
+                @{ id = 'editions-3'; mutate = 'apps/studio/src/catalog/editions.ts'; startAt = 'export const editRights =' }
               )
             }
             default {
@@ -2638,6 +2646,24 @@ jobs:
           compression-level: 1
           if-no-files-found: error
           path: dist/quality/mutation/ts-mutation-brief-3.json
+      - name: Upload dashboard-payouts shard
+        if: always() && matrix.pack == 'payouts-editions-3'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mutation-ts-dashboard-payouts
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+          path: dist/quality/mutation/ts-mutation-dashboard-payouts.json
+      - name: Upload editions-3 shard
+        if: always() && matrix.pack == 'payouts-editions-3'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mutation-ts-editions-3
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+          path: dist/quality/mutation/ts-mutation-editions-3.json
 
   mutation-ts:
     needs: [build-verifiers, collector]
@@ -2648,8 +2674,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - id: payouts-editions-3
-            pack: payouts-editions-3
           - id: orders-money-2
             mutate: apps/studio/src/orders/money.ts
             start_at: 'export function parseAssetAmount('
