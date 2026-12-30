@@ -1,5 +1,9 @@
 [CmdletBinding()]
-param([switch]$Check, [switch]$SkipTypecheck)
+param(
+    [switch]$Check,
+    [switch]$SkipTypecheck,
+    [ValidatePattern('^github:[a-zA-Z0-9_-]+/[a-zA-Z0-9_.-]+$')][string]$SourceRepo
+)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $env:PATH = "$env:LOCALAPPDATA\StemProof\tools\bin;$env:PATH"
@@ -28,6 +32,22 @@ if ($Check) {
     if ((Get-Content $binding -Raw).TrimEnd().Replace("`r`n","`n") -cne $v4Source.TrimEnd().Replace("`r`n","`n")) { throw 'Saved v4 bindings differ' }
 } else {
     Set-Content $binding $v4Source.TrimEnd()
+}
+$v4Verified = $null
+if ($SourceRepo) {
+    # SEP-55 Verified Build variant of the unified v4 contract; keeps the live
+    # CBZMR5ON... pin (target/v4) untouched until a governed upgrade promotes it.
+    stellar contract build --locked --optimize --manifest-path contracts/arrangement/Cargo.toml --features plonk --meta "source_repo=$SourceRepo" --out-dir target/v4-verified
+    $v4Verified = 'target/v4-verified/stemproof_arrangement_checkout.wasm'
+    $v4VerifiedSpec = stellar contract info interface --wasm $v4Verified --output json | ConvertFrom-Json | ConvertTo-Json -Depth 32 -Compress
+    if ($v4VerifiedSpec -cne $v4Expected) { throw 'Verified v4 ABI drift' }
+    $v4MetaJson = stellar contract info meta --wasm $v4Verified --output json
+    $v4Meta = $v4MetaJson | ConvertFrom-Json
+    $repoEntry = @($v4Meta | Where-Object { $_.sc_meta_v0.key -ceq 'source_repo' })
+    if ($repoEntry.Count -ne 1 -or $repoEntry[0].sc_meta_v0.val -cne $SourceRepo) {
+        throw "Verified v4 source_repo metadata mismatch: expected $SourceRepo"
+    }
+    node --input-type=module -e "import { readFileSync } from 'node:fs'; import assert from 'node:assert/strict'; const mod = new WebAssembly.Module(readFileSync(process.argv[1])); const sections = WebAssembly.Module.customSections(mod, 'contractmetav0'); assert.ok(sections.length > 0, 'Missing contractmetav0 section'); const text = sections.map(s => new TextDecoder().decode(new Uint8Array(s))).join('\n'); const m = text.match(/github:([a-zA-Z0-9_-]+\/[a-zA-Z0-9_.-]+)/); assert.ok(m && 'github:' + m[1] === process.argv[2], 'Stellar Lab source_repo parse mismatch');" $v4Verified $SourceRepo
 }
 # The new deployment is kept separately from the historical replay artifact.
 stellar contract build --locked --optimize --manifest-path contracts/arrangement/Cargo.toml --features private-offers --out-dir target/private-offers
@@ -82,3 +102,7 @@ if (!$SkipTypecheck) {
     pnpm --filter @stemproof/stellar typecheck
 }
 Get-FileHash $wasm | Format-List
+Get-FileHash $v4 | Format-List
+if ($v4Verified) {
+    Get-FileHash $v4Verified | Format-List
+}

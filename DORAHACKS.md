@@ -65,7 +65,14 @@ Checkout contract · [CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD](
 | Spring private license | [e138aa30a819…](https://stellar.expert/explorer/testnet/tx/e138aa30a8191796eb04e52560f89fa488f56c086d26cd81527f913bbc53d805) | [PLONK receipt and brief](https://github.com/zaikaman/StemProof/blob/main/docs/acceptance/zk-compliance.md) |
 | Winter private license | [a43e9fa10def…](https://stellar.expert/explorer/testnet/tx/a43e9fa10def3d282a166e96ef0879e642ce25fb271b521edff051cbc9623ef9) | A second payment and a different commitment |
 
-Run `pnpm verify:testnet --hosted` for read-only checks of the deployed code, registered key, seven transactions and hosted services. [Full hashes and fees](https://github.com/zaikaman/StemProof/blob/main/docs/release/transactions.md) · [Build and test instructions](https://github.com/zaikaman/StemProof/blob/main/docs/release/testing.md) · [CI](https://github.com/zaikaman/StemProof/actions/workflows/verify.yml)
+Run `pnpm verify:testnet --hosted` for read-only checks of the deployed code, registered key, seven transactions and hosted services. [Full hashes and fees](https://github.com/zaikaman/StemProof/blob/main/docs/release/transactions.md) · [Build and test instructions](https://github.com/zaikaman/StemProof/blob/main/docs/release/testing.md) · [CI](https://github.com/zaikaman/StemProof/actions/workflows/verify.yml) · [Attest Contracts](https://github.com/zaikaman/StemProof/actions/workflows/attest-contracts.yml)
+
+Verify the deployed contract bytecode against GitHub-signed build provenance (once `Attest Contracts` runs on `main`; [SEP-55 upgrade status](https://github.com/zaikaman/StemProof/blob/main/docs/release/deployments.md#verified-build-provenance)):
+
+```sh
+stellar contract fetch --id CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD --network testnet --out-file cbzmr5on.wasm
+gh attestation verify cbzmr5on.wasm --repo zaikaman/StemProof
+```
 
 ## Scope and trust
 

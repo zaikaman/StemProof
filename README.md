@@ -117,6 +117,13 @@ The verifier checks the proof, the certified settlement and the supplied commitm
 
 Run `pnpm verify:testnet --hosted` online. It reads the deployed executable and key, checks seven transactions including upload, deployment and registration, then checks the backend and both hosted capability endpoints. It sends no payments.
 
+Verify the deployed contract bytecode against GitHub-signed build provenance from [Attest Contracts](https://github.com/zaikaman/StemProof/actions/workflows/attest-contracts.yml) (available once run on `main`; see [SEP-55 upgrade status](docs/release/deployments.md#verified-build-provenance)):
+
+```sh
+stellar contract fetch --id CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD --network testnet --out-file cbzmr5on.wasm
+gh attestation verify cbzmr5on.wasm --repo zaikaman/StemProof
+```
+
 [Master A receipt](docs/demo/spring-receipt.png) · [All seven hashes and fees](docs/release/transactions.md) · [Deployment pins](fixtures/trust/v4-deployment.json) · [Fixture checksums](fixtures/orbit/index.json)
 
 ## From a musician’s grant to a client delivery
