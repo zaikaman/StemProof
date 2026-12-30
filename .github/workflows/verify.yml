@@ -1686,14 +1686,11 @@ jobs:
           - { id: policy-1, package: stemproof-verification, shard: '1/4', file: crates/verification/src/policy.rs, cache_key: linux-mutants-v3-verification, save_cargo: true }
           - { id: policy-2, package: stemproof-verification, shard: '2/4', file: crates/verification/src/policy.rs, cache_key: linux-mutants-v3-verification }
           - { id: policy-3, package: stemproof-verification, shard: '3/4', file: crates/verification/src/policy.rs, cache_key: linux-mutants-v3-verification }
-          - { id: permissions-0, package: stemproof-verification, shard: '0/2', file: crates/verification/src/permissions.rs, cache_key: linux-mutants-v3-verification }
-          - { id: permissions-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/permissions.rs, cache_key: linux-mutants-v3-verification }
+          - { id: permissions, package: stemproof-verification, cache_key: linux-mutants-v3-verification, pack: permissions }
           - { id: audio, package: stemproof-audio, cache_key: linux-mutants-v3-audio, save_cargo: true, pack: audio }
           - { id: transfers, package: stemproof-verification, shard: '0/1', file: crates/verification/src/transfers.rs, cache_key: linux-mutants-v3-verification }
-          - { id: settlement-0, package: stemproof-verification, shard: '0/2', file: crates/verification/src/settlement.rs, cache_key: linux-mutants-v3-verification }
-          - { id: settlement-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/settlement.rs, cache_key: linux-mutants-v3-verification }
-          - { id: campaign, package: stemproof-verification, shard: '0/1', file: crates/verification/src/campaign.rs, cache_key: linux-mutants-v3-verification }
-          - { id: identity, package: stemproof-verification, shard: '0/1', file: crates/verification/src/identity.rs, cache_key: linux-mutants-v3-verification }
+          - { id: settlement, package: stemproof-verification, cache_key: linux-mutants-v3-verification, pack: settlement }
+          - { id: verification-b, package: stemproof-verification, cache_key: linux-mutants-v3-verification, pack: verification-b }
           - { id: scope-0, package: stemproof-verification, shard: '0/2', file: crates/verification/src/scope.rs, cache_key: linux-mutants-v3-verification }
           - { id: scope-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/scope.rs, cache_key: linux-mutants-v3-verification }
           - { id: package, package: stemproof-package, cache_key: linux-mutants-v3-package, save_cargo: true, pack: package }
@@ -1822,6 +1819,18 @@ jobs:
                 @{ id = 'identity'; pkg = 'stemproof-verification'; shard = '0/1'; file = 'crates/verification/src/identity.rs' }
               )
             }
+            'permissions' {
+              @(
+                @{ id = 'permissions-0'; pkg = 'stemproof-verification'; shard = '0/2'; file = 'crates/verification/src/permissions.rs' },
+                @{ id = 'permissions-1'; pkg = 'stemproof-verification'; shard = '1/2'; file = 'crates/verification/src/permissions.rs' }
+              )
+            }
+            'settlement' {
+              @(
+                @{ id = 'settlement-0'; pkg = 'stemproof-verification'; shard = '0/2'; file = 'crates/verification/src/settlement.rs' },
+                @{ id = 'settlement-1'; pkg = 'stemproof-verification'; shard = '1/2'; file = 'crates/verification/src/settlement.rs' }
+              )
+            }
             'package' {
               @(
                 @{ id = 'evidence'; pkg = 'stemproof-package'; shard = '0/1'; file = 'crates/package/src/evidence.rs' },
@@ -1922,6 +1931,54 @@ jobs:
             dist/quality/mutation/rust-identity/summary.json
             dist/quality/mutation/rust-identity/mutants.out/mutants.json
             dist/quality/mutation/rust-identity/mutants.out/outcomes.json
+      - name: Upload permissions-0 shard
+        if: always() && matrix.pack == 'permissions'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mutation-rust-permissions-0
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+          path: |
+            dist/quality/mutation/rust-permissions-0/summary.json
+            dist/quality/mutation/rust-permissions-0/mutants.out/mutants.json
+            dist/quality/mutation/rust-permissions-0/mutants.out/outcomes.json
+      - name: Upload permissions-1 shard
+        if: always() && matrix.pack == 'permissions'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mutation-rust-permissions-1
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+          path: |
+            dist/quality/mutation/rust-permissions-1/summary.json
+            dist/quality/mutation/rust-permissions-1/mutants.out/mutants.json
+            dist/quality/mutation/rust-permissions-1/mutants.out/outcomes.json
+      - name: Upload settlement-0 shard
+        if: always() && matrix.pack == 'settlement'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mutation-rust-settlement-0
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+          path: |
+            dist/quality/mutation/rust-settlement-0/summary.json
+            dist/quality/mutation/rust-settlement-0/mutants.out/mutants.json
+            dist/quality/mutation/rust-settlement-0/mutants.out/outcomes.json
+      - name: Upload settlement-1 shard
+        if: always() && matrix.pack == 'settlement'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mutation-rust-settlement-1
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+          path: |
+            dist/quality/mutation/rust-settlement-1/summary.json
+            dist/quality/mutation/rust-settlement-1/mutants.out/mutants.json
+            dist/quality/mutation/rust-settlement-1/mutants.out/outcomes.json
       - name: Upload evidence shard
         if: always() && matrix.pack == 'package'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -2224,37 +2281,43 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - id: brief-3-editions-2
-            pack: brief-3-editions-2
           - id: editions-1
             mutate: apps/studio/src/catalog/editions.ts
             end_before: 'const fadeIn ='
+          - id: payouts-editions-3
+            pack: payouts-editions-3
           - id: brief-4
             mutate: apps/studio/src/catalog/brief.ts
             start_at: 'if (input.imported) {'
-          - id: orders-money-2
-            mutate: apps/studio/src/orders/money.ts
-            start_at: 'export function parseAssetAmount('
-          - id: payouts-editions-3
-            pack: payouts-editions-3
           - id: orders-money-1
             mutate: apps/studio/src/orders/money.ts
             end_before: 'export function parseAssetAmount('
           - id: compatibility
             mutate: apps/studio/src/catalog/compatibility.ts
-          - id: brief-1b
-            mutate: apps/studio/src/catalog/brief.ts
-            start_at: 'if (typeof record.campaignId !=='
-            end_before: 'if (record.useCode !== 1'
           - id: studio-recut
             mutate: apps/studio/src/recut/cut.ts,apps/studio/src/recut/open.ts
           - id: brief-1a
             mutate: apps/studio/src/catalog/brief.ts
             end_before: 'if (typeof record.campaignId !=='
+          - id: orders-money-2
+            mutate: apps/studio/src/orders/money.ts
+            start_at: 'export function parseAssetAmount('
+          - id: brief-1b
+            mutate: apps/studio/src/catalog/brief.ts
+            start_at: 'if (typeof record.campaignId !=='
+            end_before: 'if (record.useCode !== 1'
           - id: brief-2
             mutate: apps/studio/src/catalog/brief.ts
             start_at: 'if (record.useCode !== 1'
             end_before: 'export async function readBriefFile('
+          - id: brief-3
+            mutate: apps/studio/src/catalog/brief.ts
+            start_at: 'export async function readBriefFile('
+            end_before: 'if (input.imported) {'
+          - id: editions-2
+            mutate: apps/studio/src/catalog/editions.ts
+            start_at: 'const fadeIn ='
+            end_before: 'export const editRights ='
     defaults:
       run:
         shell: pwsh
@@ -2325,8 +2388,9 @@ jobs:
               $scope += ":$first-$last"
             }
             $env:STRYKER_REPORT_FILE = "dist/quality/mutation/ts-mutation-$($job.id).json"
-            pnpm exec stryker run stryker.config.mjs --mutate $scope
+            pnpm exec stryker run stryker.config.mjs --mutate $scope --inPlace
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            git diff --exit-code HEAD -- apps
           }
       - name: Upload TypeScript mutation shard (single)
         if: always() && !matrix.pack

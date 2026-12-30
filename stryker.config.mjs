@@ -25,6 +25,7 @@ export default {
     '/.local',
     '/.specify',
     '/.taste-skill',
+    '/circuits',
     '/contracts',
     '/coverage',
     '/crates',
