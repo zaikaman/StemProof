@@ -18,5 +18,5 @@ overrides:
   '@creit.tech/stellar-wallets-kit@2.8.0>@walletconnect/types': '-'
   '@stellar/freighter-api@6.0.0>semver': 7.8.6
   '@stellar/stellar-sdk@17.4.0>axios': 1.22.0
-  '@stryker-mutator/core@10.2.0>minimatch': 11.0.22
+  '@stryker-mutator/core@10.2.0>minimatch': 11.0.31
   'typed-rest-client@2.3.1>qs': 6.17.2
