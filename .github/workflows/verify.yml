@@ -1891,7 +1891,7 @@ jobs:
 
   playwright:
     if: github.ref == 'refs/heads/main'
-    needs: [build-web, collector]
+    needs: [build-web, rust-checks-arrangement]
     runs-on: ubuntu-24.04-arm
     strategy:
       fail-fast: false
@@ -2719,7 +2719,7 @@ jobs:
             dist/quality/mutation/rust-recipe/mutants.out/outcomes.json
 
   mutation-ts-fast:
-    needs: [build-web, collector]
+    needs: [build-web, rust-checks-arrangement]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10

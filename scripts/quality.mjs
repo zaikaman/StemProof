@@ -142,6 +142,11 @@ function value(cmd) {
   if (exit !== 0 || !text) throw Error(cmd + ' failed')
   return text.split(/\r?\n/)[0]
 }
+async function valueAsync(cmd) {
+  const { text, exit } = await runAsync(cmd, 'tool-' + cmd.replaceAll(/[^a-z0-9]+/gi, '-'))
+  if (exit !== 0 || !text) throw Error(cmd + ' failed')
+  return text.split(/\r?\n/)[0]
+}
 const suite = 'pwsh -NoProfile -File scripts/test.ps1 -Suite '
 
 function parseRustTests(row, log) {
@@ -326,14 +331,26 @@ if (rustCi) {
     row.summary = commit + (changes.length ? ' · ' + changes.length + ' changed paths' : ' · clean')
     row.status = process.env.GITHUB_ACTIONS === 'true' && (changes.length || process.env.GITHUB_SHA !== commit) ? 'failed' : 'passed'
   })
-  check('Tool versions', row => {
-    for (const name of ['pnpm', 'rustc', 'cargo', 'stellar', 'wasm-bindgen', 'pwsh', 'pnpm exec oxlint', 'pnpm exec tsc']) {
-      manifest.tools[name] = value(name + ' --version')
+  {
+    const row = { name: 'Tool versions', required: true, status: 'unavailable' }
+    checks.push(row)
+    const start = performance.now()
+    console.log('Running Tool versions')
+    try {
+      const names = ['pnpm', 'rustc', 'cargo', 'stellar', 'wasm-bindgen', 'pwsh', 'pnpm exec oxlint', 'pnpm exec tsc']
+      const entries = await Promise.all(names.map(async name => [name, await valueAsync(name + ' --version')]))
+      for (const [name, version] of entries) manifest.tools[name] = version
+      row.summary = Object.entries(manifest.tools).map(([name, version]) =>
+        name.replace('pnpm exec ', '') + ' ' + version.replace(/^\S+ (?=\d)/, '')).join(', ')
+      row.status = 'passed'
+    } catch (error) {
+      console.error(error)
+      row.status = error.code === 'ENOENT' || error instanceof SyntaxError ? 'unavailable' : 'failed'
+      row.summary = 'Evidence missing or invalid. See command output.'
     }
-    row.summary = Object.entries(manifest.tools).map(([name, version]) =>
-      name.replace('pnpm exec ', '') + ' ' + version.replace(/^\S+ (?=\d)/, '')).join(', ')
-    row.status = 'passed'
-  })
+    row.ms = Math.round(performance.now() - start)
+    console.log(row.status, row.name, row.summary)
+  }
   // Run build-independent checks alongside the production build.
   // The native test harness reads the optimized WASM only at runtime.
   const buildCommand = process.env.STEMPROOF_ASSEMBLE_ONLY === '1'
