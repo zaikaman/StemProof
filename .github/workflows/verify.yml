@@ -213,12 +213,6 @@ jobs:
         with:
           node-version: '24'
           cache: pnpm
-      - name: Cache Playwright headless shell
-        id: pw-cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ~\AppData\Local\ms-playwright
-          key: playwright-windows-shell-${{ hashFiles('pnpm-lock.yaml') }}
       - name: Download Windows CLI binary
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -231,10 +225,7 @@ jobs:
           path: .
       - name: Install locked pnpm dependencies
         run: pnpm install --frozen-lockfile --prefer-offline
-      - name: Install offline browser test runtime
-        if: steps.pw-cache.outputs.cache-hit != 'true'
-        run: pnpm exec playwright install --only-shell chromium
-      - name: Assemble product, verify doc claims, package demo, rehearse Phase 2, and browser-check demo
+      - name: Assemble product, verify doc claims, package demo, and rehearse Phase 2
         env:
           CARGO_NET_OFFLINE: 'true'
           STEMPROOF_SKIP_CONTRACTS: '1'
@@ -268,7 +259,6 @@ jobs:
             if ($newSums -cne $origSums) {
               throw 'Packaged demo/SHA256SUMS does not match committed demo/SHA256SUMS. Refresh demo/SHA256SUMS and demo/notices.zip from build-windows.'
             }
-            node demo.mjs -BrowserCheck -Port 5307
           } finally {
             foreach ($bg in @($docCheck, $rehearse)) {
               $r = Wait-BgCheck $bg
@@ -1739,6 +1729,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
+          cache: pnpm
       - name: Download packaged demo capsule from build-windows
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -1760,6 +1751,29 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           ./tests/setup/testnet.ps1
           pnpm demo -Check -Port 5307
+      - name: Restore Playwright headless shell
+        id: pw-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-linux-arm64-shell-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Install pnpm dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline
+      - name: Install Playwright headless shell
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps --only-shell chromium
+      - name: Ensure Playwright system deps
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          node --input-type=module -e "import { chromium } from '@playwright/test'; const b = await chromium.launch(); await b.close()" 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            $PSNativeCommandUseErrorActionPreference = $true
+            pnpm exec playwright install-deps chromium-headless-shell
+          }
+      - name: Exercise the bundled judge demo with external requests blocked
+        run: node demo.mjs -BrowserCheck -Port 5307
 
   vitest:
     needs: [build-web, rust-checks]
@@ -1849,7 +1863,7 @@ jobs:
 
   playwright:
     if: github.ref == 'refs/heads/main'
-    needs: [build-web, rust-checks-arrangement]
+    needs: [build-web, collector]
     runs-on: ubuntu-24.04-arm
     strategy:
       fail-fast: false
