@@ -9,7 +9,7 @@ One operator used the project’s Testnet accounts. The checks below distinguish
 | Public clone | Before installing dependencies, `pnpm demo -Check -NoOpen` verifies the packaged capsule files and previews. `pnpm verify:testnet --hosted` runs read-only Testnet and host checks. |
 | Local release candidate | Runs the full Rust workspace, Vitest, Playwright, staged backend and disposable fleet rehearsal suites. See `dist/quality/report.md` after `pnpm quality` or CI artifacts for counts. |
 | PLONK rebuild | Starts without generated browser bindings or compiled public and private checkout files. `pnpm plonk:ci` reproduces the pinned parameters, checks a fresh proof and runs the checkout and Rust verification tests. |
-| Merged unit and browser coverage | Enforced against the configured thresholds in CI (`coverage-report`). |
+| Merged unit and browser coverage | Enforced against the configured thresholds in CI (`quality-report`). |
 | Public demo | Checks the Spring transaction and contract links, three payouts, playback, campaign switch, PDF, sample change and restore, all [eight Developers results](../../README.md#eight-interactive-checks), and read-only Testnet/host checks after promotion. |
 | Downloaded verifier | Disconnected Chromium, switched the brief for both WAVs, then tested one private receipt with matching and mismatched commitments. |
 | Verify CI | [Verify StemProof](https://github.com/zaikaman/StemProof/actions/workflows/verify.yml) reports revision-specific Rust, Vitest, Playwright, contract invariant, parity, WASM export, coverage, mutation, independent Windows rebuild checksums, dependency and secret scan results. |
