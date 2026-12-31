@@ -94,7 +94,7 @@ Checkout contract · [CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD](
 
 Run `pnpm verify:testnet --hosted` for read-only checks of the deployed code, registered key, all 13 transactions and hosted services. [Full hashes and fees](https://github.com/zaikaman/StemProof/blob/main/docs/release/transactions.md) · [Build and test instructions](https://github.com/zaikaman/StemProof/blob/main/docs/release/testing.md) · [CI](https://github.com/zaikaman/StemProof/actions/workflows/verify.yml) · [Attest Contracts](https://github.com/zaikaman/StemProof/actions/workflows/attest-contracts.yml)
 
-Verify the deployed contract bytecode against GitHub-signed build provenance (once `Attest Contracts` runs on `main`; [SEP-55 upgrade status](https://github.com/zaikaman/StemProof/blob/main/docs/release/deployments.md#verified-build-provenance)):
+Verify the deployed contract bytecode against GitHub-signed build provenance ([`Attest Contracts` run `52929397139`](https://github.com/zaikaman/StemProof/actions/runs/52929397139); [SEP-55 upgrade status](https://github.com/zaikaman/StemProof/blob/main/docs/release/deployments.md#verified-build-provenance)):
 
 ```sh
 stellar contract fetch --id CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD --network testnet --out-file cbzmr5on.wasm

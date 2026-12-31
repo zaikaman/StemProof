@@ -12,7 +12,7 @@ A producer licenses drums, bass and keys for a campaign. Weeks later, an editor 
 
 You do not need musicians on Stellar to gate deliveries today.
 
-1. **Today (no wallet, no database, no marketplace):** Drop existing WAV (8/16/24/32-bit, float, extensible), FLAC, or AIFF files into `stemproof ingest` + `embed`, wrap lossy deliverables (MP3/Opus/AAC) with `rendition create`, and gate delivery folders offline with `npx stemproof-verify` (exit `0` pass / `1` fail / `2` hold).
+1. **Today (no wallet, no database, no marketplace):** Gate canonical WAV delivery folders offline with `npx stemproof-verify` from [`verify.tgz`](docs/INTEGRATE.md) (exit `0` pass / `1` fail / `2` hold; `sdk/cli.mjs` supports `--backup` and `--evidence-dir`). To canonicalize WAV (8/16/24/32-bit, float, extensible), FLAC, or AIFF files (`ingest`), embed `.stpf` evidence (`embed`), or sign and verify lossy deliverables such as MP3/Opus/AAC (`rendition create`), use the [native CLI (`dist/stemproof.exe`)](#verify-a-delivery-from-powershell) — those commands are not bundled in `verify.tgz`.
 2. **Optional next step:** Use `checkout_v4` + standing grants + client review links for new commissions where multi-party atomic splits apply.
 
 ### 10-second agency drop-folder check (zero Rust build)
@@ -25,7 +25,7 @@ node scripts/demo-intake.mjs
 
 It stages four renamed copies of `fixtures/orbit/masters/` (`master-15s.wav`, `bumper-6s.wav`, `wrong-campaign.wav`, `stripped-no-backup.wav`) against the bumper-only [`stemproof/brief/2`](docs/demo/artifacts/bumper-only-brief.json) brief, plus `EDITION_DURATION` and `MULTIPLE_BACKUPS_MATCH` edge checks, prints a pass/block/hold summary table, and exits with the gate code (`1` for the mixed folder). You can also run it via GitHub Actions: [Intake Gate Demo](.github/workflows/intake-demo.yml) (`workflow_dispatch`).
 
-Run individual checks directly with `npx stemproof-verify`:
+Run individual checks directly with `npx stemproof-verify` (the last two examples stage generated files in `mktemp -d` so the repo root stays clean):
 
 ```sh
 # Exit 0: PASS — 6s bumper approved, reuses original Spring payment
@@ -34,15 +34,22 @@ npx stemproof-verify fixtures/orbit/masters/recut.wav --brief docs/demo/artifact
 # Exit 1: BLOCK — CAMPAIGN_MISMATCH (Winter WAV vs Spring brief; settlement still valid)
 npx stemproof-verify fixtures/orbit/masters/b.wav --brief fixtures/orbit/briefs/a.json --policy fixtures/orbit/trust/policy.json --validators fixtures/trust/validators.toml
 
-# Exit 1: BLOCK — EDITION_DURATION (a.wav is 720,000 frames; brief asks for 288,000)
-node -e "import fs from 'node:fs'; const b=JSON.parse(fs.readFileSync('docs/demo/artifacts/delivery-brief.json','utf8')); b.editions=[{...b.editions[0],frames:288000}]; fs.writeFileSync('bad-dur.json',JSON.stringify(b))"
-npx stemproof-verify fixtures/orbit/masters/a.wav --brief bad-dur.json --policy fixtures/orbit/trust/policy.json --validators fixtures/trust/validators.toml
-
 # Exit 2: HOLD — EVIDENCE_MISSING (stripped WAV with no .stpf backup)
 npx stemproof-verify fixtures/orbit/masters/stripped.wav --brief fixtures/orbit/briefs/a.json --policy fixtures/orbit/trust/policy.json --validators fixtures/trust/validators.toml
 
+tmp="$(mktemp -d)"
+
+# Exit 1: BLOCK — EDITION_DURATION (a.wav is 720,000 frames; brief asks for 288,000)
+node --input-type=module -e "import {readFileSync,writeFileSync} from 'node:fs'; const b=JSON.parse(readFileSync('docs/demo/artifacts/delivery-brief.json','utf8')); b.editions=[{...b.editions[0],frames:288000}]; writeFileSync(process.argv[1],JSON.stringify(b))" "$tmp/bad-dur.json"
+npx stemproof-verify fixtures/orbit/masters/a.wav --brief "$tmp/bad-dur.json" --policy fixtures/orbit/trust/policy.json --validators fixtures/trust/validators.toml
+
 # Exit 2: HOLD — MULTIPLE_BACKUPS_MATCH (ambiguous .stpf backups sharing stripped PCM)
-npx stemproof-verify fixtures/orbit/masters/stripped.wav --evidence-dir backups/ --brief fixtures/orbit/briefs/a.json --policy fixtures/orbit/trust/policy.json --validators fixtures/trust/validators.toml
+mkdir -p "$tmp/backups"
+cp fixtures/orbit/masters/a.stpf "$tmp/backups/spring.stpf"
+node --input-type=module -e "import {readFileSync,writeFileSync} from 'node:fs'; const w=readFileSync('fixtures/orbit/masters/b.wav'); for (let o=12; o+8<=w.length; ) { const n=w.readUInt32LE(o+4); if (w.toString('ascii',o,o+4)==='stpf') { writeFileSync(process.argv[1],w.subarray(o+8,o+8+n)); break } o+=8+n+(n&1) }" "$tmp/backups/winter.stpf"
+npx stemproof-verify fixtures/orbit/masters/stripped.wav --evidence-dir "$tmp/backups" --brief fixtures/orbit/briefs/a.json --policy fixtures/orbit/trust/policy.json --validators fixtures/trust/validators.toml
+
+rm -rf "$tmp"
 ```
 
 See [docs/INTEGRATE.md](docs/INTEGRATE.md) for the pinned [`v1.2.0`](https://github.com/zaikaman/StemProof/releases/tag/v1.2.0) tarball install and GitHub Action gate.
@@ -297,7 +304,7 @@ $trust = @('--policy','fixtures/orbit/trust/policy.json','--validators','fixture
 
 Expect exit **0** for Spring and **1** for Winter. The second report should contain both `CAMPAIGN_MISMATCH` and `TRANSFERS_MATCH`. Missing evidence returns **2**. Only exit 0 clears a delivery.
 
-Additional CLI workflows for third-party intake, metadata stripping, and derived deliverables:
+Additional native CLI workflows (`dist/stemproof.exe` only; not bundled in `verify.tgz` / `sdk/cli.mjs`) for third-party intake, metadata stripping, and derived deliverables:
 
 ```powershell
 # Canonicalize WAV (8/16/24/32-bit, float, extensible), FLAC, or AIFF to 48 kHz PCM16 (pure Rust; preserves stereo)

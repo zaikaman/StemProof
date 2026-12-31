@@ -18,7 +18,7 @@ Compare the [deployment record](../../fixtures/trust/v4-deployment.json) with th
 
 The [Attest Contracts](https://github.com/zaikaman/StemProof/actions/workflows/attest-contracts.yml) workflow rebuilds the unified v4 contract on Windows with pinned Rust `1.93.0` and Stellar CLI `30.0.1` and signs SLSA build provenance with `actions/attest-build-provenance` (Sigstore/GitHub Artifact Attestations). Each artifact is attested in its own step so `subject[0].digest.sha256` matches the WASM directly (as required by Stellar Lab SEP-55 verification).
 
-- **Live `CBZMR5ON...` (`681f48c...`):** verify the exact bytecode currently deployed on Stellar Testnet against this repository once an `Attest Contracts` run completes on `main`:
+- **Live `CBZMR5ON...` (`681f48c...`):** verify the exact bytecode currently deployed on Stellar Testnet against this repository ([`Attest Contracts` run `52929397139`](https://github.com/zaikaman/StemProof/actions/runs/52929397139)):
 
 ```sh
 stellar contract fetch --id CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD --network testnet --out-file cbzmr5on.wasm
