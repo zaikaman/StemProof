@@ -2495,13 +2495,23 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - id: brief-2-3
-            pack: brief-2-3
+          - id: brief-2
+            mutate: apps/studio/src/catalog/brief.ts
+            start_at: 'if (record.useCode !== 1'
+            end_before: 'export async function readBriefFile('
+          - id: brief-3
+            mutate: apps/studio/src/catalog/brief.ts
+            start_at: 'export async function readBriefFile('
+            end_before: 'if (input.imported) {'
           - id: orders-money-1
             mutate: apps/studio/src/orders/money.ts
             end_before: 'export function parseAssetAmount('
-          - id: editions-1-2
+          - id: editions-1
             mutate: apps/studio/src/catalog/editions.ts
+            end_before: 'const fadeIn ='
+          - id: editions-2
+            mutate: apps/studio/src/catalog/editions.ts
+            start_at: 'const fadeIn ='
             end_before: 'export const editRights ='
           - id: brief-4
             mutate: apps/studio/src/catalog/brief.ts
