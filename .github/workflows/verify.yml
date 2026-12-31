@@ -2677,7 +2677,7 @@ jobs:
             dist/quality/mutation/rust-recipe/mutants.out/outcomes.json
 
   mutation-ts-fast:
-    needs: [build-web, rust-checks-arrangement]
+    needs: [build-web]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
@@ -2685,31 +2685,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - id: brief-2
-            mutate: apps/studio/src/catalog/brief.ts
-            start_at: 'if (record.useCode !== 1'
-            end_before: 'export async function readBriefFile('
-          - id: brief-3
-            mutate: apps/studio/src/catalog/brief.ts
-            start_at: 'export async function readBriefFile('
-            end_before: 'if (input.imported) {'
-          - id: editions-1
+          - id: editions-all
             mutate: apps/studio/src/catalog/editions.ts
-            end_before: 'const fadeIn ='
-          - id: editions-2
-            mutate: apps/studio/src/catalog/editions.ts
-            start_at: 'const fadeIn ='
-            end_before: 'export const editRights ='
-          - id: payouts-editions-3
-            pack: payouts-editions-3
-          - id: studio-recut
-            mutate: apps/studio/src/recut/cut.ts,apps/studio/src/recut/open.ts
-          - id: compatibility
-            mutate: apps/studio/src/catalog/compatibility.ts
-          - id: brief-1b
-            mutate: apps/studio/src/catalog/brief.ts
-            start_at: 'if (typeof record.campaignId !=='
-            end_before: 'if (record.useCode !== 1'
+          - id: brief-4-compat
+            pack: brief-4-compat
+          - id: payouts-recut
+            mutate: apps/studio/src/dashboard/payouts.ts,apps/studio/src/recut/cut.ts,apps/studio/src/recut/open.ts
     defaults:
       run:
         shell: pwsh
@@ -2740,51 +2721,38 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          $jobs = switch ('${{ matrix.pack }}') {
-            'brief-2-3' {
-              @(
-                @{ id = 'brief-2'; mutate = 'apps/studio/src/catalog/brief.ts'; startAt = 'if (record.useCode !== 1'; endBefore = 'export async function readBriefFile(' },
-                @{ id = 'brief-3'; mutate = 'apps/studio/src/catalog/brief.ts'; startAt = 'export async function readBriefFile('; endBefore = 'if (input.imported) {' }
-              )
-            }
-            'payouts-editions-3' {
-              @(
-                @{ id = 'dashboard-payouts'; mutate = 'apps/studio/src/dashboard/payouts.ts' },
-                @{ id = 'editions-3'; mutate = 'apps/studio/src/catalog/editions.ts'; startAt = 'export const editRights =' }
-              )
-            }
-            default {
-              @(
-                @{ id = '${{ matrix.id }}'; mutate = $env:MUTATE; startAt = $env:START_AT; endBefore = $env:END_BEFORE }
-              )
-            }
-          }
-          foreach ($job in $jobs) {
-            $scope = $job.mutate
-            if ($job.startAt -or $job.endBefore) {
+          if ('${{ matrix.pack }}' -eq 'brief-4-compat') {
+            $briefFile = 'apps/studio/src/catalog/brief.ts'
+            $lines = Get-Content -LiteralPath $briefFile
+            $hit = @($lines | Select-String -SimpleMatch 'if (input.imported) {')
+            if ($hit.Count -ne 1) { throw "Missing or ambiguous start boundary in $briefFile" }
+            $scope = "${briefFile}:$($hit[0].LineNumber)-$($lines.Count),apps/studio/src/catalog/compatibility.ts"
+          } else {
+            $scope = $env:MUTATE
+            if ($env:START_AT -or $env:END_BEFORE) {
               $lines = Get-Content -LiteralPath $scope
               $first = 1
               $last = $lines.Count
-              if ($job.startAt) {
-                $hit = @($lines | Select-String -SimpleMatch $job.startAt)
+              if ($env:START_AT) {
+                $hit = @($lines | Select-String -SimpleMatch $env:START_AT)
                 if ($hit.Count -ne 1) { throw "Missing or ambiguous start boundary in $scope" }
                 $first = $hit[0].LineNumber
               }
-              if ($job.endBefore) {
-                $hit = @($lines | Select-String -SimpleMatch $job.endBefore)
+              if ($env:END_BEFORE) {
+                $hit = @($lines | Select-String -SimpleMatch $env:END_BEFORE)
                 if ($hit.Count -ne 1) { throw "Missing or ambiguous end boundary in $scope" }
                 $last = $hit[0].LineNumber - 1
               }
               if ($first -gt $last) { throw "Invalid range $first-$last in $scope" }
               $scope += ":$first-$last"
             }
-            $env:STRYKER_REPORT_FILE = "dist/quality/mutation/ts-mutation-$($job.id).json"
-            pnpm exec stryker run stryker.config.mjs --mutate $scope --inPlace
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            git diff --exit-code HEAD -- apps
           }
-      - name: Upload TypeScript mutation shard (single)
-        if: always() && !matrix.pack
+          $env:STRYKER_REPORT_FILE = "dist/quality/mutation/ts-mutation-${{ matrix.id }}.json"
+          pnpm exec stryker run stryker.config.mjs --mutate $scope --inPlace
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git diff --exit-code HEAD -- apps
+      - name: Upload TypeScript mutation shard
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mutation-ts-${{ matrix.id }}
@@ -2792,42 +2760,6 @@ jobs:
           compression-level: 1
           if-no-files-found: error
           path: dist/quality/mutation/ts-mutation-${{ matrix.id }}.json
-      - name: Upload brief-2 shard
-        if: always() && matrix.pack == 'brief-2-3'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: mutation-ts-brief-2
-          retention-days: 1
-          compression-level: 1
-          if-no-files-found: error
-          path: dist/quality/mutation/ts-mutation-brief-2.json
-      - name: Upload brief-3 shard
-        if: always() && matrix.pack == 'brief-2-3'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: mutation-ts-brief-3
-          retention-days: 1
-          compression-level: 1
-          if-no-files-found: error
-          path: dist/quality/mutation/ts-mutation-brief-3.json
-      - name: Upload dashboard-payouts shard
-        if: always() && matrix.pack == 'payouts-editions-3'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: mutation-ts-dashboard-payouts
-          retention-days: 1
-          compression-level: 1
-          if-no-files-found: error
-          path: dist/quality/mutation/ts-mutation-dashboard-payouts.json
-      - name: Upload editions-3 shard
-        if: always() && matrix.pack == 'payouts-editions-3'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: mutation-ts-editions-3
-          retention-days: 1
-          compression-level: 1
-          if-no-files-found: error
-          path: dist/quality/mutation/ts-mutation-editions-3.json
 
   mutation-ts:
     needs: [build-web]
@@ -2838,18 +2770,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - id: orders-money-1
+          - id: orders-money
             mutate: apps/studio/src/orders/money.ts
-            end_before: 'export function parseAssetAmount('
-          - id: orders-money-2
-            mutate: apps/studio/src/orders/money.ts
-            start_at: 'export function parseAssetAmount('
-          - id: brief-4
+          - id: brief-1-2-3
             mutate: apps/studio/src/catalog/brief.ts
-            start_at: 'if (input.imported) {'
-          - id: brief-1a
-            mutate: apps/studio/src/catalog/brief.ts
-            end_before: 'if (typeof record.campaignId !=='
+            end_before: 'if (input.imported) {'
     defaults:
       run:
         shell: pwsh
@@ -2880,52 +2805,31 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          $jobs = switch ('${{ matrix.pack }}') {
-            'brief-3-editions-2' {
-              @(
-                @{ id = 'brief-3'; mutate = 'apps/studio/src/catalog/brief.ts'; startAt = 'export async function readBriefFile('; endBefore = 'if (input.imported) {' },
-                @{ id = 'editions-2'; mutate = 'apps/studio/src/catalog/editions.ts'; startAt = 'const fadeIn ='; endBefore = 'export const editRights =' }
-              )
+          $scope = $env:MUTATE
+          if ($env:START_AT -or $env:END_BEFORE) {
+            # Keep ranges contiguous and include new functions appended to the file.
+            $lines = Get-Content -LiteralPath $scope
+            $first = 1
+            $last = $lines.Count
+            if ($env:START_AT) {
+              $hit = @($lines | Select-String -SimpleMatch $env:START_AT)
+              if ($hit.Count -ne 1) { throw "Missing or ambiguous start boundary in $scope" }
+              $first = $hit[0].LineNumber
             }
-            'payouts-editions-3' {
-              @(
-                @{ id = 'dashboard-payouts'; mutate = 'apps/studio/src/dashboard/payouts.ts' },
-                @{ id = 'editions-3'; mutate = 'apps/studio/src/catalog/editions.ts'; startAt = 'export const editRights =' }
-              )
+            if ($env:END_BEFORE) {
+              $hit = @($lines | Select-String -SimpleMatch $env:END_BEFORE)
+              if ($hit.Count -ne 1) { throw "Missing or ambiguous end boundary in $scope" }
+              $last = $hit[0].LineNumber - 1
             }
-            default {
-              @(
-                @{ id = '${{ matrix.id }}'; mutate = $env:MUTATE; startAt = $env:START_AT; endBefore = $env:END_BEFORE }
-              )
-            }
+            if ($first -gt $last) { throw "Invalid range $first-$last in $scope" }
+            $scope += ":$first-$last"
           }
-          foreach ($job in $jobs) {
-            $scope = $job.mutate
-            if ($job.startAt -or $job.endBefore) {
-              # Keep ranges contiguous and include new functions appended to the file.
-              $lines = Get-Content -LiteralPath $scope
-              $first = 1
-              $last = $lines.Count
-              if ($job.startAt) {
-                $hit = @($lines | Select-String -SimpleMatch $job.startAt)
-                if ($hit.Count -ne 1) { throw "Missing or ambiguous start boundary in $scope" }
-                $first = $hit[0].LineNumber
-              }
-              if ($job.endBefore) {
-                $hit = @($lines | Select-String -SimpleMatch $job.endBefore)
-                if ($hit.Count -ne 1) { throw "Missing or ambiguous end boundary in $scope" }
-                $last = $hit[0].LineNumber - 1
-              }
-              if ($first -gt $last) { throw "Invalid range $first-$last in $scope" }
-              $scope += ":$first-$last"
-            }
-            $env:STRYKER_REPORT_FILE = "dist/quality/mutation/ts-mutation-$($job.id).json"
-            pnpm exec stryker run stryker.config.mjs --mutate $scope --inPlace
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            git diff --exit-code HEAD -- apps
-          }
-      - name: Upload TypeScript mutation shard (single)
-        if: always() && !matrix.pack
+          $env:STRYKER_REPORT_FILE = "dist/quality/mutation/ts-mutation-${{ matrix.id }}.json"
+          pnpm exec stryker run stryker.config.mjs --mutate $scope --inPlace
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git diff --exit-code HEAD -- apps
+      - name: Upload TypeScript mutation shard
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mutation-ts-${{ matrix.id }}
@@ -2933,42 +2837,6 @@ jobs:
           compression-level: 1
           if-no-files-found: error
           path: dist/quality/mutation/ts-mutation-${{ matrix.id }}.json
-      - name: Upload brief-3 shard
-        if: always() && matrix.pack == 'brief-3-editions-2'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: mutation-ts-brief-3
-          retention-days: 1
-          compression-level: 1
-          if-no-files-found: error
-          path: dist/quality/mutation/ts-mutation-brief-3.json
-      - name: Upload editions-2 shard
-        if: always() && matrix.pack == 'brief-3-editions-2'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: mutation-ts-editions-2
-          retention-days: 1
-          compression-level: 1
-          if-no-files-found: error
-          path: dist/quality/mutation/ts-mutation-editions-2.json
-      - name: Upload dashboard-payouts shard
-        if: always() && matrix.pack == 'payouts-editions-3'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: mutation-ts-dashboard-payouts
-          retention-days: 1
-          compression-level: 1
-          if-no-files-found: error
-          path: dist/quality/mutation/ts-mutation-dashboard-payouts.json
-      - name: Upload editions-3 shard
-        if: always() && matrix.pack == 'payouts-editions-3'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: mutation-ts-editions-3
-          retention-days: 1
-          compression-level: 1
-          if-no-files-found: error
-          path: dist/quality/mutation/ts-mutation-editions-3.json
 
   quality-report:
     if: "!cancelled() && github.ref == 'refs/heads/main'"
