@@ -8,7 +8,7 @@ import { importRecording } from '../generated/stemproof.js'
 
 // Package only the scanned browser outputs. Reuse the original WAVs and
 // evidence in fixtures/ so there is only one copy of each example in Git.
-const site = 'dist/product/studio'
+const site = process.env.STEMPROOF_DEMO_SITE ?? 'dist/product/studio'
 const files = ['index.html', 'studio/index.html', 'favicon.ico', 'favicon.svg',
   'integrations/verify.tgz', 'integrations/SHA256SUMS', 'integrations/browser.ts',
   'integrations/intake.mjs', 'integrations/cli.mjs', 'integrations/receiver.mjs',
