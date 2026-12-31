@@ -2685,8 +2685,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - id: editions-all
-            mutate: apps/studio/src/catalog/editions.ts
+          - id: payouts-recut
+            mutate: apps/studio/src/dashboard/payouts.ts,apps/studio/src/recut/cut.ts,apps/studio/src/recut/open.ts
+          - id: compatibility
+            mutate: apps/studio/src/catalog/compatibility.ts
     defaults:
       run:
         shell: pwsh
@@ -2758,8 +2760,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - id: payouts-recut-compat
-            mutate: apps/studio/src/dashboard/payouts.ts,apps/studio/src/recut/cut.ts,apps/studio/src/recut/open.ts,apps/studio/src/catalog/compatibility.ts
+          - id: editions-all
+            mutate: apps/studio/src/catalog/editions.ts
           - id: orders-money
             mutate: apps/studio/src/orders/money.ts
           - id: brief-1
