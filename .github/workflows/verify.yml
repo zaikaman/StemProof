@@ -2393,7 +2393,7 @@ jobs:
             dist/quality/mutation/rust-recipe/mutants.out/outcomes.json
 
   mutation-rust-fast:
-    needs: [build-web]
+    needs: [build-web, rust-checks]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
@@ -2801,45 +2801,10 @@ jobs:
         with:
           node-version: '24'
           cache: pnpm
-      - name: Download unit coverage shards
+      - name: Download all verification artifacts in parallel
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          pattern: unit-coverage-*
-          path: target/unit-downloads
-        continue-on-error: true
-      - name: Download browser coverage shards
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          pattern: browser-coverage-*
-          path: target/browser-downloads
-        continue-on-error: true
-      - name: Download Rust mutation shards
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          pattern: mutation-rust-*
-          path: target/mutation-shards/rust
-      - name: Download TypeScript mutation shards
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          pattern: mutation-ts-*
-          path: target/mutation-shards/ts
-      - name: Download quality evidence from all producers
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          pattern: '*-partial'
-          path: target/partials
-        continue-on-error: true
-      - name: Retrieve the distributed Windows build for checksum verification
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: stemproof-build
-          path: target/distributed-build
-        continue-on-error: true
-      - name: Retrieve the distributed Windows contract binaries
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: windows-contracts
-          path: target/distributed-build/target
+          path: target/all-artifacts
         continue-on-error: true
       - name: Install pnpm dependencies
         run: pnpm install --frozen-lockfile --prefer-offline
@@ -2849,7 +2814,32 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $false
-          New-Item -ItemType Directory -Force dist/quality, coverage/unit-shards, target/vitest-shards, target/browser-coverage/raw, target/browser-coverage/scripts, target/playwright-shards | Out-Null
+          New-Item -ItemType Directory -Force dist/quality, coverage/unit-shards, target/vitest-shards, target/browser-coverage/raw, target/browser-coverage/scripts, target/playwright-shards, target/mutation-shards/rust, target/mutation-shards/ts, target/partials | Out-Null
+          if (Test-Path target/all-artifacts/stemproof-build) {
+            Move-Item -LiteralPath target/all-artifacts/stemproof-build -Destination target/distributed-build
+          }
+          if (Test-Path target/all-artifacts/windows-contracts) {
+            New-Item -ItemType Directory -Force target/distributed-build | Out-Null
+            Move-Item -LiteralPath target/all-artifacts/windows-contracts -Destination target/distributed-build/target
+          }
+          if (Test-Path target/all-artifacts) {
+            foreach ($dir in Get-ChildItem target/all-artifacts -Directory) {
+              $n = $dir.Name
+              if ($n -like 'unit-coverage-*') {
+                New-Item -ItemType Directory -Force target/unit-downloads | Out-Null
+                Move-Item -LiteralPath $dir.FullName -Destination (Join-Path target/unit-downloads $n)
+              } elseif ($n -like 'browser-coverage-*') {
+                New-Item -ItemType Directory -Force target/browser-downloads | Out-Null
+                Move-Item -LiteralPath $dir.FullName -Destination (Join-Path target/browser-downloads $n)
+              } elseif ($n -like 'mutation-rust-*') {
+                Move-Item -LiteralPath $dir.FullName -Destination (Join-Path target/mutation-shards/rust $n)
+              } elseif ($n -like 'mutation-ts-*') {
+                Move-Item -LiteralPath $dir.FullName -Destination (Join-Path target/mutation-shards/ts $n)
+              } elseif ($n -like '*-partial') {
+                Move-Item -LiteralPath $dir.FullName -Destination (Join-Path target/partials $n)
+              }
+            }
+          }
           if (Test-Path target/unit-downloads) {
             foreach ($file in Get-ChildItem target/unit-downloads -Recurse -File -Filter 'coverage-final.json') {
               $projectDir = Split-Path -Leaf (Split-Path -Parent $file.FullName)
