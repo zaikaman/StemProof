@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param()
+param([switch]$AssembleOnly)
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 Set-Location "$PSScriptRoot/.."
@@ -39,14 +39,31 @@ function Wait-BuildTracks([hashtable[]]$Items) {
 }
 
 $skipContracts = $env:STEMPROOF_SKIP_CONTRACTS -eq '1'
-$bindingsCliTrack = Start-BuildTrack 'bindings-cli' './scripts/build-bindings.ps1 -OnlyCli'
-$bindingsWasmTrack = Start-BuildTrack 'bindings-wasm' @'
+if ($AssembleOnly) {
+    $assembleTracks = @(
+        (Start-BuildTrack 'sdk' @'
+node scripts/build-sdk.mjs
+node scripts/fixtures/replay-arrangement.mjs
+node scripts/check-sdk.mjs
+'@),
+        (Start-BuildTrack 'sums' 'node scripts/build-offline.ts --sums-only'),
+        (Start-BuildTrack 'fixtures' './scripts/check-fixtures.ps1'),
+        (Start-BuildTrack 'fixtures-index' 'node scripts/fixtures/index.mjs --check'),
+        (Start-BuildTrack 'enrollment' './scripts/check-enrollment.ps1')
+    )
+    $failed = @(Wait-BuildTracks $assembleTracks)
+    if ($failed.Count) {
+        throw "Parallel build tracks failed: $($failed -join ', ')"
+    }
+} else {
+    $bindingsCliTrack = Start-BuildTrack 'bindings-cli' './scripts/build-bindings.ps1 -OnlyCli'
+    $bindingsWasmTrack = Start-BuildTrack 'bindings-wasm' @'
 $env:CARGO_TARGET_DIR = 'target/wasm'
 ./scripts/build-bindings.ps1 -OnlyWasm -SkipProtocolLimits
 '@
-$contractsTrack = $null
-if (!$skipContracts) {
-    $contractsTrack = Start-BuildTrack 'contracts' @'
+    $contractsTrack = $null
+    if (!$skipContracts) {
+        $contractsTrack = Start-BuildTrack 'contracts' @'
 if ($env:STEMPROOF_SPLIT_CI -eq '1') {
     ./scripts/build-contract.ps1 -Check -SkipTypecheck -SkipSmartAccount
 } else {
@@ -56,33 +73,34 @@ $wasm = 'target/wasm32v1-none/release/stemproof_checkout.wasm'
 $profile = node --input-type=module -e "import {TESTNET_IDENTITY} from './packages/stellar/src/identity.ts'; console.log(JSON.stringify(TESTNET_IDENTITY))" | ConvertFrom-Json
 if ((Get-FileHash $wasm).Hash -ne $profile.deploymentWasmHash) { throw 'Deployment hash mismatch' }
 '@
-}
-$failed = @(Wait-BuildTracks @($bindingsCliTrack, $bindingsWasmTrack))
-if ($failed.Count) {
-    if ($contractsTrack) { $null = Wait-BuildTracks @($contractsTrack) }
-    throw "Parallel build tracks failed: $($failed -join ', ')"
-}
+    }
+    $failed = @(Wait-BuildTracks @($bindingsCliTrack, $bindingsWasmTrack))
+    if ($failed.Count) {
+        if ($contractsTrack) { $null = Wait-BuildTracks @($contractsTrack) }
+        throw "Parallel build tracks failed: $($failed -join ', ')"
+    }
 
-$phase2 = @(
-    (Start-BuildTrack 'sdk' @'
+    $phase2 = @(
+        (Start-BuildTrack 'sdk' @'
 node scripts/build-sdk.mjs
 node scripts/fixtures/replay-arrangement.mjs
 node scripts/check-sdk.mjs
 '@),
-    (Start-BuildTrack 'web' @'
+        (Start-BuildTrack 'web' @'
 pnpm -r run build
 node scripts/build-offline.ts
 '@),
-    (Start-BuildTrack 'fixtures' './scripts/check-fixtures.ps1'),
-    (Start-BuildTrack 'fixtures-index' 'node scripts/fixtures/index.mjs --check'),
-    (Start-BuildTrack 'enrollment' './scripts/check-enrollment.ps1')
-)
-if ($contractsTrack) { $phase2 = @($contractsTrack) + $phase2 }
-$failed = @(Wait-BuildTracks $phase2)
-if ($failed.Count) {
-    throw "Parallel build tracks failed: $($failed -join ', ')"
+        (Start-BuildTrack 'fixtures' './scripts/check-fixtures.ps1'),
+        (Start-BuildTrack 'fixtures-index' 'node scripts/fixtures/index.mjs --check'),
+        (Start-BuildTrack 'enrollment' './scripts/check-enrollment.ps1')
+    )
+    if ($contractsTrack) { $phase2 = @($contractsTrack) + $phase2 }
+    $failed = @(Wait-BuildTracks $phase2)
+    if ($failed.Count) {
+        throw "Parallel build tracks failed: $($failed -join ', ')"
+    }
+    pnpm --filter @stemproof/stellar typecheck
 }
-pnpm --filter @stemproof/stellar typecheck
 $wasm='target/wasm32v1-none/release/stemproof_checkout.wasm'
 # Preserve earlier evidence and unrelated local files in dist. Only replace the generated product.
 $stage=(New-Item -ItemType Directory "dist/build-$([guid]::NewGuid())").FullName

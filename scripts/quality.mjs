@@ -336,8 +336,11 @@ if (rustCi) {
   })
   // Run build-independent checks alongside the production build.
   // The native test harness reads the optimized WASM only at runtime.
+  const buildCommand = process.env.STEMPROOF_ASSEMBLE_ONLY === '1'
+    ? 'pwsh -NoProfile -File scripts/build.ps1 -AssembleOnly'
+    : 'pnpm build'
   const [build, harness] = await Promise.all([
-    checkAsync('Production build and SDK replay', 'build', 'pnpm build'),
+    checkAsync('Production build and SDK replay', 'build', buildCommand),
     ...(!skipCompiled ? [checkAsync('Compile contract test harness', 'compile-contracts', compiledCommand + ' --no-run')] : [Promise.resolve(null)]),
     checkAsync('Quality report tests', 'quality-tests', 'node --test scripts/quality.test.mjs scripts/mutation-merge.test.mjs'),
     checkAsync('TypeScript lint', 'lint', 'pnpm --silent lint --format json', collectLint),

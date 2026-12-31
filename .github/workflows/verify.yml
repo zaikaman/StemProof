@@ -9,14 +9,75 @@ concurrency:
   group: verify-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  build-windows:
+  build-windows-cli:
     if: github.ref == 'refs/heads/main'
     runs-on: windows-2025
     defaults:
       run:
         shell: pwsh
     steps:
-      - name: Exercise Windows line endings for the first checkout
+      - name: Exercise Windows line endings for CLI build
+        run: git config --global core.autocrlf true
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+          sparse-checkout: |
+            .cargo
+            .config
+            contracts
+            crates
+            third-party
+            scripts
+            packages
+            circuits/private-terms
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - name: Restore Rust toolchain
+        id: rustup-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~\.rustup\toolchains\1.93.0-x86_64-pc-windows-msvc
+          key: rustup-windows-${{ hashFiles('rust-toolchain.toml') }}
+      - name: Install Rust toolchain
+        if: steps.rustup-cache.outputs.cache-hit != 'true'
+        run: rustup toolchain install --no-self-update
+      - name: Cache Cargo registry and Windows CLI build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: windows-cli-v1
+          cache-on-failure: true
+      - name: Ensure locked Cargo dependencies
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          cargo metadata --locked --offline --format-version 1 --filter-platform x86_64-pc-windows-msvc | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            $PSNativeCommandUseErrorActionPreference = $true
+            cargo fetch --locked
+          }
+      - name: Build Windows CLI binary
+        env:
+          CARGO_NET_OFFLINE: 'true'
+        run: ./scripts/build-bindings.ps1 -OnlyCli
+      - name: Upload Windows CLI binary
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-cli
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+          path: dist/stemproof.exe
+
+  build-windows-web:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Exercise Windows line endings for web build
         run: git config --global core.autocrlf true
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -27,40 +88,36 @@ jobs:
         with:
           node-version: '24'
           cache: pnpm
-      - name: Cache Rust toolchain
+      - name: Restore Rust toolchain
         id: rustup-cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~\.rustup\toolchains\1.93.0-x86_64-pc-windows-msvc
           key: rustup-windows-${{ hashFiles('rust-toolchain.toml') }}
       - name: Install Rust toolchain
         if: steps.rustup-cache.outputs.cache-hit != 'true'
         run: rustup toolchain install --no-self-update
-      - name: Cache Cargo registry and build artifacts
+      - name: Cache Cargo registry and Windows WASM build
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          shared-key: windows-release-v3
+          shared-key: windows-wasm-v1
           cache-on-failure: true
-      - name: Cache pinned build tools
-        id: tools-cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      - name: Restore pinned build tools
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~\AppData\Local\StemProof\tools\bin
           key: tools-windows-stellar-30.0.1-wasm-bindgen-0.2.130-v1
-      - name: Cache Playwright headless shell
-        id: pw-cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ~\AppData\Local\ms-playwright
-          key: playwright-windows-shell-${{ hashFiles('pnpm-lock.yaml') }}
       - name: Install locked Cargo and pnpm dependencies
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $false
-          rustup show active-toolchain
-          cargo metadata --locked --offline --format-version 1 --filter-platform x86_64-pc-windows-msvc | Out-Null
+          $needFetch = $false
+          foreach ($triple in 'x86_64-pc-windows-msvc', 'wasm32v1-none', 'wasm32-unknown-unknown') {
+            cargo metadata --locked --offline --format-version 1 --filter-platform $triple | Out-Null
+            if ($LASTEXITCODE -ne 0) { $needFetch = $true; break }
+          }
           $fetch = $null
-          if ($LASTEXITCODE -ne 0) {
+          if ($needFetch) {
             $fetch = Start-Process cargo -ArgumentList 'fetch', '--locked' -PassThru -RedirectStandardError "$env:RUNNER_TEMP/cargo-fetch.log"
           }
           $PSNativeCommandUseErrorActionPreference = $true
@@ -75,7 +132,121 @@ jobs:
               }
             }
           }
-      - name: Install locked build tools
+      - name: Ensure wasm-bindgen CLI
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $tools = New-Item -ItemType Directory -Force "$env:LOCALAPPDATA/StemProof/tools/bin"
+          if (!(Test-Path -LiteralPath "$tools/wasm-bindgen.exe")) {
+            $archive = 'wasm-bindgen-0.2.130-x86_64-pc-windows-msvc.tar.gz'
+            $archivePath = Join-Path $env:RUNNER_TEMP $archive
+            $extractDir = Join-Path $env:RUNNER_TEMP 'wasm-bindgen-extract'
+            Invoke-WebRequest "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/$archive" -OutFile $archivePath
+            if ((Get-FileHash $archivePath -Algorithm SHA256).Hash.ToLowerInvariant() -ne '844d23f1b56097549b936dd2e0d561fadebc1e8c9e985d5068b6b919654104ad') { throw "Tool hash mismatch for $archive" }
+            if (Test-Path -LiteralPath $extractDir) { Remove-Item -Recurse -Force $extractDir }
+            New-Item -ItemType Directory -Force $extractDir | Out-Null
+            tar -xzf $archivePath -C $extractDir
+            Get-ChildItem $extractDir -Filter wasm-bindgen.exe -File -Recurse | Select-Object -First 1 | Copy-Item -Destination $tools -Force
+          }
+      - name: Build browser WASM, web apps, offline HTML, and license notices
+        env:
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          ./scripts/build-bindings.ps1 -OnlyWasm -SkipProtocolLimits
+          pnpm -r run build
+          node scripts/build-offline.ts --html-only
+          $origNoticesHash = (Get-FileHash -LiteralPath demo/notices.zip).Hash
+          ./scripts/licenses.ps1 -Destination "$env:RUNNER_TEMP/notices"
+          $notices = "$env:RUNNER_TEMP/notices"
+          [IO.Directory]::CreateDirectory("$PWD/demo") | Out-Null
+          $stream = [IO.File]::Create("$PWD/demo/notices.zip")
+          try {
+            $zip = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create)
+            try {
+              $names = [string[]](Get-ChildItem -LiteralPath $notices -File -Name)
+              [Array]::Sort($names, [StringComparer]::Ordinal)
+              foreach ($name in $names) {
+                $entry = $zip.CreateEntry($name)
+                $entry.LastWriteTime = [DateTimeOffset]::new(1980, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
+                $output = $entry.Open()
+                try { $output.Write([IO.File]::ReadAllBytes("$notices/$name")) }
+                finally { $output.Dispose() }
+              }
+            } finally { $zip.Dispose() }
+          } finally { $stream.Dispose() }
+          if ((Get-FileHash -LiteralPath demo/notices.zip).Hash -ne $origNoticesHash) {
+            throw 'Packaged demo/notices.zip does not match committed demo/notices.zip.'
+          }
+      - name: Upload Windows web artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-web
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+          path: |
+            generated
+            dist/verifier.html
+            dist/studio-offline.html
+            apps/verifier/dist
+            apps/studio/dist
+            demo/notices.zip
+
+  build-windows:
+    needs: [build-windows-cli, build-windows-web]
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Exercise Windows line endings for assembly and checks
+        run: git config --global core.autocrlf true
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - name: Restore Rust toolchain
+        id: rustup-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~\.rustup\toolchains\1.93.0-x86_64-pc-windows-msvc
+          key: rustup-windows-${{ hashFiles('rust-toolchain.toml') }}
+      - name: Install Rust toolchain
+        if: steps.rustup-cache.outputs.cache-hit != 'true'
+        run: rustup toolchain install --no-self-update
+      - name: Restore pinned build tools
+        id: tools-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~\AppData\Local\StemProof\tools\bin
+          key: tools-windows-stellar-30.0.1-wasm-bindgen-0.2.130-v1
+      - name: Cache Playwright headless shell
+        id: pw-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~\AppData\Local\ms-playwright
+          key: playwright-windows-shell-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Download Windows CLI binary
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: windows-cli
+          path: dist
+      - name: Download Windows web artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: windows-web
+          path: .
+      - name: Install locked pnpm dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline
+      - name: Ensure locked build tools
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
@@ -101,12 +272,13 @@ jobs:
       - name: Install offline browser test runtime
         if: steps.pw-cache.outputs.cache-hit != 'true'
         run: pnpm exec playwright install --only-shell chromium
-      - name: Build, lint, typecheck, parity, and benchmark
+      - name: Assemble, lint, typecheck, parity, and benchmark
         env:
           CARGO_NET_OFFLINE: 'true'
           STEMPROOF_SPLIT_CI: '1'
           STEMPROOF_SKIP_COMPILED: '1'
           STEMPROOF_SKIP_CONTRACTS: '1'
+          STEMPROOF_ASSEMBLE_ONLY: '1'
         run: node scripts/quality.mjs --windows-ci
       - name: Verify README and DORAHACKS doc-to-chain claims
         run: |
@@ -125,16 +297,14 @@ jobs:
             dist/quality/build-manifest.json
             dist/quality/verification-matrix.json
             dist/benchmark.json
-      - name: Verify licenses, package demo capsule, rehearse Phase 2, and browser-check demo
+      - name: Package demo capsule, rehearse Phase 2, and browser-check demo
         env:
           CARGO_NET_OFFLINE: 'true'
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          $env:PATH = "$env:LOCALAPPDATA\StemProof\tools\bin;$env:PATH"
           $logDir = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/post-checks"
           $origSums = (Get-Content -LiteralPath demo/SHA256SUMS -Raw).Replace("`r`n", "`n")
-          $origNoticesHash = (Get-FileHash -LiteralPath demo/notices.zip).Hash
           function Start-BgCheck([string]$Name, [string]$Cmd) {
             $scriptPath = Join-Path $logDir "$Name.ps1"
             Set-Content -LiteralPath $scriptPath -Value "`$ErrorActionPreference='Stop'`n`$PSNativeCommandUseErrorActionPreference=`$true`n$Cmd" -Encoding utf8NoBOM
@@ -153,31 +323,10 @@ jobs:
           $rehearse = Start-BgCheck 'rehearse' './scripts/rehearse-phase2.ps1 -Verifier ./dist/stemproof.exe -Trust fixtures/trust'
           $failed = @()
           try {
-            ./scripts/licenses.ps1 -Destination "$env:RUNNER_TEMP/notices"
-            $notices = "$env:RUNNER_TEMP/notices"
-            [IO.Directory]::CreateDirectory("$PWD/demo") | Out-Null
-            $stream = [IO.File]::Create("$PWD/demo/notices.zip")
-            try {
-              $zip = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create)
-              try {
-                $names = [string[]](Get-ChildItem -LiteralPath $notices -File -Name)
-                [Array]::Sort($names, [StringComparer]::Ordinal)
-                foreach ($name in $names) {
-                  $entry = $zip.CreateEntry($name)
-                  $entry.LastWriteTime = [DateTimeOffset]::new(1980, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
-                  $output = $entry.Open()
-                  try { $output.Write([IO.File]::ReadAllBytes("$notices/$name")) }
-                  finally { $output.Dispose() }
-                }
-              } finally { $zip.Dispose() }
-            } finally { $stream.Dispose() }
             node scripts/package-demo.mjs
             $newSums = (Get-Content -LiteralPath demo/SHA256SUMS -Raw).Replace("`r`n", "`n")
             if ($newSums -cne $origSums) {
               throw 'Packaged demo/SHA256SUMS does not match committed demo/SHA256SUMS. Refresh demo/SHA256SUMS and demo/notices.zip from build-windows.'
-            }
-            if ((Get-FileHash -LiteralPath demo/notices.zip).Hash -ne $origNoticesHash) {
-              throw 'Packaged demo/notices.zip does not match committed demo/notices.zip.'
             }
             node demo.mjs -BrowserCheck -Port 5307
           } finally {
@@ -1572,7 +1721,7 @@ jobs:
           pnpm demo -Check -Port 5307
 
   vitest:
-    needs: build-web
+    needs: [build-web, rust-checks-arrangement]
     if: github.ref == 'refs/heads/main'
     strategy:
       fail-fast: false
@@ -1830,7 +1979,7 @@ jobs:
             target/playwright-shards
 
   workspace:
-    needs: build-web
+    needs: [build-web, rust-checks-arrangement]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04-arm
     defaults:
@@ -2782,7 +2931,7 @@ jobs:
 
   quality-report:
     if: "!cancelled() && github.ref == 'refs/heads/main'"
-    needs: [build-windows, build-windows-contracts, reproduce-cli, reproduce-wasm-only, reproduce-sdk-web, reproduce-contracts, plonk-checks, fleet-rehearsal, security, build-verifiers, build-web, rust-lint, rust-checks, rust-checks-arrangement, judge-demo, vitest, playwright, coverage-report, workspace, mutation-rust, mutation-rust-fast, mutation-ts-fast, mutation-ts, collector]
+    needs: [build-windows-cli, build-windows-web, build-windows, build-windows-contracts, reproduce-cli, reproduce-wasm-only, reproduce-sdk-web, reproduce-contracts, plonk-checks, fleet-rehearsal, security, build-verifiers, build-web, rust-lint, rust-checks, rust-checks-arrangement, judge-demo, vitest, playwright, coverage-report, workspace, mutation-rust, mutation-rust-fast, mutation-ts-fast, mutation-ts, collector]
     runs-on: ubuntu-24.04-arm
     defaults:
       run:

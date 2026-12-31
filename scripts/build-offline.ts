@@ -72,6 +72,8 @@ async function bundle(app: string, entry: string, title: string) {
 }
 
 const verifierOnly = process.argv.includes('--verifier-only')
+const htmlOnly = process.argv.includes('--html-only')
+const sumsOnly = process.argv.includes('--sums-only')
 const wasm = await readFile(resolve(dist, '../generated/stemproof_bg.wasm'))
 if (wasm.length > 3 * 1024 * 1024) throw Error('Verifier exceeds the 3 MiB WASM budget')
 const exported = new Set(WebAssembly.Module.exports(new WebAssembly.Module(wasm)).map(e => e.name))
@@ -84,6 +86,27 @@ if (verifierOnly) {
   const verifier = await bundle('verifier', 'src/offline-entry.tsx', 'Offline verifier')
   await writeFile(resolve(dist, 'verifier.html'), verifier)
   console.log('Built dist/verifier.html')
+} else if (htmlOnly) {
+  const [verifier, studio] = await Promise.all([
+    bundle('verifier', 'src/offline-entry.tsx', 'Offline verifier'),
+    bundle('studio', 'src/offline-entry.tsx', 'Offline studio'),
+  ])
+  await Promise.all([
+    writeFile(resolve(dist, 'verifier.html'), verifier),
+    writeFile(resolve(dist, 'studio-offline.html'), studio),
+  ])
+  console.log('Built dist/verifier.html and dist/studio-offline.html')
+} else if (sumsOnly) {
+  const [verifier, studio, binary] = await Promise.all([
+    readFile(resolve(dist, 'verifier.html')),
+    readFile(resolve(dist, 'studio-offline.html')),
+    readFile(resolve(dist, cliName)),
+  ])
+  const checksums = [
+    [hash(verifier), 'verifier.html'], [hash(studio), 'studio-offline.html'], [hash(binary), cliName],
+  ] as const
+  await writeFile(resolve(dist, 'SHA256SUMS'), checksums.map(([digest, name]) => digest.digest('hex') + '  ' + name + '\n').join(''))
+  console.log('Wrote dist/SHA256SUMS')
 } else {
   const [verifier, studio, binary] = await Promise.all([
     bundle('verifier', 'src/offline-entry.tsx', 'Offline verifier'),
