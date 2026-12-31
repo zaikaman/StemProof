@@ -1,19 +1,19 @@
 # StemProof
 
-**Post-production pre-delivery gate: block wrong-campaign and wrong-cut music before client handoff, even when both payments settled.**
+**Pre-delivery gate for commissioned multi-stem music: block wrong-campaign and wrong-cut deliveries before client handoff, even when both payments settled.**
 
 A producer licenses drums, bass and keys for a campaign. Weeks later, an editor gets two identical mixes (or a 15-second master instead of a 6-second bumper). The waveforms match. Both receipts show the musicians got paid. **Only one license covers the job.** Run `stemproof-verify` offline: exit **`0`** clears delivery, **`1`** blocks (`CAMPAIGN_MISMATCH`, `EDITION_DURATION`), **`2`** holds (`EVIDENCE_MISSING`, `MULTIPLE_BACKUPS_MATCH`).
 
-**[Play the demo](https://stemproof.vercel.app/#listen)** · [Video demo](https://www.youtube.com/watch?v=44S3AZdOjFk) · [Adoption path](#adopt-without-migration) · [How to run](#how-to-run) · [Market fit](#market-fit) · [Unit economics](#measured-unit-economics) · [Testnet evidence](#stellar-testnet-evidence)
+**[Play the demo](https://stemproof.vercel.app/#listen)** · [Video demo](https://www.youtube.com/watch?v=44S3AZdOjFk) · [Where it fits](#first-buyer-and-origin-requirement) · [How to run](#how-to-run) · [Market fit](#market-fit) · [Unit economics](#measured-unit-economics) · [Testnet evidence](#stellar-testnet-evidence)
 
 [![The Northstar demo with two playable masters and a receipt for three payouts](docs/demo/northstar-listen.png)](https://stemproof.vercel.app/#listen)
 
-## Adopt without migration
+## First buyer and origin requirement
 
-You do not need musicians on Stellar to gate deliveries today.
+Downstream reviewers do not need a wallet, database, or account—but **someone upstream must originate the signed `.stpf` bundle**. Existing stock music libraries do not emit StemProof evidence, and files without `.stpf` data return exit `2` (`EVIDENCE_MISSING`).
 
-1. **Today (no wallet, no database, no marketplace):** Gate canonical WAV delivery folders offline with `npx stemproof-verify` from [`verify.tgz`](docs/INTEGRATE.md) (exit `0` pass / `1` fail / `2` hold; `sdk/cli.mjs` supports `--backup` and `--evidence-dir`). To canonicalize WAV (8/16/24/32-bit, float, extensible), FLAC, or AIFF files (`ingest`), embed `.stpf` evidence (`embed`), or sign and verify lossy deliverables such as MP3/Opus/AAC (`rendition create`), use the [native CLI (`dist/stemproof.exe`)](#verify-a-delivery-from-powershell) — those commands are not bundled in `verify.tgz`.
-2. **Optional next step:** Use `checkout_v4` + standing grants + client review links for new commissions where multi-party atomic splits apply.
+1. **First buyer (new commissions, no legacy library to migrate):** Indie ad teams, game/film post teams, and boutique composer collectives commissioning multi-contributor cues settle contributor payouts through `checkout_v4` + standing grants. That checkout mints the `.stpf` evidence alongside the delivered WAV.
+2. **Downstream QC (no wallet, no database, no marketplace):** Any editor, client, or CI job gates those canonical WAV deliveries offline with `npx stemproof-verify` from [`verify.tgz`](docs/INTEGRATE.md) (exit `0` pass / `1` fail / `2` hold; `sdk/cli.mjs` supports `--backup` and `--evidence-dir`). To canonicalize WAV (8/16/24/32-bit, float, extensible), FLAC, or AIFF files (`ingest`), embed `.stpf` evidence (`embed`), or sign and verify lossy deliverables such as MP3/Opus/AAC (`rendition create`), use the [native CLI (`dist/stemproof.exe`)](#verify-a-delivery-from-powershell) — those commands are not bundled in `verify.tgz`.
 
 ### 10-second agency drop-folder check (zero Rust build)
 
@@ -116,7 +116,9 @@ Real **Stellar Testnet** fees on [`CBZMR5ON…`](https://stellar.expert/explorer
 
 ## Market fit
 
-The commercial wedge is **pre-delivery intake for post-production houses, boutique ad agencies and editors** shipping multi-cut campaigns (15-second masters, 6-second bumpers, seasonal or regional versions) into broadcaster, E&O and platform review gates.
+The initial buyer is **direct-commissioned multi-stem production**—indie ad teams, game/film post teams, and boutique composer collectives hiring 2–5 freelance players and shipping multi-cut campaigns (15-second masters, 6-second bumpers, seasonal or regional versions). Because payouts happen directly between producer and contributors, no existing stock music library needs to emit `.stpf` files.
+
+The specific error StemProof catches is **operational version and scope mix-up after clearance is already signed**: delivering the paid Spring cut into the Winter job, shipping a 15-second master when only a 6-second bumper is approved, or losing track of provenance when a file is stripped or re-exported. It does not target willful infringement, piracy, or platform-ToS disputes.
 
 ### Why existing tools miss this (Northstar Spring/Winter case)
 
@@ -127,14 +129,9 @@ The commercial wedge is **pre-delivery intake for post-production houses, boutiq
 | Clears Winter brief, blocks Spring brief & wrong cut | Blind | Blind | Exit `0` / `1` / `2` against independent `brief/1` or `brief/2` |
 | Survives FLAC/MP3 delivery | N/A | N/A | Embedded RFC 9639 FLAC block, `.stpf` recovery, signed `rendition/1` |
 
-Both documented disputes below follow the same error pattern: **valid audio that was paid or licensed under context A, delivered into commercial campaign B**.
+Intake context: [YouTube Content ID disputes](https://support.google.com/youtube/answer/2797454?hl=en) (*"YouTube doesn't know what content was properly licensed"*); [ASCAP Cue Sheet Corner](https://www.ascap.com/help/royalties-and-payment/cue-sheets) / [RapidCue](https://www.rapidcue.com/) / [Music in Advertisements](https://www.ascap.com/help/royalties-and-payment/payment/musicinadvertisements); and [CBC Business & Rights](https://www.cbc.ca/businessandrights/production-information/business-basics) (third-party music clearances, E&O insurance, SOCAN/Re:Sound cue sheets).
 
-- [*Beastie Boys v. Monster Energy Co.*](https://digitalcommons.law.scu.edu/historical/552) (No. 1:12-cv-06065, S.D.N.Y. 2013 record; `66 F. Supp. 3d 424`, 2014): an intermediary's remix did not authorize commercial promo use (USD 1.7M jury verdict: USD 1.2M willful copyright, USD 500K Lanham Act).
-- [*UMG Recordings, Inc. v. Vital Pharmaceuticals, Inc.*](https://www.govinfo.gov/app/details/USCOURTS-flsd-0_21-cv-60914) (No. 0:21-cv-60914, S.D. Fla.): consumer platform music terms did not clear brand promos (partial summary judgment July 2022, later routed into Chapter 11 bankruptcy).
-
-Additional intake context: [17 U.S.C. § 504(c)](https://www.law.cornell.edu/uscode/text/17/504) / [§ 412](https://www.law.cornell.edu/uscode/text/17/412) and [Circular 56A](https://www.copyright.gov/circs/circ56a.pdf) (statutory damages of USD 750–30,000 per work, up to USD 150,000 if willful; separate composition and recording copyrights); [YouTube Content ID disputes](https://support.google.com/youtube/answer/2797454?hl=en) (*"YouTube doesn't know what content was properly licensed"*); [ASCAP Cue Sheet Corner](https://www.ascap.com/help/royalties-and-payment/cue-sheets) / [RapidCue](https://www.rapidcue.com/) / [Music in Advertisements](https://www.ascap.com/help/royalties-and-payment/payment/musicinadvertisements); and [CBC Business & Rights](https://www.cbc.ca/businessandrights/production-information/business-basics) (third-party music clearances, E&O insurance, SOCAN/Re:Sound cue sheets).
-
-**Outside StemProof (non-claims):** StemProof does not establish legal copyright ownership, clear compositions or undisclosed samples, provide E&O underwriting or attorney opinions, file PRO cue sheets or Advertisement Claims, police live social posts, or perform automatic Content ID whitelisting. No demand, pricing, or time-saved claims are made; rehearsals use project-controlled Testnet accounts.
+**Outside StemProof (non-claims):** StemProof requires upstream `.stpf` origination from a StemProof checkout (existing stock music libraries do not emit it), and does not stop willful infringement or uncleared platform audio use. It does not establish legal copyright ownership, clear compositions or undisclosed samples, provide E&O underwriting or attorney opinions, file PRO cue sheets or Advertisement Claims, police live social posts, or perform automatic Content ID whitelisting. No demand, pricing, or time-saved claims are made; rehearsals use project-controlled Testnet accounts.
 
 ### Sample buyer artifacts
 

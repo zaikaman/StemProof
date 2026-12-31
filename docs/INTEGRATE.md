@@ -58,4 +58,4 @@ Copy this step into a workflow to block any PR or build when exit code is not `0
 
 ## Trust note
 
-Supply `brief`, `policy`, and `validators` independently (never from the delivery itself), and pass means audio + signatures + campaign + settlement matched, not legal copyright ownership.
+Input deliveries must carry `.stpf` evidence originated by a StemProof checkout (or pass `--backup` / `--evidence-dir`); existing stock music libraries do not emit `.stpf` bundles, and files without evidence return exit `2` (`EVIDENCE_MISSING`). Supply `brief`, `policy`, and `validators` independently (never from the delivery itself), and pass means audio + signatures + campaign + settlement matched, not legal copyright ownership.
