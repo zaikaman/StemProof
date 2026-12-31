@@ -38,7 +38,7 @@ Pinned manifest: [tests/bench/cc0-corpus.json](../../tests/bench/cc0-corpus.json
 
 ### Raw intake findings
 
-Strict canonical import (`importMono` / `importRecording`) accepts only 48 kHz, 16-bit signed little-endian PCM WAV (`0/12` raw files). All 12 raw third-party recordings now normalize cleanly with **zero external tools** via pure-Rust `stemproof ingest` / WASM `ingestAudio` (preserving stereo 48 kHz PCM16, with exact CLI/WASM WAV byte parity). Every source file was 44.1 kHz stereo; 9 were FLAC (`BAD_RIFF` under strict import) and 3 were WAV (`BAD_FORMAT` under strict import, including two 24-bit recordings).
+Strict canonical import (`importMono` / `importRecording`) accepts only 48 kHz, 16-bit signed little-endian PCM WAV (`0/12` raw files). Every source file was 44.1 kHz stereo; 9 were FLAC (`BAD_RIFF` under strict import) and 3 were WAV (`BAD_FORMAT` under strict import, including two 24-bit recordings). Separately from the benchmark harness below, pure-Rust `stemproof ingest` / WASM `ingestAudio` normalizes all 12 raw recordings to 48 kHz stereo PCM16 with zero external tools and exact CLI/WASM WAV byte parity (`12/12`; 5 stems differ from FFmpeg's resampled length by 1 frame: `arovane_beat_a` `708,829`, `bass_voxy_c` `299,265`, `tbd_fxbed_loop` `354,462`, `guit_em9` `478,659`, `loop_compus` `311,351`).
 
 | Stem ID | Source repo | Upstream credit | Codec | Rate | Ch | Bits | Duration (s) | Raw bytes | Raw `importMono` / `importRecording` | 48 kHz mono frames | Peak abs (1ch / 2ch) |
 | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | --- |
@@ -55,7 +55,7 @@ Strict canonical import (`importMono` / `importRecording`) accepts only 48 kHz, 
 | `vcsl_snare` | `VCSL` | Versilian Studios LLC | `pcm_s16le` | 44100 | 2 | 16 | 1.206122 | 212,804 | `BAD_FORMAT` / `BAD_FORMAT` | 57,894 | 21,973 / 23,111 |
 | `vcsl_steinway_c4` | `VCSL` | Versilian Studios LLC (Steinway B) | `pcm_s24le` | 44100 | 2 | 24 | 22.137914 | 5,857,738 | `BAD_FORMAT` / `BAD_FORMAT` | 1,062,620 | 16,931 / 22,453 |
 
-All 12 files were transcoded to canonical 48 kHz 16-bit PCM WAV (`ffmpeg -ar 48000 -ac {1|2} -c:a pcm_s16le -map_metadata -1`) before packaging.
+The table columns above (`48 kHz mono frames`, `Peak abs (1ch / 2ch)`), all four rendered arrangements, the 104-row CC0 matrix, and the offline Chromium batches were produced by `tests/bench/real-stems.mjs`, which still transcodes all 12 raw files to canonical 48 kHz 16-bit PCM WAV with FFmpeg (`ffmpeg -ar 48000 -ac {1|2} -c:a pcm_s16le -map_metadata -1`) before packaging rather than calling `stemproof ingest`.
 
 ## Rendered CC0 arrangements (CLI / WASM render parity)
 
@@ -158,7 +158,7 @@ Peak renderer working set sums Windows renderer `PeakWorkingSet64` (excluding br
 
 ## Practical findings and limits
 
-1. **Canonical ingest removes manual transcoding for WAV, FLAC, and AIFF.** Strict `importMono`/`importRecording` still reject non-48 kHz/24-bit/FLAC inputs (`0/12`), while pure-Rust `stemproof ingest` / WASM `ingestAudio` normalize all 12 real CC0 stems to canonical 48 kHz stereo PCM16 with exact CLI/WASM parity (Studio also preserves stereo and uses Web Audio + Rust resampling for lossy MP3/OGG/Opus/M4A/AAC).
+1. **Canonical ingest removes manual transcoding for WAV, FLAC, and AIFF.** Strict `importMono`/`importRecording` still reject non-48 kHz/24-bit/FLAC inputs (`0/12`). Separately verified outside `tests/bench/real-stems.mjs` (whose benchmark rows still use FFmpeg for intake and edit transforms), pure-Rust `stemproof ingest` / WASM `ingestAudio` normalize all 12 real CC0 stems to canonical 48 kHz stereo PCM16 with exact CLI/WASM parity (Studio also preserves stereo and uses Web Audio + Rust resampling for lossy MP3/OGG/Opus/M4A/AAC).
 2. **Embedded FLAC evidence and digest-based recovery mitigate metadata stripping.** `stemproof embed` stores chunked `stpf` evidence in RFC 9639 `APPLICATION` blocks inside lossless FLAC without re-encoding; `--evidence-dir` (CLI) and `Batch` audio-digest lookup recover renamed stripped copies while deduplicating identical backups and returning `MULTIPLE_BACKUPS_MATCH` (exit 2) when two distinct campaigns share identical PCM.
 3. **Exact PCM verification stays fail-closed with actionable diagnostics.** Every unsigned gain change (down to +0.5 dB / -1 dB), trim (down to 1 frame), lossy transcode (up to MP3 320 kbps, Opus 192 kbps, AAC 256 kbps), and 1-LSB flip fails `MASTER_MISMATCH` with structured `actual.diff` diagnostics (`uniform_gain`, `exact_trim_or_shift`, `lossy_or_processing`, `sample_edit`) while keeping `settlement` valid when paired with a certified backup.
 4. **Signed derived renditions (`stemproof/rendition/1`) attest non-identical deliverables.** Editors can sign gain, trim, FLAC, MP3, Opus, or AAC deliverables anchored to the parent edition and musician grant flags (`RENDITION_MATCH` rather than `PCM_MATCH`); lossy renditions verify the editor signature over exact delivered file bytes and container magic without decoding perceptual equivalence offline.
