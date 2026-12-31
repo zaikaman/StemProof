@@ -1,5 +1,5 @@
 import { limits, withinLimit } from '../packages/protocolLimits.ts'
-import { initSync, review, reviewCompliance, reviewConfidential, BindingError } from '../generated/stemproof.js'
+import { initSync, peekEvidenceMasterDigest, review, reviewCompliance, reviewConfidential, BindingError } from '../generated/stemproof.js'
 import engine from '../generated/stemproof_bg.wasm?url&inline'
 import { checkVector } from './vectors.ts'
 
@@ -13,6 +13,19 @@ let ready = false
 function check(name, value, kind) {
   if (!(value instanceof Uint8Array)) throw new TypeError(name + ' requires Uint8Array')
   if (!withinLimit(kind,value.byteLength)) throw new RangeError(name + ' exceeds ' + limits[kind] + ' bytes')
+}
+
+export function peekMasterDigest(bytes) {
+  if (!(bytes instanceof Uint8Array)) throw new TypeError('bytes requires Uint8Array')
+  initialize()
+  try {
+    return peekEvidenceMasterDigest(bytes)
+  } catch (error) {
+    if (!(error instanceof BindingError)) throw error
+    const code = error.code
+    error.free()
+    throw new Error('Invalid evidence header: ' + code)
+  }
 }
 
 export function verify({ wav, backup, brief, policy, validators }) {

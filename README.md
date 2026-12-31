@@ -1,31 +1,57 @@
 # StemProof
 
-**Two identical mixes. Two valid payments. Which WAV can you send to the client?**
+**Post-production pre-delivery gate: block wrong-campaign and wrong-cut music before client handoff, even when both payments settled.**
 
-A producer licenses drums, bass and keys in one Stellar checkout. Weeks later, an editor receives two copies of the same mix for different campaigns. The waveforms match. Both receipts show the musicians got paid. **Only one license covers the job.**
+A producer licenses drums, bass and keys for a campaign. Weeks later, an editor gets two identical mixes (or a 15-second master instead of a 6-second bumper). The waveforms match. Both receipts show the musicians got paid. **Only one license covers the job.** Run `stemproof-verify` offline: exit **`0`** clears delivery, **`1`** blocks (`CAMPAIGN_MISMATCH`, `EDITION_DURATION`), **`2`** holds (`EVIDENCE_MISSING`, `MULTIPLE_BACKUPS_MATCH`).
 
-StemProof checks the delivered audio, signed permissions, brief switch and **PLONK compliance proof** offline.
-
-**[Play the demo](https://stemproof.vercel.app/#listen)** · [Video demo](https://www.youtube.com/watch?v=44S3AZdOjFk) · [How to run](#how-to-run) · [Privacy cost](#privacy-cost-tradeoff) · [Testnet evidence](#stellar-testnet-evidence) · [Market fit](#market-fit) · [Extended workflows](#extended-workflows)
-
-### Privacy cost tradeoff
-
-Real **Stellar Testnet** fees on [`CBZMR5ON…`](https://stellar.expert/explorer/testnet/contract/CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD), circuit size from `compliance.r1cs` / `plonk.zkey`, and 10-run local medians from `dist/stemproof.exe` (`verify` rebuilds the full WAV mix; `verify-compliance` verifies the `.stpf` proof without PCM).
-
-| Mode | Testnet fee | Overhead vs Spring public | Circuit gates | Offline verify (median) |
-| --- | ---: | ---: | --- | ---: |
-| Spring public (3 payouts) | 72,383 stroops | 1.00× | None | 95.7 ms |
-| Winter public (3 payouts) | 72,535 stroops | 1.00× | None | 97.4 ms |
-| Spring PLONK (1 private) | 167,547 stroops | **2.31×** (+95,164) | 10,531 PLONK (5,324 R1CS, 2^14) | 36.6 ms |
-| Winter PLONK (1 private) | 478,109 stroops | **6.61×** (+405,726) | 10,531 PLONK (5,324 R1CS, 2^14) | 36.7 ms |
+**[Play the demo](https://stemproof.vercel.app/#listen)** · [Video demo](https://www.youtube.com/watch?v=44S3AZdOjFk) · [Adoption path](#adopt-without-migration) · [How to run](#how-to-run) · [Market fit](#market-fit) · [Unit economics](#measured-unit-economics) · [Testnet evidence](#stellar-testnet-evidence)
 
 [![The Northstar demo with two playable masters and a receipt for three payouts](docs/demo/northstar-listen.png)](https://stemproof.vercel.app/#listen)
+
+## Adopt without migration
+
+You do not need musicians on Stellar to gate deliveries today.
+
+1. **Today (no wallet, no database, no marketplace):** Drop existing WAV (8/16/24/32-bit, float, extensible), FLAC, or AIFF files into `stemproof ingest` + `embed`, wrap lossy deliverables (MP3/Opus/AAC) with `rendition create`, and gate delivery folders offline with `npx stemproof-verify` (exit `0` pass / `1` fail / `2` hold).
+2. **Optional next step:** Use `checkout_v4` + standing grants + client review links for new commissions where multi-party atomic splits apply.
+
+### 10-second agency drop-folder check (zero Rust build)
+
+Run the standalone intake script from the repository root (Node.js 22.18+):
+
+```sh
+node scripts/demo-intake.mjs
+```
+
+It stages four renamed copies of `fixtures/orbit/masters/` (`master-15s.wav`, `bumper-6s.wav`, `wrong-campaign.wav`, `stripped-no-backup.wav`) against the bumper-only [`stemproof/brief/2`](docs/demo/artifacts/bumper-only-brief.json) brief, plus `EDITION_DURATION` and `MULTIPLE_BACKUPS_MATCH` edge checks, prints a pass/block/hold summary table, and exits with the gate code (`1` for the mixed folder). You can also run it via GitHub Actions: [Intake Gate Demo](.github/workflows/intake-demo.yml) (`workflow_dispatch`).
+
+Run individual checks directly with `npx stemproof-verify`:
+
+```sh
+# Exit 0: PASS — 6s bumper approved, reuses original Spring payment
+npx stemproof-verify fixtures/orbit/masters/recut.wav --brief docs/demo/artifacts/bumper-only-brief.json --policy fixtures/orbit/trust/policy.json --validators fixtures/trust/validators.toml
+
+# Exit 1: BLOCK — CAMPAIGN_MISMATCH (Winter WAV vs Spring brief; settlement still valid)
+npx stemproof-verify fixtures/orbit/masters/b.wav --brief fixtures/orbit/briefs/a.json --policy fixtures/orbit/trust/policy.json --validators fixtures/trust/validators.toml
+
+# Exit 1: BLOCK — EDITION_DURATION (a.wav is 720,000 frames; brief asks for 288,000)
+node -e "import fs from 'node:fs'; const b=JSON.parse(fs.readFileSync('docs/demo/artifacts/delivery-brief.json','utf8')); b.editions=[{...b.editions[0],frames:288000}]; fs.writeFileSync('bad-dur.json',JSON.stringify(b))"
+npx stemproof-verify fixtures/orbit/masters/a.wav --brief bad-dur.json --policy fixtures/orbit/trust/policy.json --validators fixtures/trust/validators.toml
+
+# Exit 2: HOLD — EVIDENCE_MISSING (stripped WAV with no .stpf backup)
+npx stemproof-verify fixtures/orbit/masters/stripped.wav --brief fixtures/orbit/briefs/a.json --policy fixtures/orbit/trust/policy.json --validators fixtures/trust/validators.toml
+
+# Exit 2: HOLD — MULTIPLE_BACKUPS_MATCH (ambiguous .stpf backups sharing stripped PCM)
+npx stemproof-verify fixtures/orbit/masters/stripped.wav --evidence-dir backups/ --brief fixtures/orbit/briefs/a.json --policy fixtures/orbit/trust/policy.json --validators fixtures/trust/validators.toml
+```
+
+See [docs/INTEGRATE.md](docs/INTEGRATE.md) for the pinned [`v1.2.0`](https://github.com/zaikaman/StemProof/releases/tag/v1.2.0) tarball install and GitHub Action gate.
 
 ## How to run
 
 **[Open the hosted demo](https://stemproof.vercel.app/#listen)** in desktop Chromium. No wallet, account or install required.
 
-For local replay, use **Node.js 22.18+** and **pnpm 10.22.0**. Clone while online. The demo needs no dependency install, environment variables or database; on first run, `demo.mjs` downloads the packaged capsule (`browser.json.gz`, ~72 MiB, from the [`v1.1.0` GitHub Release](https://github.com/zaikaman/StemProof/releases/tag/v1.1.0) or `STEMPROOF_DEMO_URL`) and verifies its SHA-256 against `demo/SHA256SUMS`. Subsequent runs stay offline.
+For local replay, use **Node.js 22.18+** and **pnpm 10.22.0**. Clone while online. The demo needs no dependency install, environment variables or database; on first run, `demo.mjs` downloads the packaged capsule (`browser.json.gz`, ~72 MiB, from the [`v1.2.0` GitHub Release](https://github.com/zaikaman/StemProof/releases/tag/v1.2.0) or `STEMPROOF_DEMO_URL`) and verifies its SHA-256 against `demo/SHA256SUMS`. Subsequent runs stay offline.
 
 **5-second zero-clone check** (Node.js 22+, no clone or install): verify both certified `checkout_v4` purchases and all three Testnet XLM payouts directly against Stellar Horizon.
 
@@ -70,21 +96,126 @@ Both print `1016e33b6f8bbb11a3b5eea8d326d5e1ec859e564aa65804f1415a08358b5ed5`. T
 
 </details>
 
+## Privacy cost tradeoff
+
+Real **Stellar Testnet** fees on [`CBZMR5ON…`](https://stellar.expert/explorer/testnet/contract/CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD), circuit size from `compliance.r1cs` / `plonk.zkey`, and 10-run local medians from `dist/stemproof.exe` (`verify` rebuilds the full WAV mix; `verify-compliance` verifies the `.stpf` proof without PCM).
+
+| Mode | Testnet fee | Overhead vs Spring public | Circuit gates | Offline verify (median) |
+| --- | ---: | ---: | --- | ---: |
+| Spring public (3 payouts) | 72,383 stroops | 1.00× | None | 95.7 ms |
+| Winter public (3 payouts) | 72,535 stroops | 1.00× | None | 97.4 ms |
+| Spring PLONK (1 private) | 167,547 stroops | **2.31×** (+95,164) | 10,531 PLONK (5,324 R1CS, 2^14) | 36.6 ms |
+| Winter PLONK (1 private) | 478,109 stroops | **6.61×** (+405,726) | 10,531 PLONK (5,324 R1CS, 2^14) | 36.7 ms |
+
+## Market fit
+
+The commercial wedge is **pre-delivery intake for post-production houses, boutique ad agencies and editors** shipping multi-cut campaigns (15-second masters, 6-second bumpers, seasonal or regional versions) into broadcaster, E&O and platform review gates.
+
+### Why existing tools miss this (Northstar Spring/Winter case)
+
+| Check | Audio fingerprint / Content ID | Invoice / Stellar explorer | StemProof offline gate |
+| --- | --- | --- | --- |
+| Same mix vs altered audio | Matches (`1016e33b…`) | Blind | Exact PCM + diff kind (`uniform_gain`, `exact_trim_or_shift`, `sample_edit`) |
+| Musicians got paid | Blind | Confirms transfer | Verifies certified `checkout_v4` transfers |
+| Clears Winter brief, blocks Spring brief & wrong cut | Blind | Blind | Exit `0` / `1` / `2` against independent `brief/1` or `brief/2` |
+| Survives FLAC/MP3 delivery | N/A | N/A | Embedded RFC 9639 FLAC block, `.stpf` recovery, signed `rendition/1` |
+
+Both documented disputes below follow the same error pattern: **valid audio that was paid or licensed under context A, delivered into commercial campaign B**.
+
+- [*Beastie Boys v. Monster Energy Co.*](https://digitalcommons.law.scu.edu/historical/552) (No. 1:12-cv-06065, S.D.N.Y. 2013 record; `66 F. Supp. 3d 424`, 2014): an intermediary's remix did not authorize commercial promo use (USD 1.7M jury verdict: USD 1.2M willful copyright, USD 500K Lanham Act).
+- [*UMG Recordings, Inc. v. Vital Pharmaceuticals, Inc.*](https://www.govinfo.gov/app/details/USCOURTS-flsd-0_21-cv-60914) (No. 0:21-cv-60914, S.D. Fla.): consumer platform music terms did not clear brand promos (partial summary judgment July 2022, later routed into Chapter 11 bankruptcy).
+
+Additional intake context: [17 U.S.C. § 504(c)](https://www.law.cornell.edu/uscode/text/17/504) / [§ 412](https://www.law.cornell.edu/uscode/text/17/412) and [Circular 56A](https://www.copyright.gov/circs/circ56a.pdf) (statutory damages of USD 750–30,000 per work, up to USD 150,000 if willful; separate composition and recording copyrights); [YouTube Content ID disputes](https://support.google.com/youtube/answer/2797454?hl=en) (*"YouTube doesn't know what content was properly licensed"*); [ASCAP Cue Sheet Corner](https://www.ascap.com/help/royalties-and-payment/cue-sheets) / [RapidCue](https://www.rapidcue.com/) / [Music in Advertisements](https://www.ascap.com/help/royalties-and-payment/payment/musicinadvertisements); and [CBC Business & Rights](https://www.cbc.ca/businessandrights/production-information/business-basics) (third-party music clearances, E&O insurance, SOCAN/Re:Sound cue sheets).
+
+**Outside StemProof (non-claims):** StemProof does not establish legal copyright ownership, clear compositions or undisclosed samples, provide E&O underwriting or attorney opinions, file PRO cue sheets or Advertisement Claims, police live social posts, or perform automatic Content ID whitelisting. No demand, pricing, or time-saved claims are made; rehearsals use project-controlled Testnet accounts.
+
+### Sample buyer artifacts
+
+Generated directly from the offline verifier (`dist/verifier.html#verify`) and Studio `exportCues` against the Northstar Spring/Winter Testnet fixtures (`fixtures/orbit/`). No hand-edited outputs.
+
+#### Client review PDFs (Northstar Spring brief)
+
+Both WAVs share identical PCM (`1016e33b…`, master digest `59801db5d1d9736dc1e150d0d7d022ee74ae6fee6976ee3fc35b18ed76f5103d`). Against Northstar Spring, Master A passes (`0` failed) and Master B fails with `CAMPAIGN_MISMATCH` (`3` failed) while its `TRANSFERS_MATCH` settlement check still passes.
+
+| Master A vs Northstar Spring (`PASS`) | Master B vs Northstar Spring (`FAIL`) |
+| --- | --- |
+| [Open PDF (`northstar-spring-master-a-pass.pdf`)](docs/demo/artifacts/northstar-spring-master-a-pass.pdf) | [Open PDF (`northstar-spring-master-b-fail.pdf`)](docs/demo/artifacts/northstar-spring-master-b-fail.pdf) |
+| [![Passing client review PDF preview for Master A against Northstar Spring](docs/demo/artifacts/northstar-spring-master-a-pass.png)](docs/demo/artifacts/northstar-spring-master-a-pass.pdf) | [![Failing client review PDF preview for Master B against Northstar Spring showing CAMPAIGN_MISMATCH and TRANSFERS_MATCH](docs/demo/artifacts/northstar-spring-master-b-fail.png)](docs/demo/artifacts/northstar-spring-master-b-fail.pdf) |
+
+#### Multi-cut batch report (`stemproof/batch/1` with `stemproof/brief/2`)
+
+Exported offline from **Check a folder of masters** using [`delivery-brief.json`](docs/demo/artifacts/delivery-brief.json) (`stemproof/brief/2` approving the 15s master and 6s bumper for Northstar Spring) against renamed copies of `a.wav`, `recut.wav`, `stripped.wav` (no `.stpf` sidecar), and `b.wav`. Result: **`total: 4`, `eligible: 2`, `deliverable: 2`, `missingEditions: []`**.
+
+| File | Fixture | Frames (48 kHz) | Campaign | Payment | Approved edition | Deliver | Reason |
+| --- | --- | ---: | --- | --- | --- | --- | --- |
+| `15s-master.wav` | `a.wav` | 720,000 | Pass | Pass | Pass | **Yes** | `EDITION_APPROVED` |
+| `6s-bumper.wav` | `recut.wav` | 288,000 | Pass | Pass | Pass | **Yes** | `EDITION_APPROVED` (same `txHash`) |
+| `stripped-copy.wav` | `stripped.wav` | 720,000 | Unknown | Unknown | Unknown | Review | `EVIDENCE_MISSING` / `EDITION_UNAVAILABLE` |
+| `wrong-campaign-copy.wav` | `b.wav` | 720,000 | Fail | Pass | Fail | **No** | `CAMPAIGN_MISMATCH` / `EDITION_MISMATCH` |
+
+Full output: [`docs/demo/artifacts/stemproof-batch.json`](docs/demo/artifacts/stemproof-batch.json) · Briefs: [`delivery-brief.json`](docs/demo/artifacts/delivery-brief.json) · [`bumper-only-brief.json`](docs/demo/artifacts/bumper-only-brief.json).
+
+#### Studio cue-sheet JSON (`music-cues.json`)
+
+Exported by `exportCues` in [`apps/studio/src/timeline/score.ts`](apps/studio/src/timeline/score.ts) using the decoded edit recipe from `fixtures/orbit/masters/a.wav`, signed order [`fixtures/orbit/receipts/a/order.json`](fixtures/orbit/receipts/a/order.json), and signer labels from [`fixtures/orbit/trust/policy.json`](fixtures/orbit/trust/policy.json) (audio-only replay; no picture file loaded). Editorial notes only; outside WAV verification.
+
+Full output: [`docs/demo/artifacts/music-cues.json`](docs/demo/artifacts/music-cues.json). Excerpt (header + track 0):
+
+```json
+{
+  "project": "Northstar Spring",
+  "sampleRate": 48000,
+  "purchase": {
+    "campaign": "Northstar Spring",
+    "orderId": "1cdffba7c556fc77d2bf8876c76b643e3870c87e7ba9bdb3e50b66faaccebcd1",
+    "network": "Stellar Testnet",
+    "transaction": "00dbcf3bd172e9c1e112bab6970b39ca57338f67445b867865cd961162e0f690"
+  },
+  "cues": [
+    {
+      "title": "drums",
+      "artist": "Maya",
+      "termsDigest": "b72fd99cd8efecb488b7d3df917f0defe270e6c28b5d904fe169a7d58120adc9",
+      "agreementDigest": "0440ac377566d0d0320a421dd314a04ae9790f0fa3a541ac47032a3722fa31d6",
+      "payee": "GDDIOI6U2EYQJX3GUDZ2DVE6ACAP3MD6FCNLABBVIHAQ5AE3OEMLQQB4",
+      "recording": "054e87c48b736805380d972cfa65862b1c47d68dc57bd5afbefb60ba1238fe73",
+      "inTime": "00:00.000",
+      "outTime": "00:15.000",
+      "duration": "00:15.000",
+      "durationFrames": 720000,
+      "track": 0,
+      "start": 0
+    }
+  ]
+}
+```
+
+## Measured unit economics
+
+Operating numbers measured strictly from existing **Stellar Testnet** traces ([`transactions.md`](docs/release/transactions.md)) and local desktop runs ([`real-stems-benchmark.md`](docs/acceptance/real-stems-benchmark.md), [`performance.md`](docs/acceptance/performance.md)). Testnet stroops only; no speculative USD projections or demand claims.
+
+| Metric | Measured value | Basis |
+| --- | --- | --- |
+| Public 3-payout settlement fee | **0.0072 XLM** (`72,383` stroops Spring; `72,535` stroops Winter) | `checkout_v4` on `CBZMR5ON…`, Testnet ledgers 6498893 & 6498858 |
+| PLONK single-payee settlement fee | **0.0168–0.0478 XLM** (`167,547` stroops Spring; `478,109` stroops Winter) | `checkout_v4` on `CBZMR5ON…`, Testnet ledgers 6498833 & 6498824 |
+| Marginal cost per recut, rendition, or client review | **0 additional on-chain transactions** | When musician grants permit trimming/renditions (`recut.wav` reuses Spring tx `00dbcf3bd172…`) |
+| CLI verification latency | **~64–128 ms / file** (`63.85 ms` CC0 median; `127.97 ms` Testnet median) | `dist/stemproof.exe verify --json` across 104 CC0 and 25 historical Testnet rows (includes Windows process spawn) |
+| Offline Chromium batch throughput | **7.05–7.40 files/s** | 24-file and 48-file batches in `dist/verifier.html#verify` (`0` HTTP requests) |
+| Peak renderer working set | **281–338 MiB** (`280.9–337.9 MiB`) | Exceeds the **256 MiB** single-review target due to digest-lookup retry and diff re-render |
+
 ## Stellar 2026 features
 
-A Stellar explorer can confirm a transfer. To decide whether a client can use a particular cut, an editor also needs the signed grant, the edit history and the intended campaign. StemProof binds those records to the purchase and checks them against the audio at delivery.
+A Stellar explorer can confirm a transfer. To decide whether a client can use a particular cut, an editor also needs the signed grant, the edit history and the intended campaign. The seven [Testnet purchases](#stellar-testnet-evidence) below exercise public XLM splits and five buyer-facing protocol jobs:
 
-The seven [Testnet purchases](#stellar-testnet-evidence) below exercise public XLM splits, private PLONK compliance, CAP-71 passkey smart-account delegation, CAP-84 muxed USDC routing, and CAP-87 hybrid Ed25519 + ML-DSA-44 grants.
-
-| Capability | What it does for the user | Verified proof |
+| Capability | Concrete buyer job | Verified proof |
 | --- | --- | --- |
-| **PLONK campaign compliance** | Proves price, permissions and timing satisfy signed terms for a committed brief (BN254 + Poseidon, public universal setup). | [Two Testnet proofs](#private-campaign-compliance) · [Circuit and key checks](docs/operations/plonk.md) |
-| **Confidential payouts** | An ERC-7984 transfer conceals the amount. A scoped opening lets a reviewer check one payment. Wallets remain visible. | [Token evidence](docs/acceptance/zk-confidential.md) · Three view-key checks below |
-| **CAP-71 passkey smart accounts** | Caps delegated public spending, allowlists checkout contracts and revokes delegates via P-256 passkey auth. | [Ledger 6521035](https://stellar.expert/explorer/testnet/tx/62f4a66d70add02dd92965a5b71e8da87f43e42d31a4d60fe4bc132e28ffef7d) · [Account policy](docs/acceptance/cap71-smart-account.md) |
-| **CAP-84 USDC & muxed routing** | Settles single-asset Circle Testnet USDC splits to `W`-address treasury mux IDs; matching base wallet alone fails. | [Ledger 6447218](https://stellar.expert/explorer/testnet/tx/9e96296c22f79d90b21483af2fc980a9744909ce56677b54ad54939af83cc028) · [CAP-84 checks](docs/acceptance/usdc-cap84.md) |
-| **CAP-87 hybrid signatures** | Co-signs grants with Ed25519 + ML-DSA-44 via on-chain `register_pq_key` and inline CAP-73 fallback. | [Ledger 6521046](https://stellar.expert/explorer/testnet/tx/e7831cf6968a4b5f7e8d1ad86b05d2a829564b8c5688d22793a4ed3d3e4b1cff) · [CAP-87 checks](docs/acceptance/cap87-pq.md) |
-
-Secondary capabilities (**CLAP**, **x402**, **cue sheets**, **fleet upgrades**, checkout recovery) are listed under [Extended workflows](#extended-workflows).
+| **PLONK** campaign compliance | Hide negotiated composer fee and agreement from the client PDF while proving terms satisfy the brief (BN254 + Poseidon, public universal setup). | [Two Testnet proofs](#private-campaign-compliance) · [Circuit and key checks](docs/operations/plonk.md) |
+| **ERC-7984** confidential payouts | Conceal settlement amount on-chain while letting an auditor open one scoped transfer without exposing wallet secrets. | [Token evidence](docs/acceptance/zk-confidential.md) · Three view-key checks below |
+| **CAP-71** passkey smart accounts | Enforce a junior editor spend cap and contract allowlist with P-256 passkey revocation. | [Ledger 6521035](https://stellar.expert/explorer/testnet/tx/62f4a66d70add02dd92965a5b71e8da87f43e42d31a4d60fe4bc132e28ffef7d) · [Account policy](docs/acceptance/cap71-smart-account.md) |
+| **CAP-84** USDC & muxed routing | Route label treasury splits to exact `W`-address mux IDs in Circle Testnet USDC; matching base wallet alone fails. | [Ledger 6447218](https://stellar.expert/explorer/testnet/tx/9e96296c22f79d90b21483af2fc980a9744909ce56677b54ad54939af83cc028) · [CAP-84 checks](docs/acceptance/usdc-cap84.md) |
+| **CAP-87** hybrid signatures | Co-sign catalog archive grants with Ed25519 + ML-DSA-44 via `register_pq_key` and inline CAP-73 fallback. | [Ledger 6521046](https://stellar.expert/explorer/testnet/tx/e7831cf6968a4b5f7e8d1ad86b05d2a829564b8c5688d22793a4ed3d3e4b1cff) · [CAP-87 checks](docs/acceptance/cap87-pq.md) |
+| **x402** delegated procurement | Gate automated agent/music-supervisor purchases behind CAP-71 spend caps and explicit human approval. | [Procurement checks](docs/acceptance/x402-agent-pay.md) · **Delegated purchase** |
+| **CLAP** audio matching | Search reference audio on device inside a browser worker without uploading unreleased client rough cuts. | [Supervisor workflow](apps/workspace-service/README.md#supervisor) · [Selection tests](apps/studio/src/supervisor/selection.test.ts) |
 
 ### Eight interactive checks
 
@@ -144,80 +275,6 @@ A musician publishes a stem with a payout destination, price and allowed edits. 
 
 **When the client asks for six seconds**, compare [Master A](fixtures/orbit/masters/a.wav) with its [authorized cut](fixtures/orbit/masters/recut.wav). Both can pass for Spring. [Approve only the six-second edition](docs/guides/commercial-editions.md#rehearse-the-delivery-matrix-offline) and repeat the review. Now only the cut qualifies, using the original payment.
 
-## Market fit
-
-The commercial wedge is **pre-delivery intake for post-production houses, boutique ad agencies and editors** shipping multi-cut campaigns (15-second masters, 6-second bumpers, seasonal or regional versions) into broadcaster, E&O and platform review gates. Public statutes, court records and standard intake rules show why checking a payment receipt or audio waveform alone leaves a documented gap:
-
-| Documented risk or requirement | Public source | StemProof delivery check | Outside StemProof |
-| --- | --- | --- | --- |
-| Statutory damages of USD 750–30,000 per work, up to USD 150,000 if willful (registration rules apply); separate composition and sound-recording copyrights | [17 U.S.C. § 504(c)](https://www.law.cornell.edu/uscode/text/17/504), [17 U.S.C. § 412](https://www.law.cornell.edu/uscode/text/17/412), [U.S. Copyright Office Circular 56A](https://www.copyright.gov/circs/circ56a.pdf) | Binds signed recording grants (edit flags, campaign scope, UTC window) and settlement proofs to the delivered PCM WAV so a valid payment cannot clear the wrong brief or cut | Legal copyright ownership, composition/sample clearance and attorney opinions |
-| Handoff and platform-scope errors: an intermediary's remix did not authorize commercial promo use (USD 1.7M jury verdict: USD 1.2M willful copyright, USD 500K Lanham Act); consumer platform music terms did not clear brand promos (partial summary judgment July 2022, later routed into Chapter 11 bankruptcy) | [*Beastie Boys v. Monster Energy Co.*](https://digitalcommons.law.scu.edu/historical/552) (No. 1:12-cv-06065, S.D.N.Y. 2013 record; `66 F. Supp. 3d 424`, 2014); [*UMG Recordings, Inc. v. Vital Pharmaceuticals, Inc.*](https://www.govinfo.gov/app/details/USCOURTS-flsd-0_21-cv-60914) (No. 0:21-cv-60914, S.D. Fla.) | Flags `CAMPAIGN_MISMATCH`, edition mismatches, restricted edits and single-sample audio changes offline before handoff, even when both payments settled | Policing live social/influencer posts or clearing mainstream commercial catalogs |
-| Manual dispute and ad-monitoring friction: *"YouTube doesn’t know what content was properly licensed"* with a 30-day claimant window; 5+ minute infomercials use RapidCue cue sheets, while shorter commercials rely on third-party monitoring (MediaRadar, formerly Vivvix) and quarterly Advertisement Claims (e.g., Apr–Jun 2026 due Aug 14, 2026; Oct–Dec 2026 due Feb 12, 2027) | [YouTube Help: Dispute a copyright claim](https://support.google.com/youtube/answer/2797454?hl=en), [ASCAP Cue Sheet Corner](https://www.ascap.com/help/royalties-and-payment/cue-sheets), [RapidCue](https://www.rapidcue.com/), [ASCAP Music in Advertisements](https://www.ascap.com/help/royalties-and-payment/payment/musicinadvertisements) | Exports portable PDF/JSON evidence tied to the exact WAV (and `.stpf` sidecar when re-encoding strips embedded `stpf` chunks) so editors and clients verify scope before upload or air | Filing PRO cue sheets or Advertisement Claims; automatic Content ID whitelisting |
-| Broadcaster clearance and E&O gates: productions must budget for *"third-party clearances (including music clearances)"* and *"errors and omissions insurance"*, and *"provide a music cue sheet for your production to these collective societies"* (SOCAN or Re:Sound) | [CBC Business & Rights](https://www.cbc.ca/businessandrights/production-information/business-basics) | Acts as a pre-delivery intake gate (`stemproof-verify` CLI/GitHub Action in [docs/INTEGRATE.md](docs/INTEGRATE.md), standalone offline HTML verifier, edition-level [delivery briefs](docs/guides/commercial-editions.md) and Studio JSON cue-sheet export) | E&O underwriting, chain-of-title sign-off and PRO-formatted cue-sheet delivery |
-
-These sources anchor the operational problem, not adoption or ROI. No demand, pricing or time-saved claims are made; rehearsals use project-controlled Testnet accounts.
-
-### Sample buyer artifacts
-
-Generated directly from the offline verifier (`dist/verifier.html#verify`) and Studio `exportCues` against the Northstar Spring/Winter Testnet fixtures (`fixtures/orbit/`). No hand-edited outputs.
-
-#### Client review PDFs (Northstar Spring brief)
-
-Both WAVs share identical PCM (`59801db5d1d9736dc1e150d0d7d022ee74ae6fee6976ee3fc35b18ed76f5103d`). Against Northstar Spring, Master A passes (`0` failed) and Master B fails with `CAMPAIGN_MISMATCH` (`3` failed) while its `TRANSFERS_MATCH` settlement check still passes.
-
-| Master A vs Northstar Spring (`PASS`) | Master B vs Northstar Spring (`FAIL`) |
-| --- | --- |
-| [Open PDF (`northstar-spring-master-a-pass.pdf`)](docs/demo/artifacts/northstar-spring-master-a-pass.pdf) | [Open PDF (`northstar-spring-master-b-fail.pdf`)](docs/demo/artifacts/northstar-spring-master-b-fail.pdf) |
-| [![Passing client review PDF preview for Master A against Northstar Spring](docs/demo/artifacts/northstar-spring-master-a-pass.png)](docs/demo/artifacts/northstar-spring-master-a-pass.pdf) | [![Failing client review PDF preview for Master B against Northstar Spring showing CAMPAIGN_MISMATCH and TRANSFERS_MATCH](docs/demo/artifacts/northstar-spring-master-b-fail.png)](docs/demo/artifacts/northstar-spring-master-b-fail.pdf) |
-
-#### Multi-cut batch report (`stemproof/batch/1` with `stemproof/brief/2`)
-
-Exported offline from **Check a folder of masters** using [`delivery-brief.json`](docs/demo/artifacts/delivery-brief.json) (`stemproof/brief/2` approving the 15s master and 6s bumper for Northstar Spring) against renamed copies of `a.wav`, `recut.wav`, `stripped.wav` (no `.stpf` sidecar), and `b.wav`. Result: **`total: 4`, `eligible: 2`, `deliverable: 2`, `missingEditions: []`**.
-
-| File | Fixture | Frames (48 kHz) | Campaign | Payment | Approved edition | Deliver | Reason |
-| --- | --- | ---: | --- | --- | --- | --- | --- |
-| `15s-master.wav` | `a.wav` | 720,000 | Pass | Pass | Pass | **Yes** | `EDITION_APPROVED` |
-| `6s-bumper.wav` | `recut.wav` | 288,000 | Pass | Pass | Pass | **Yes** | `EDITION_APPROVED` (same `txHash`) |
-| `stripped-copy.wav` | `stripped.wav` | 720,000 | Unknown | Unknown | Unknown | Review | `EVIDENCE_MISSING` / `EDITION_UNAVAILABLE` |
-| `wrong-campaign-copy.wav` | `b.wav` | 720,000 | Fail | Pass | Fail | **No** | `CAMPAIGN_MISMATCH` / `EDITION_MISMATCH` |
-
-Full output: [`docs/demo/artifacts/stemproof-batch.json`](docs/demo/artifacts/stemproof-batch.json) · Brief: [`docs/demo/artifacts/delivery-brief.json`](docs/demo/artifacts/delivery-brief.json).
-
-#### Studio cue-sheet JSON (`music-cues.json`)
-
-Exported by `exportCues` in [`apps/studio/src/timeline/score.ts`](apps/studio/src/timeline/score.ts) using the decoded edit recipe from `fixtures/orbit/masters/a.wav`, signed order [`fixtures/orbit/receipts/a/order.json`](fixtures/orbit/receipts/a/order.json), and signer labels from [`fixtures/orbit/trust/policy.json`](fixtures/orbit/trust/policy.json) (audio-only replay; no picture file loaded). Editorial notes only; outside WAV verification.
-
-Full output: [`docs/demo/artifacts/music-cues.json`](docs/demo/artifacts/music-cues.json). Excerpt (header + track 0):
-
-```json
-{
-  "project": "Northstar Spring",
-  "sampleRate": 48000,
-  "purchase": {
-    "campaign": "Northstar Spring",
-    "orderId": "1cdffba7c556fc77d2bf8876c76b643e3870c87e7ba9bdb3e50b66faaccebcd1",
-    "network": "Stellar Testnet",
-    "transaction": "00dbcf3bd172e9c1e112bab6970b39ca57338f67445b867865cd961162e0f690"
-  },
-  "cues": [
-    {
-      "title": "drums",
-      "artist": "Maya",
-      "termsDigest": "b72fd99cd8efecb488b7d3df917f0defe270e6c28b5d904fe169a7d58120adc9",
-      "agreementDigest": "0440ac377566d0d0320a421dd314a04ae9790f0fa3a541ac47032a3722fa31d6",
-      "payee": "GDDIOI6U2EYQJX3GUDZ2DVE6ACAP3MD6FCNLABBVIHAQ5AE3OEMLQQB4",
-      "recording": "054e87c48b736805380d972cfa65862b1c47d68dc57bd5afbefb60ba1238fe73",
-      "inTime": "00:00.000",
-      "outTime": "00:15.000",
-      "duration": "00:15.000",
-      "durationFrames": 720000,
-      "track": 0,
-      "start": 0
-    }
-  ]
-}
-```
-
 ## Architecture and engineering evidence
 
 | Boundary | Implementation | Check |
@@ -226,7 +283,7 @@ Full output: [`docs/demo/artifacts/music-cues.json`](docs/demo/artifacts/music-c
 | Delivery | [Workspace service](apps/workspace-service) coordinates catalog access, certificate collection and private review. | [Connected setup and environment variables](docs/operations/vercel-heroku.md) · [Example configuration](.env.example) |
 | Review | The [Rust verifier](crates/verification) powers the CLI, [browser WASM](apps/verifier) and [SDK](sdk/README.md). | [Native, SDK and browser comparison](scripts/check-sdk.mjs) · [Integrate CLI](docs/INTEGRATE.md) · [Developer integration](docs/guides/developer-platform.md) |
 
-For CI or post-production intake without building from source, use the pinned [`v1.1.0` `stemproof-verify` tarball and GitHub Action gate](docs/INTEGRATE.md). Measured third-party stem results: [CC0 real-stem benchmark](docs/acceptance/real-stems-benchmark.md).
+For CI or post-production intake without building from source, use the pinned [`v1.2.0` `stemproof-verify` tarball and GitHub Action gate](docs/INTEGRATE.md). Measured third-party stem results: [CC0 real-stem benchmark](docs/acceptance/real-stems-benchmark.md).
 
 ### Verify a delivery from PowerShell
 
@@ -265,8 +322,6 @@ Optional capabilities outside the core two-mix comparison, brief switch and PLON
 
 | Workflow | Summary | Docs and tests |
 | --- | --- | --- |
-| **CLAP audio matching** | Reference-sound search in a browser worker (stays on device); metadata search works without the optional model. | [Supervisor workflow](apps/workspace-service/README.md#supervisor) · [Selection tests](apps/studio/src/supervisor/selection.test.ts) |
-| **x402 delegated purchases** | HTTP 402 agent procurement gated by CAP-71 spend limits and explicit human approval. | [Procurement checks](docs/acceptance/x402-agent-pay.md) · **Delegated purchase** |
 | **Commercial cue sheets** | Load a local picture, snap clips to scene markers and export a JSON cue sheet (kept outside WAV verification). | [Score a commercial](docs/guides/campaign-workflow.md#score-a-commercial) |
 | **Governed fleet upgrades** | Two-signature upgrade flow rehearsed on a disposable ledger for order/key preservation, refusal and rollback. | [Fleet rehearsal](docs/operations/fleet-upgrades.md) · [Migration tests](contracts/arrangement/src/test_migrate.rs) |
 | **Checkout recovery** | Resume an interrupted order via its saved transaction hash and recover originals without paying twice. | [Restart test](tests/e2e/payment-recovery.spec.ts) · [Recovery procedure](docs/acceptance/gate-a-recovery.md) |

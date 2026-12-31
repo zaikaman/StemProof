@@ -1,0 +1,40 @@
+name: Intake Gate Demo
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  intake-demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+
+      - name: Run 4-file agency drop-folder intake gate
+        run: |
+          set -euo pipefail
+          curl -fsSLO https://github.com/zaikaman/StemProof/releases/download/v1.2.0/verify.tgz
+          curl -fsSLO https://github.com/zaikaman/StemProof/releases/download/v1.2.0/SHA256SUMS
+          grep '  verify\.tgz$' SHA256SUMS | sha256sum -c -
+          set +e
+          node scripts/demo-intake.mjs --tgz ./verify.tgz > intake-summary.md
+          code=$?
+          set -e
+          cat intake-summary.md
+          {
+            cat intake-summary.md
+            echo ""
+            echo "Captured gate exit code: \`$code\` (expected \`1\` for the mixed demo folder)."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$code" -ne 1 ]; then
+            echo "Unexpected demo gate exit code: $code (expected 1)" >&2
+            exit 1
+          fi

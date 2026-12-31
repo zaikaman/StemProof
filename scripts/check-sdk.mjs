@@ -1,6 +1,6 @@
 import { exampleSource } from './example-source.ts'
 import assert from 'node:assert/strict'
-import { copyFileSync, existsSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { execSync, spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { hash, randomBytes, randomUUID, createHmac } from 'node:crypto'
@@ -209,6 +209,48 @@ try {
       assert(web.findings.some(f => f.reason === 'CAMPAIGN_MISMATCH'))
       assert(web.findings.some(f => f.check === 'settlement' && f.status === 'pass'))
     }
+  }
+  const extractStpf = (wavPath, outPath) => {
+    const wav = readFileSync(wavPath)
+    let off = 12
+    while (off + 8 <= wav.length) {
+      const id = wav.toString('ascii', off, off + 4)
+      const sz = wav.readUInt32LE(off + 4)
+      if (id === 'stpf') {
+        writeFileSync(outPath, wav.subarray(off + 8, off + 8 + sz))
+        return
+      }
+      off += 8 + sz + (sz & 1)
+    }
+    throw Error(`Missing stpf chunk in ${wavPath}`)
+  }
+  const uniqueDir = resolve(cwd, 'vault-unique')
+  const ambigDir = resolve(cwd, 'vault-ambig')
+  mkdirSync(uniqueDir, { recursive: true })
+  mkdirSync(ambigDir, { recursive: true })
+  copyFileSync(resolve('fixtures/orbit/masters/a.stpf'), resolve(uniqueDir, 'spring.stpf'))
+  copyFileSync(resolve('fixtures/orbit/masters/a.stpf'), resolve(uniqueDir, 'spring-copy.stpf'))
+  copyFileSync(resolve('fixtures/orbit/masters/a.stpf'), resolve(ambigDir, 'spring.stpf'))
+  extractStpf(resolve('fixtures/orbit/masters/b.wav'), resolve(ambigDir, 'winter.stpf'))
+  const strippedArgs = [
+    resolve('fixtures/orbit/masters/stripped.wav'),
+    '--brief', resolve('fixtures/orbit/briefs/a.json'),
+    '--policy', resolve('fixtures/orbit/trust/policy.json'),
+    '--validators', resolve('fixtures/trust/validators.toml'),
+  ]
+  const nativeBin = resolve(process.platform === 'win32' ? 'dist/stemproof.exe' : 'dist/stemproof')
+  for (const [dir, expectedCode, expectedReason] of [
+    [uniqueDir, 0, 'PACKAGE_VALID'],
+    [ambigDir, 2, 'MULTIPLE_BACKUPS_MATCH'],
+  ]) {
+    const sdkVault = runBin([...strippedArgs, '--evidence-dir', dir, '--json'])
+    const nativeVault = spawnSync(nativeBin, ['verify', ...strippedArgs, '--evidence-dir', dir, '--json'], { encoding: 'utf8' })
+    assert.equal(sdkVault.status, expectedCode, sdkVault.stderr)
+    assert.equal(nativeVault.status, expectedCode, nativeVault.stderr)
+    const sdkReport = JSON.parse(sdkVault.stdout)
+    const nativeReport = JSON.parse(nativeVault.stdout)
+    assert.deepEqual(sdkReport, nativeReport)
+    assert.ok(sdkReport.findings.some((f) => f.reason === expectedReason))
   }
   const sample = ['masters/a.wav', 'briefs/a.json', 'trust/policy.json', 'trust/validators.toml']
     .map(f => resolve('fixtures', exampleSource(f)))
