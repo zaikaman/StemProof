@@ -107,7 +107,25 @@ jobs:
           STEMPROOF_SPLIT_CI: '1'
           STEMPROOF_SKIP_COMPILED: '1'
           STEMPROOF_SKIP_CONTRACTS: '1'
-        run: node scripts/quality.mjs --windows-ci
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:PATH = "$env:LOCALAPPDATA\StemProof\tools\bin;$env:PATH"
+          $logDir = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/win-bg"
+          $licScript = Join-Path $logDir 'licenses.ps1'
+          Set-Content -LiteralPath $licScript -Value "`$ErrorActionPreference='Stop'`n`$PSNativeCommandUseErrorActionPreference=`$true`n./scripts/licenses.ps1 -Destination '$env:RUNNER_TEMP/notices'" -Encoding utf8NoBOM
+          $licOut = Join-Path $logDir 'licenses.out.log'
+          $licErr = Join-Path $logDir 'licenses.err.log'
+          $lic = Start-Process pwsh -ArgumentList @('-NoProfile', '-File', $licScript) -RedirectStandardOutput $licOut -RedirectStandardError $licErr -NoNewWindow -PassThru
+          try {
+            node scripts/quality.mjs --windows-ci
+            if ($LASTEXITCODE -ne 0) { throw "quality.mjs failed with exit code $LASTEXITCODE" }
+          } finally {
+            $lic.WaitForExit()
+            if (Test-Path $licOut) { $txt = Get-Content $licOut -Raw; if ($txt) { Write-Host "[licenses]`n$($txt.TrimEnd())" } }
+            if (Test-Path $licErr) { $etxt = Get-Content $licErr -Raw; if ($etxt) { [Console]::Error.WriteLine("[licenses stderr]`n$($etxt.TrimEnd())") } }
+          }
+          if ($lic.ExitCode -ne 0) { throw "licenses failed with exit code $($lic.ExitCode)" }
       - name: Verify README and DORAHACKS doc-to-chain claims
         run: |
           node scripts/verify-doc-claims.mjs --check
@@ -125,38 +143,14 @@ jobs:
             dist/quality/build-manifest.json
             dist/quality/verification-matrix.json
             dist/benchmark.json
-      - name: Verify licenses and rehearse Phase 2
+      - name: Package demo capsule, rehearse Phase 2, and browser-check demo
         env:
           CARGO_NET_OFFLINE: 'true'
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          $env:PATH = "$env:LOCALAPPDATA\StemProof\tools\bin;$env:PATH"
-          $logDir = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/post-checks"
-          $tasks = @(
-            @{ Name = 'licenses'; Cmd = "./scripts/licenses.ps1 -Destination '$env:RUNNER_TEMP/notices'" },
-            @{ Name = 'rehearse'; Cmd = './scripts/rehearse-phase2.ps1 -Verifier ./dist/stemproof.exe -Trust fixtures/trust' }
-          )
-          $running = foreach ($t in $tasks) {
-            $scriptPath = Join-Path $logDir "$($t.Name).ps1"
-            Set-Content -LiteralPath $scriptPath -Value "`$ErrorActionPreference='Stop'`n`$PSNativeCommandUseErrorActionPreference=`$true`n$($t.Cmd)" -Encoding utf8NoBOM
-            $out = Join-Path $logDir "$($t.Name).out.log"
-            $err = Join-Path $logDir "$($t.Name).err.log"
-            $p = Start-Process pwsh -ArgumentList @('-NoProfile', '-File', $scriptPath) -RedirectStandardOutput $out -RedirectStandardError $err -NoNewWindow -PassThru
-            @{ Name = $t.Name; Process = $p; Out = $out; Err = $err }
-          }
-          $failed = @()
-          foreach ($item in $running) {
-            $item.Process.WaitForExit()
-            if (Test-Path $item.Out) { $txt = Get-Content $item.Out -Raw; if ($txt) { Write-Host "[$($item.Name)]`n$($txt.TrimEnd())" } }
-            if (Test-Path $item.Err) { $etxt = Get-Content $item.Err -Raw; if ($etxt) { [Console]::Error.WriteLine("[$($item.Name) stderr]`n$($etxt.TrimEnd())") } }
-            if ($item.Process.ExitCode -ne 0) { $failed += "$($item.Name) (exit $($item.Process.ExitCode))" }
-          }
-          if ($failed.Count) { throw "Post-build checks failed: $($failed -join ', ')" }
-      - name: Package demo capsule from verified build
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $PSNativeCommandUseErrorActionPreference = $true
+          $origSums = (Get-Content -LiteralPath demo/SHA256SUMS -Raw).Replace("`r`n", "`n")
+          $origNoticesHash = (Get-FileHash -LiteralPath demo/notices.zip).Hash
           $notices = "$env:RUNNER_TEMP/notices"
           [IO.Directory]::CreateDirectory("$PWD/demo") | Out-Null
           $stream = [IO.File]::Create("$PWD/demo/notices.zip")
@@ -175,13 +169,41 @@ jobs:
             } finally { $zip.Dispose() }
           } finally { $stream.Dispose() }
           node scripts/package-demo.mjs
+          $newSums = (Get-Content -LiteralPath demo/SHA256SUMS -Raw).Replace("`r`n", "`n")
+          if ($newSums -cne $origSums) {
+            throw 'Packaged demo/SHA256SUMS does not match committed demo/SHA256SUMS. Refresh demo/SHA256SUMS and demo/notices.zip from build-windows.'
+          }
+          if ((Get-FileHash -LiteralPath demo/notices.zip).Hash -ne $origNoticesHash) {
+            throw 'Packaged demo/notices.zip does not match committed demo/notices.zip.'
+          }
+          $logDir = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/post-checks"
+          $tasks = @(
+            @{ Name = 'rehearse'; Cmd = './scripts/rehearse-phase2.ps1 -Verifier ./dist/stemproof.exe -Trust fixtures/trust' },
+            @{ Name = 'demo-browser'; Cmd = 'node demo.mjs -BrowserCheck -Port 5307' }
+          )
+          $running = foreach ($t in $tasks) {
+            $scriptPath = Join-Path $logDir "$($t.Name).ps1"
+            Set-Content -LiteralPath $scriptPath -Value "`$ErrorActionPreference='Stop'`n`$PSNativeCommandUseErrorActionPreference=`$true`n$($t.Cmd)" -Encoding utf8NoBOM
+            $out = Join-Path $logDir "$($t.Name).out.log"
+            $err = Join-Path $logDir "$($t.Name).err.log"
+            $p = Start-Process pwsh -ArgumentList @('-NoProfile', '-File', $scriptPath) -RedirectStandardOutput $out -RedirectStandardError $err -NoNewWindow -PassThru
+            @{ Name = $t.Name; Process = $p; Out = $out; Err = $err }
+          }
+          $failed = @()
+          foreach ($item in $running) {
+            $item.Process.WaitForExit()
+            if (Test-Path $item.Out) { $txt = Get-Content $item.Out -Raw; if ($txt) { Write-Host "[$($item.Name)]`n$($txt.TrimEnd())" } }
+            if (Test-Path $item.Err) { $etxt = Get-Content $item.Err -Raw; if ($etxt) { [Console]::Error.WriteLine("[$($item.Name) stderr]`n$($etxt.TrimEnd())") } }
+            if ($item.Process.ExitCode -ne 0) { $failed += "$($item.Name) (exit $($item.Process.ExitCode))" }
+          }
+          if ($failed.Count) { throw "Post-build checks failed: $($failed -join ', ')" }
 
       - name: Upload packaged demo capsule
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: stemproof-demo
           retention-days: 7
-          compression-level: 1
+          compression-level: 0
           if-no-files-found: error
           path: |
             demo/browser.json.gz
@@ -523,15 +545,6 @@ jobs:
         with:
           node-version: '24'
           cache: pnpm
-      - name: Restore Rust toolchain
-        id: rustup-cache
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ~\.rustup\toolchains\1.93.0-x86_64-pc-windows-msvc
-          key: rustup-windows-${{ hashFiles('rust-toolchain.toml') }}
-      - name: Install Rust toolchain
-        if: steps.rustup-cache.outputs.cache-hit != 'true'
-        run: rustup toolchain install --no-self-update
       - name: Download independent CLI binary
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -1548,7 +1561,6 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
-          cache: pnpm
       - name: Download packaged demo capsule from build-windows
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -1570,29 +1582,6 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           ./tests/setup/testnet.ps1
           pnpm demo -Check -Port 5307
-      - name: Restore Playwright headless shell
-        id: pw-cache
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-linux-arm64-shell-${{ hashFiles('pnpm-lock.yaml') }}
-      - name: Install pnpm dependencies
-        run: pnpm install --frozen-lockfile --prefer-offline
-      - name: Install Playwright headless shell
-        if: steps.pw-cache.outputs.cache-hit != 'true'
-        run: pnpm exec playwright install --with-deps --only-shell chromium
-      - name: Ensure Playwright system deps
-        if: steps.pw-cache.outputs.cache-hit == 'true'
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $PSNativeCommandUseErrorActionPreference = $false
-          node --input-type=module -e "import { chromium } from '@playwright/test'; const b = await chromium.launch(); await b.close()" 2>$null
-          if ($LASTEXITCODE -ne 0) {
-            $PSNativeCommandUseErrorActionPreference = $true
-            pnpm exec playwright install-deps chromium-headless-shell
-          }
-      - name: Exercise the bundled judge demo with external requests blocked
-        run: node demo.mjs -BrowserCheck -Port 5307
 
   vitest:
     needs: build-web
@@ -2281,8 +2270,7 @@ jobs:
             dist/quality/mutation/rust-recipe/mutants.out/outcomes.json
 
   mutation-rust-fast:
-    needs: collector
-    if: "!cancelled() && github.ref == 'refs/heads/main'"
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     strategy:
@@ -2520,9 +2508,21 @@ jobs:
         include:
           - id: brief-2-3
             pack: brief-2-3
+          - id: orders-money-1
+            mutate: apps/studio/src/orders/money.ts
+            end_before: 'export function parseAssetAmount('
           - id: editions-1-2
             mutate: apps/studio/src/catalog/editions.ts
             end_before: 'export const editRights ='
+          - id: brief-4
+            mutate: apps/studio/src/catalog/brief.ts
+            start_at: 'if (input.imported) {'
+          - id: payouts-editions-3
+            pack: payouts-editions-3
+          - id: studio-recut
+            mutate: apps/studio/src/recut/cut.ts,apps/studio/src/recut/open.ts
+          - id: compatibility
+            mutate: apps/studio/src/catalog/compatibility.ts
           - id: brief-1a
             mutate: apps/studio/src/catalog/brief.ts
             end_before: 'if (typeof record.campaignId !=='
@@ -2530,18 +2530,6 @@ jobs:
             mutate: apps/studio/src/catalog/brief.ts
             start_at: 'if (typeof record.campaignId !=='
             end_before: 'if (record.useCode !== 1'
-          - id: compatibility
-            mutate: apps/studio/src/catalog/compatibility.ts
-          - id: brief-4
-            mutate: apps/studio/src/catalog/brief.ts
-            start_at: 'if (input.imported) {'
-          - id: studio-recut
-            mutate: apps/studio/src/recut/cut.ts,apps/studio/src/recut/open.ts
-          - id: orders-money-1
-            mutate: apps/studio/src/orders/money.ts
-            end_before: 'export function parseAssetAmount('
-          - id: payouts-editions-3
-            pack: payouts-editions-3
     defaults:
       run:
         shell: pwsh
@@ -2662,7 +2650,7 @@ jobs:
           path: dist/quality/mutation/ts-mutation-editions-3.json
 
   mutation-ts:
-    needs: [build-verifiers, collector]
+    needs: [build-verifiers]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
