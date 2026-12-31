@@ -50,7 +50,6 @@ jobs:
           shared-key: windows-cli-v1
           cache-on-failure: true
       - name: Ensure locked Cargo dependencies
-        if: steps.cargo-cache.outputs.cache-hit != 'true'
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $false
@@ -115,7 +114,6 @@ jobs:
           path: ~\AppData\Local\StemProof\tools\bin
           key: tools-windows-stellar-30.0.1-wasm-bindgen-0.2.130-v1
       - name: Ensure locked Cargo dependencies
-        if: steps.cargo-cache.outputs.cache-hit != 'true'
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $false
