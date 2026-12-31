@@ -1964,6 +1964,103 @@ jobs:
             target/browser-coverage
             target/playwright.json
 
+  coverage-report:
+    if: "!cancelled() && github.ref == 'refs/heads/main'"
+    needs: [vitest, playwright]
+    runs-on: ubuntu-24.04-arm
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          sparse-checkout: |
+            apps
+            packages
+            sdk
+            scripts
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - name: Download unit coverage shards
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: unit-coverage-*
+          path: target/unit-downloads
+        continue-on-error: true
+      - name: Download browser coverage shards
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: browser-coverage-*
+          path: target/browser-downloads
+        continue-on-error: true
+      - name: Install pnpm dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline
+      - name: Merge coverage and enforce thresholds
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          New-Item -ItemType Directory -Force coverage/unit-shards, target/vitest-shards, target/browser-coverage/raw, target/browser-coverage/scripts, target/playwright-shards | Out-Null
+          if (Test-Path target/unit-downloads) {
+            foreach ($file in Get-ChildItem target/unit-downloads -Recurse -File -Filter 'coverage-final.json') {
+              $projectDir = Split-Path -Leaf (Split-Path -Parent $file.FullName)
+              $destDir = New-Item -ItemType Directory -Force (Join-Path 'coverage/unit-shards' $projectDir)
+              Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $destDir 'coverage-final.json') -Force
+            }
+            foreach ($file in Get-ChildItem target/unit-downloads -Recurse -File -Filter 'vitest-*.json') {
+              Copy-Item -LiteralPath $file.FullName -Destination (Join-Path 'target/vitest-shards' $file.Name) -Force
+            }
+          }
+          if (Test-Path target/browser-downloads) {
+            foreach ($shardDir in Get-ChildItem target/browser-downloads -Directory) {
+              $shardId = ($shardDir.Name -split '-')[-1]
+              $rawSrc = @('browser-coverage/raw', 'target/browser-coverage/raw', 'raw') |
+                ForEach-Object { Join-Path $shardDir.FullName $_ } |
+                Where-Object { Test-Path $_ } |
+                Select-Object -First 1
+              if ($rawSrc) { Copy-Item (Join-Path $rawSrc '*') target/browser-coverage/raw -Force }
+              $scriptsSrc = @('browser-coverage/scripts', 'target/browser-coverage/scripts', 'scripts') |
+                ForEach-Object { Join-Path $shardDir.FullName $_ } |
+                Where-Object { Test-Path $_ } |
+                Select-Object -First 1
+              if ($scriptsSrc) {
+                foreach ($script in Get-ChildItem $scriptsSrc -File -Filter '*.js') {
+                  $dest = Join-Path 'target/browser-coverage/scripts' $script.Name
+                  if (!(Test-Path -LiteralPath $dest)) { Copy-Item -LiteralPath $script.FullName -Destination $dest }
+                }
+              }
+              $pwFile = Get-ChildItem $shardDir.FullName -Recurse -File -Filter 'playwright.json' | Select-Object -First 1
+              if ($pwFile) { Copy-Item -LiteralPath $pwFile.FullName -Destination (Join-Path 'target/playwright-shards' "playwright-$shardId.json") -Force }
+            }
+          }
+          $covFailed = $false
+          if (Get-ChildItem coverage/unit-shards -Recurse -File -Filter 'coverage-final.json') {
+            node scripts/coverage-merge.mjs
+            if ($LASTEXITCODE -ne 0) { $covFailed = $true }
+          } else {
+            $covFailed = $true
+            Write-Host 'Missing unit coverage shard artifacts.'
+          }
+          @{ thresholdPassed = !$covFailed } | ConvertTo-Json | Set-Content -LiteralPath 'coverage-report-meta.json' -Encoding utf8NoBOM
+          if ($covFailed) { exit 1 }
+      - name: Upload merged coverage summary
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: coverage-merged
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: warn
+          path: |
+            coverage-report-meta.json
+            coverage/unit/coverage-summary.json
+            coverage/coverage-summary.json
+            target/vitest-shards
+            target/playwright-shards
+
   workspace:
     needs: [build-web, rust-checks]
     if: github.ref == 'refs/heads/main'
@@ -2393,7 +2490,7 @@ jobs:
             dist/quality/mutation/rust-recipe/mutants.out/outcomes.json
 
   mutation-rust-fast:
-    needs: [build-web, rust-checks]
+    needs: [build-web, rust-checks-arrangement]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
@@ -2622,7 +2719,7 @@ jobs:
             dist/quality/mutation/rust-recipe/mutants.out/outcomes.json
 
   mutation-ts-fast:
-    needs: [build-web, rust-checks-arrangement]
+    needs: [build-web, rust-checks]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
@@ -2780,7 +2877,7 @@ jobs:
 
   quality-report:
     if: "!cancelled() && github.ref == 'refs/heads/main'"
-    needs: [build-windows-cli, build-windows-wasm, build-windows, build-windows-verify, build-windows-contracts, reproduce-cli, reproduce-wasm-only, reproduce-sdk-web, reproduce-contracts, plonk-checks, fleet-rehearsal, security, build-verifiers, build-web, rust-lint, rust-checks, rust-checks-arrangement, judge-demo, vitest, playwright, workspace, mutation-rust, mutation-rust-fast, mutation-ts-fast, mutation-ts, collector]
+    needs: [build-windows-cli, build-windows-wasm, build-windows, build-windows-verify, build-windows-contracts, reproduce-cli, reproduce-wasm-only, reproduce-sdk-web, reproduce-contracts, plonk-checks, fleet-rehearsal, security, build-verifiers, build-web, rust-lint, rust-checks, rust-checks-arrangement, judge-demo, vitest, playwright, coverage-report, workspace, mutation-rust, mutation-rust-fast, mutation-ts-fast, mutation-ts, collector]
     runs-on: ubuntu-24.04-arm
     defaults:
       run:
@@ -2789,32 +2886,25 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           sparse-checkout: |
-            apps
-            packages
-            sdk
             scripts
             contracts/checkout/src
             contracts/arrangement/src
           persist-credentials: false
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
-          cache: pnpm
       - name: Download all verification artifacts in parallel
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: target/all-artifacts
         continue-on-error: true
-      - name: Install pnpm dependencies
-        run: pnpm install --frozen-lockfile --prefer-offline
-      - name: Merge coverage and mutations, assemble quality report, and verify candidate
+      - name: Merge mutations, assemble quality report, and verify candidate
         env:
           JOB_RESULTS: ${{ toJSON(needs) }}
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $false
-          New-Item -ItemType Directory -Force dist/quality, coverage/unit-shards, target/vitest-shards, target/browser-coverage/raw, target/browser-coverage/scripts, target/playwright-shards, target/mutation-shards/rust, target/mutation-shards/ts, target/partials | Out-Null
+          New-Item -ItemType Directory -Force dist/quality, target/mutation-shards/rust, target/mutation-shards/ts, target/partials | Out-Null
           if (Test-Path target/all-artifacts/stemproof-build) {
             Move-Item -LiteralPath target/all-artifacts/stemproof-build -Destination target/distributed-build
           }
@@ -2822,16 +2912,13 @@ jobs:
             New-Item -ItemType Directory -Force target/distributed-build | Out-Null
             Move-Item -LiteralPath target/all-artifacts/windows-contracts -Destination target/distributed-build/target
           }
+          if (Test-Path target/all-artifacts/coverage-merged) {
+            Copy-Item target/all-artifacts/coverage-merged/* . -Recurse -Force
+          }
           if (Test-Path target/all-artifacts) {
             foreach ($dir in Get-ChildItem target/all-artifacts -Directory) {
               $n = $dir.Name
-              if ($n -like 'unit-coverage-*') {
-                New-Item -ItemType Directory -Force target/unit-downloads | Out-Null
-                Move-Item -LiteralPath $dir.FullName -Destination (Join-Path target/unit-downloads $n)
-              } elseif ($n -like 'browser-coverage-*') {
-                New-Item -ItemType Directory -Force target/browser-downloads | Out-Null
-                Move-Item -LiteralPath $dir.FullName -Destination (Join-Path target/browser-downloads $n)
-              } elseif ($n -like 'mutation-rust-*') {
+              if ($n -like 'mutation-rust-*') {
                 Move-Item -LiteralPath $dir.FullName -Destination (Join-Path target/mutation-shards/rust $n)
               } elseif ($n -like 'mutation-ts-*') {
                 Move-Item -LiteralPath $dir.FullName -Destination (Join-Path target/mutation-shards/ts $n)
@@ -2839,48 +2926,6 @@ jobs:
                 Move-Item -LiteralPath $dir.FullName -Destination (Join-Path target/partials $n)
               }
             }
-          }
-          if (Test-Path target/unit-downloads) {
-            foreach ($file in Get-ChildItem target/unit-downloads -Recurse -File -Filter 'coverage-final.json') {
-              $projectDir = Split-Path -Leaf (Split-Path -Parent $file.FullName)
-              $destDir = New-Item -ItemType Directory -Force (Join-Path 'coverage/unit-shards' $projectDir)
-              Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $destDir 'coverage-final.json') -Force
-            }
-            foreach ($file in Get-ChildItem target/unit-downloads -Recurse -File -Filter 'vitest-*.json') {
-              Copy-Item -LiteralPath $file.FullName -Destination (Join-Path 'target/vitest-shards' $file.Name) -Force
-            }
-          }
-          if (Test-Path target/browser-downloads) {
-            foreach ($shardDir in Get-ChildItem target/browser-downloads -Directory) {
-              $shardId = ($shardDir.Name -split '-')[-1]
-              $rawSrc = @('browser-coverage/raw', 'target/browser-coverage/raw', 'raw') |
-                ForEach-Object { Join-Path $shardDir.FullName $_ } |
-                Where-Object { Test-Path $_ } |
-                Select-Object -First 1
-              if ($rawSrc) { Copy-Item (Join-Path $rawSrc '*') target/browser-coverage/raw -Force }
-              $scriptsSrc = @('browser-coverage/scripts', 'target/browser-coverage/scripts', 'scripts') |
-                ForEach-Object { Join-Path $shardDir.FullName $_ } |
-                Where-Object { Test-Path $_ } |
-                Select-Object -First 1
-              if ($scriptsSrc) {
-                foreach ($script in Get-ChildItem $scriptsSrc -File -Filter '*.js') {
-                  $dest = Join-Path 'target/browser-coverage/scripts' $script.Name
-                  if (!(Test-Path -LiteralPath $dest)) { Copy-Item -LiteralPath $script.FullName -Destination $dest }
-                }
-              }
-              $pwFile = Get-ChildItem $shardDir.FullName -Recurse -File -Filter 'playwright.json' | Select-Object -First 1
-              if ($pwFile) { Copy-Item -LiteralPath $pwFile.FullName -Destination (Join-Path 'target/playwright-shards' "playwright-$shardId.json") -Force }
-            }
-          }
-          $covFailed = $false
-          $covProc = $null
-          $covOut = Join-Path $env:RUNNER_TEMP 'coverage-merge.out.log'
-          $covErr = Join-Path $env:RUNNER_TEMP 'coverage-merge.err.log'
-          if (Get-ChildItem coverage/unit-shards -Recurse -File -Filter 'coverage-final.json') {
-            $covProc = Start-Process node -ArgumentList @('scripts/coverage-merge.mjs') -RedirectStandardOutput $covOut -RedirectStandardError $covErr -NoNewWindow -PassThru
-          } else {
-            $covFailed = $true
-            Write-Host 'Missing unit coverage shard artifacts.'
           }
           if (Test-Path target/partials/windows-quality-partial) {
             Copy-Item target/partials/windows-quality-partial/* dist -Recurse -Force
@@ -2897,13 +2942,11 @@ jobs:
           $mutFailed = $false
           node scripts/mutation-merge.mjs
           if ($LASTEXITCODE -ne 0) { $mutFailed = $true }
-          if ($covProc) {
-            $covProc.WaitForExit()
-            if (Test-Path $covOut) { $txt = Get-Content $covOut -Raw; if ($txt) { Write-Host "[coverage]`n$($txt.TrimEnd())" } }
-            if (Test-Path $covErr) { $etxt = Get-Content $covErr -Raw; if ($etxt) { [Console]::Error.WriteLine("[coverage stderr]`n$($etxt.TrimEnd())") } }
-            if ($covProc.ExitCode -ne 0) { $covFailed = $true }
+          $covFailed = $true
+          if (Test-Path coverage-report-meta.json) {
+            $meta = Get-Content coverage-report-meta.json -Raw | ConvertFrom-Json
+            if ($meta.thresholdPassed -eq $true) { $covFailed = $false }
           }
-          @{ thresholdPassed = !$covFailed } | ConvertTo-Json | Set-Content -LiteralPath 'coverage-report-meta.json' -Encoding utf8NoBOM
           if ($covFailed) {
             node scripts/quality-assemble.mjs --coverage-failed
             $assembleExit = 1
@@ -2913,7 +2956,7 @@ jobs:
           }
           node scripts/candidate.mjs
           $candidateExit = $LASTEXITCODE
-          if ($mergeCovFailed -or $mutFailed -or $covFailed -or $assembleExit -ne 0 -or $candidateExit -ne 0) { exit 1 }
+          if ($mergeCovFailed -or $mutFailed -or $assembleExit -ne 0 -or $candidateExit -ne 0) { exit 1 }
       - name: Upload merged mutation reports
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
