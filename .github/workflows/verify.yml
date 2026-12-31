@@ -107,25 +107,7 @@ jobs:
           STEMPROOF_SPLIT_CI: '1'
           STEMPROOF_SKIP_COMPILED: '1'
           STEMPROOF_SKIP_CONTRACTS: '1'
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $PSNativeCommandUseErrorActionPreference = $true
-          $env:PATH = "$env:LOCALAPPDATA\StemProof\tools\bin;$env:PATH"
-          $logDir = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/win-bg"
-          $licScript = Join-Path $logDir 'licenses.ps1'
-          Set-Content -LiteralPath $licScript -Value "`$ErrorActionPreference='Stop'`n`$PSNativeCommandUseErrorActionPreference=`$true`n./scripts/licenses.ps1 -Destination '$env:RUNNER_TEMP/notices'" -Encoding utf8NoBOM
-          $licOut = Join-Path $logDir 'licenses.out.log'
-          $licErr = Join-Path $logDir 'licenses.err.log'
-          $lic = Start-Process pwsh -ArgumentList @('-NoProfile', '-File', $licScript) -RedirectStandardOutput $licOut -RedirectStandardError $licErr -NoNewWindow -PassThru
-          try {
-            node scripts/quality.mjs --windows-ci
-            if ($LASTEXITCODE -ne 0) { throw "quality.mjs failed with exit code $LASTEXITCODE" }
-          } finally {
-            $lic.WaitForExit()
-            if (Test-Path $licOut) { $txt = Get-Content $licOut -Raw; if ($txt) { Write-Host "[licenses]`n$($txt.TrimEnd())" } }
-            if (Test-Path $licErr) { $etxt = Get-Content $licErr -Raw; if ($etxt) { [Console]::Error.WriteLine("[licenses stderr]`n$($etxt.TrimEnd())") } }
-          }
-          if ($lic.ExitCode -ne 0) { throw "licenses failed with exit code $($lic.ExitCode)" }
+        run: node scripts/quality.mjs --windows-ci
       - name: Verify README and DORAHACKS doc-to-chain claims
         run: |
           node scripts/verify-doc-claims.mjs --check
@@ -143,58 +125,64 @@ jobs:
             dist/quality/build-manifest.json
             dist/quality/verification-matrix.json
             dist/benchmark.json
-      - name: Package demo capsule, rehearse Phase 2, and browser-check demo
+      - name: Verify licenses, package demo capsule, rehearse Phase 2, and browser-check demo
         env:
           CARGO_NET_OFFLINE: 'true'
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
+          $env:PATH = "$env:LOCALAPPDATA\StemProof\tools\bin;$env:PATH"
+          $logDir = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/post-checks"
           $origSums = (Get-Content -LiteralPath demo/SHA256SUMS -Raw).Replace("`r`n", "`n")
           $origNoticesHash = (Get-FileHash -LiteralPath demo/notices.zip).Hash
-          $notices = "$env:RUNNER_TEMP/notices"
-          [IO.Directory]::CreateDirectory("$PWD/demo") | Out-Null
-          $stream = [IO.File]::Create("$PWD/demo/notices.zip")
-          try {
-            $zip = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create)
-            try {
-              $names = [string[]](Get-ChildItem -LiteralPath $notices -File -Name)
-              [Array]::Sort($names, [StringComparer]::Ordinal)
-              foreach ($name in $names) {
-                $entry = $zip.CreateEntry($name)
-                $entry.LastWriteTime = [DateTimeOffset]::new(1980, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
-                $output = $entry.Open()
-                try { $output.Write([IO.File]::ReadAllBytes("$notices/$name")) }
-                finally { $output.Dispose() }
-              }
-            } finally { $zip.Dispose() }
-          } finally { $stream.Dispose() }
-          node scripts/package-demo.mjs
-          $newSums = (Get-Content -LiteralPath demo/SHA256SUMS -Raw).Replace("`r`n", "`n")
-          if ($newSums -cne $origSums) {
-            throw 'Packaged demo/SHA256SUMS does not match committed demo/SHA256SUMS. Refresh demo/SHA256SUMS and demo/notices.zip from build-windows.'
-          }
-          if ((Get-FileHash -LiteralPath demo/notices.zip).Hash -ne $origNoticesHash) {
-            throw 'Packaged demo/notices.zip does not match committed demo/notices.zip.'
-          }
-          $logDir = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/post-checks"
-          $tasks = @(
-            @{ Name = 'rehearse'; Cmd = './scripts/rehearse-phase2.ps1 -Verifier ./dist/stemproof.exe -Trust fixtures/trust' },
-            @{ Name = 'demo-browser'; Cmd = 'node demo.mjs -BrowserCheck -Port 5307' }
-          )
-          $running = foreach ($t in $tasks) {
-            $scriptPath = Join-Path $logDir "$($t.Name).ps1"
-            Set-Content -LiteralPath $scriptPath -Value "`$ErrorActionPreference='Stop'`n`$PSNativeCommandUseErrorActionPreference=`$true`n$($t.Cmd)" -Encoding utf8NoBOM
-            $out = Join-Path $logDir "$($t.Name).out.log"
-            $err = Join-Path $logDir "$($t.Name).err.log"
+          function Start-BgCheck([string]$Name, [string]$Cmd) {
+            $scriptPath = Join-Path $logDir "$Name.ps1"
+            Set-Content -LiteralPath $scriptPath -Value "`$ErrorActionPreference='Stop'`n`$PSNativeCommandUseErrorActionPreference=`$true`n$Cmd" -Encoding utf8NoBOM
+            $out = Join-Path $logDir "$Name.out.log"
+            $err = Join-Path $logDir "$Name.err.log"
             $p = Start-Process pwsh -ArgumentList @('-NoProfile', '-File', $scriptPath) -RedirectStandardOutput $out -RedirectStandardError $err -NoNewWindow -PassThru
-            @{ Name = $t.Name; Process = $p; Out = $out; Err = $err }
+            return @{ Name = $Name; Process = $p; Out = $out; Err = $err }
           }
+          function Wait-BgCheck([hashtable]$Item) {
+            $Item.Process.WaitForExit()
+            if (Test-Path $Item.Out) { $txt = Get-Content $Item.Out -Raw; if ($txt) { Write-Host "[$($Item.Name)]`n$($txt.TrimEnd())" } }
+            if (Test-Path $Item.Err) { $etxt = Get-Content $Item.Err -Raw; if ($etxt) { [Console]::Error.WriteLine("[$($Item.Name) stderr]`n$($etxt.TrimEnd())") } }
+            if ($Item.Process.ExitCode -ne 0) { return "$($Item.Name) (exit $($Item.Process.ExitCode))" }
+            return $null
+          }
+          $rehearse = Start-BgCheck 'rehearse' './scripts/rehearse-phase2.ps1 -Verifier ./dist/stemproof.exe -Trust fixtures/trust'
           $failed = @()
-          foreach ($item in $running) {
-            $item.Process.WaitForExit()
-            if (Test-Path $item.Out) { $txt = Get-Content $item.Out -Raw; if ($txt) { Write-Host "[$($item.Name)]`n$($txt.TrimEnd())" } }
-            if (Test-Path $item.Err) { $etxt = Get-Content $item.Err -Raw; if ($etxt) { [Console]::Error.WriteLine("[$($item.Name) stderr]`n$($etxt.TrimEnd())") } }
-            if ($item.Process.ExitCode -ne 0) { $failed += "$($item.Name) (exit $($item.Process.ExitCode))" }
+          try {
+            ./scripts/licenses.ps1 -Destination "$env:RUNNER_TEMP/notices"
+            $notices = "$env:RUNNER_TEMP/notices"
+            [IO.Directory]::CreateDirectory("$PWD/demo") | Out-Null
+            $stream = [IO.File]::Create("$PWD/demo/notices.zip")
+            try {
+              $zip = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create)
+              try {
+                $names = [string[]](Get-ChildItem -LiteralPath $notices -File -Name)
+                [Array]::Sort($names, [StringComparer]::Ordinal)
+                foreach ($name in $names) {
+                  $entry = $zip.CreateEntry($name)
+                  $entry.LastWriteTime = [DateTimeOffset]::new(1980, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
+                  $output = $entry.Open()
+                  try { $output.Write([IO.File]::ReadAllBytes("$notices/$name")) }
+                  finally { $output.Dispose() }
+                }
+              } finally { $zip.Dispose() }
+            } finally { $stream.Dispose() }
+            node scripts/package-demo.mjs
+            $newSums = (Get-Content -LiteralPath demo/SHA256SUMS -Raw).Replace("`r`n", "`n")
+            if ($newSums -cne $origSums) {
+              throw 'Packaged demo/SHA256SUMS does not match committed demo/SHA256SUMS. Refresh demo/SHA256SUMS and demo/notices.zip from build-windows.'
+            }
+            if ((Get-FileHash -LiteralPath demo/notices.zip).Hash -ne $origNoticesHash) {
+              throw 'Packaged demo/notices.zip does not match committed demo/notices.zip.'
+            }
+            node demo.mjs -BrowserCheck -Port 5307
+          } finally {
+            $r = Wait-BgCheck $rehearse
+            if ($r) { $failed += $r }
           }
           if ($failed.Count) { throw "Post-build checks failed: $($failed -join ', ')" }
 
@@ -2270,6 +2258,7 @@ jobs:
             dist/quality/mutation/rust-recipe/mutants.out/outcomes.json
 
   mutation-rust-fast:
+    needs: [build-web]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
@@ -2498,7 +2487,7 @@ jobs:
             dist/quality/mutation/rust-recipe/mutants.out/outcomes.json
 
   mutation-ts-fast:
-    needs: [build-verifiers]
+    needs: [build-web]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
@@ -2650,7 +2639,7 @@ jobs:
           path: dist/quality/mutation/ts-mutation-editions-3.json
 
   mutation-ts:
-    needs: [build-verifiers]
+    needs: [build-web]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
