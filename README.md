@@ -157,6 +157,67 @@ The commercial wedge is **pre-delivery intake for post-production houses, boutiq
 
 These sources anchor the operational problem, not adoption or ROI. No demand, pricing or time-saved claims are made; rehearsals use project-controlled Testnet accounts.
 
+### Sample buyer artifacts
+
+Generated directly from the offline verifier (`dist/verifier.html#verify`) and Studio `exportCues` against the Northstar Spring/Winter Testnet fixtures (`fixtures/orbit/`). No hand-edited outputs.
+
+#### Client review PDFs (Northstar Spring brief)
+
+Both WAVs share identical PCM (`59801db5d1d9736dc1e150d0d7d022ee74ae6fee6976ee3fc35b18ed76f5103d`). Against Northstar Spring, Master A passes (`0` failed) and Master B fails with `CAMPAIGN_MISMATCH` (`3` failed) while its `TRANSFERS_MATCH` settlement check still passes.
+
+| Master A vs Northstar Spring (`PASS`) | Master B vs Northstar Spring (`FAIL`) |
+| --- | --- |
+| [Open PDF (`northstar-spring-master-a-pass.pdf`)](docs/demo/artifacts/northstar-spring-master-a-pass.pdf) | [Open PDF (`northstar-spring-master-b-fail.pdf`)](docs/demo/artifacts/northstar-spring-master-b-fail.pdf) |
+| [![Passing client review PDF preview for Master A against Northstar Spring](docs/demo/artifacts/northstar-spring-master-a-pass.png)](docs/demo/artifacts/northstar-spring-master-a-pass.pdf) | [![Failing client review PDF preview for Master B against Northstar Spring showing CAMPAIGN_MISMATCH and TRANSFERS_MATCH](docs/demo/artifacts/northstar-spring-master-b-fail.png)](docs/demo/artifacts/northstar-spring-master-b-fail.pdf) |
+
+#### Multi-cut batch report (`stemproof/batch/1` with `stemproof/brief/2`)
+
+Exported offline from **Check a folder of masters** using [`delivery-brief.json`](docs/demo/artifacts/delivery-brief.json) (`stemproof/brief/2` approving the 15s master and 6s bumper for Northstar Spring) against renamed copies of `a.wav`, `recut.wav`, `stripped.wav` (no `.stpf` sidecar), and `b.wav`. Result: **`total: 4`, `eligible: 2`, `deliverable: 2`, `missingEditions: []`**.
+
+| File | Fixture | Frames (48 kHz) | Campaign | Payment | Approved edition | Deliver | Reason |
+| --- | --- | ---: | --- | --- | --- | --- | --- |
+| `15s-master.wav` | `a.wav` | 720,000 | Pass | Pass | Pass | **Yes** | `EDITION_APPROVED` |
+| `6s-bumper.wav` | `recut.wav` | 288,000 | Pass | Pass | Pass | **Yes** | `EDITION_APPROVED` (same `txHash`) |
+| `stripped-copy.wav` | `stripped.wav` | 720,000 | Unknown | Unknown | Unknown | Review | `EVIDENCE_MISSING` / `EDITION_UNAVAILABLE` |
+| `wrong-campaign-copy.wav` | `b.wav` | 720,000 | Fail | Pass | Fail | **No** | `CAMPAIGN_MISMATCH` / `EDITION_MISMATCH` |
+
+Full output: [`docs/demo/artifacts/stemproof-batch.json`](docs/demo/artifacts/stemproof-batch.json) · Brief: [`docs/demo/artifacts/delivery-brief.json`](docs/demo/artifacts/delivery-brief.json).
+
+#### Studio cue-sheet JSON (`music-cues.json`)
+
+Exported by `exportCues` in [`apps/studio/src/timeline/score.ts`](apps/studio/src/timeline/score.ts) using the decoded edit recipe from `fixtures/orbit/masters/a.wav`, signed order [`fixtures/orbit/receipts/a/order.json`](fixtures/orbit/receipts/a/order.json), and signer labels from [`fixtures/orbit/trust/policy.json`](fixtures/orbit/trust/policy.json) (audio-only replay; no picture file loaded). Editorial notes only; outside WAV verification.
+
+Full output: [`docs/demo/artifacts/music-cues.json`](docs/demo/artifacts/music-cues.json). Excerpt (header + track 0):
+
+```json
+{
+  "project": "Northstar Spring",
+  "sampleRate": 48000,
+  "purchase": {
+    "campaign": "Northstar Spring",
+    "orderId": "1cdffba7c556fc77d2bf8876c76b643e3870c87e7ba9bdb3e50b66faaccebcd1",
+    "network": "Stellar Testnet",
+    "transaction": "00dbcf3bd172e9c1e112bab6970b39ca57338f67445b867865cd961162e0f690"
+  },
+  "cues": [
+    {
+      "title": "drums",
+      "artist": "Maya",
+      "termsDigest": "b72fd99cd8efecb488b7d3df917f0defe270e6c28b5d904fe169a7d58120adc9",
+      "agreementDigest": "0440ac377566d0d0320a421dd314a04ae9790f0fa3a541ac47032a3722fa31d6",
+      "payee": "GDDIOI6U2EYQJX3GUDZ2DVE6ACAP3MD6FCNLABBVIHAQ5AE3OEMLQQB4",
+      "recording": "054e87c48b736805380d972cfa65862b1c47d68dc57bd5afbefb60ba1238fe73",
+      "inTime": "00:00.000",
+      "outTime": "00:15.000",
+      "duration": "00:15.000",
+      "durationFrames": 720000,
+      "track": 0,
+      "start": 0
+    }
+  ]
+}
+```
+
 ## Architecture and engineering evidence
 
 | Boundary | Implementation | Check |

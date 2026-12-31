@@ -10,7 +10,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-test('exportCues builds a downloadable cue sheet with markers and optional purchase', () => {
+test('exportCues builds a downloadable cue sheet with markers and optional purchase', async () => {
   vi.useFakeTimers()
   vi.stubGlobal('URL', {
     createObjectURL: vi.fn(() => 'blob:cues'),
@@ -56,6 +56,12 @@ test('exportCues builds a downloadable cue sheet with markers and optional purch
   const order = {
     brief: { label: 'Campaign A' },
     txHash: 'a'.repeat(64),
+    order: {
+      purchase: {
+        orderId: 'o'.repeat(64),
+        items: [{ slot: 0, source: 'SRC', payee: 'PAYEE', terms: 't'.repeat(64), agreementDigest: 'd'.repeat(64) }],
+      },
+    },
   } as unknown as Saved
   exportCues(session, picture, 'Mix', order)
   expect(createElement).toHaveBeenCalledWith('a')
@@ -66,10 +72,31 @@ test('exportCues builds a downloadable cue sheet with markers and optional purch
   expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:cues')
 
   const blob = (URL.createObjectURL as ReturnType<typeof vi.fn>).mock.calls[0]![0] as Blob
-  let sheetText = ''
-  void blob.text().then((text) => { sheetText = text })
+  const sheet = JSON.parse(await blob.text())
   expect(timecode(48000 * 60 + 24000)).toBe('01:00.500')
-  void sheetText
+  expect(sheet.purchase).toEqual({
+    campaign: 'Campaign A',
+    orderId: 'o'.repeat(64),
+    network: 'Stellar Testnet',
+    transaction: 'a'.repeat(64),
+  })
+  expect(sheet.cues[0]).toMatchObject({
+    track: 0,
+    start: 0,
+    durationFrames: 12000,
+    duration: '00:00.250',
+    listing: 'listing-1',
+    termsDigest: 't'.repeat(64),
+    agreementDigest: 'd'.repeat(64),
+  })
+  expect(sheet.cues[1]).toMatchObject({
+    track: 0,
+    start: 48000,
+    durationFrames: 24000,
+    duration: '00:00.500',
+    inTime: '00:01.000',
+    outTime: '00:01.500',
+  })
 
   // Second export without an order covers the absent purchase and unlisted clip fallback.
   const { listing: _listing, ...unlisted } = session.sources[0]!

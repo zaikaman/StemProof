@@ -1,0 +1,82 @@
+{
+  "project": "Northstar Spring",
+  "reference": "none (reconstructed from fixtures/orbit/masters/a.wav)",
+  "pictureFrames": 720000,
+  "sampleRate": 48000,
+  "notice": "Editorial notes only. Verify the licensed WAV separately. Reference picture and original sound are excluded.",
+  "purchase": {
+    "campaign": "Northstar Spring",
+    "orderId": "1cdffba7c556fc77d2bf8876c76b643e3870c87e7ba9bdb3e50b66faaccebcd1",
+    "network": "Stellar Testnet",
+    "transaction": "00dbcf3bd172e9c1e112bab6970b39ca57338f67445b867865cd961162e0f690"
+  },
+  "markers": [],
+  "cues": [
+    {
+      "title": "drums",
+      "artist": "Maya",
+      "termsDigest": "b72fd99cd8efecb488b7d3df917f0defe270e6c28b5d904fe169a7d58120adc9",
+      "agreementDigest": "0440ac377566d0d0320a421dd314a04ae9790f0fa3a541ac47032a3722fa31d6",
+      "payee": "GDDIOI6U2EYQJX3GUDZ2DVE6ACAP3MD6FCNLABBVIHAQ5AE3OEMLQQB4",
+      "recording": "054e87c48b736805380d972cfa65862b1c47d68dc57bd5afbefb60ba1238fe73",
+      "inTime": "00:00.000",
+      "outTime": "00:15.000",
+      "duration": "00:15.000",
+      "durationFrames": 720000,
+      "source": 0,
+      "track": 0,
+      "from": 0,
+      "to": 720000,
+      "start": 0,
+      "channel": {
+        "gain": 32000,
+        "pan": 0,
+        "mute": false
+      }
+    },
+    {
+      "title": "bass",
+      "artist": "Leo",
+      "termsDigest": "2fe6f3271212b356d62e07622831473a442689a29fb8f4b292615b0ebfbc3e21",
+      "agreementDigest": "6fdb2a596e4ecb87d24d921fa83efa281227414ef785fad73be19a0653c67096",
+      "payee": "GDMSS53BE4LMG3SELTY2J2FOAYKKHX737COSVUUKKWOWCKEYEI2TP7KM",
+      "recording": "a7f0009fffe272fe03c07895982650c1d7ccd5c3c50855fb82009e530136696f",
+      "inTime": "00:00.000",
+      "outTime": "00:15.000",
+      "duration": "00:15.000",
+      "durationFrames": 720000,
+      "source": 1,
+      "track": 1,
+      "from": 0,
+      "to": 720000,
+      "start": 0,
+      "channel": {
+        "gain": 26000,
+        "pan": 0,
+        "mute": false
+      }
+    },
+    {
+      "title": "keys",
+      "artist": "Ari",
+      "termsDigest": "fa0104663371b8d2c1b9a895fce356e06f6b7f292ceb4f10d961159fedfc4bc0",
+      "agreementDigest": "480952003078e80b4825841852ef0ac5d551b078a29fbd127fbd13514d40a8d5",
+      "payee": "GDSCA46T5JPP5FFALEIUMDTSG4WCX7RH6U2YZ3JWGTQT3DL27VSTN6VB",
+      "recording": "f38b942da1e6a37685c2f99c908bd79088d6c4a0e3942a61ef1b84805bfe58f7",
+      "inTime": "00:00.000",
+      "outTime": "00:15.000",
+      "duration": "00:15.000",
+      "durationFrames": 720000,
+      "source": 2,
+      "track": 2,
+      "from": 0,
+      "to": 720000,
+      "start": 0,
+      "channel": {
+        "gain": 26000,
+        "pan": 0,
+        "mute": false
+      }
+    }
+  ]
+}

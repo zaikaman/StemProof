@@ -1,0 +1,643 @@
+{
+  "schema": "stemproof/batch/1",
+  "missingEditions": [],
+  "exportedAt": "2026-12-31T07:35:35.163Z",
+  "total": 4,
+  "eligible": 2,
+  "deliverable": 2,
+  "results": [
+    {
+      "name": "15s-master.wav",
+      "frames": 720000,
+      "campaign": "Pass",
+      "payment": "Pass",
+      "approvedEdition": "Pass",
+      "deliver": "Yes",
+      "backup": null,
+      "message": "15s master · Approved in the supplied client specification. Later changes are unknown offline.",
+      "report": {
+        "context": {
+          "asset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+          "assetSymbol": "XLM",
+          "backupUsed": false,
+          "campaignId": "4b622f017fc3f9307435f065216e0ec33028769fc5753728666a89f3883138ba",
+          "editionDigest": "0ff3522373a46c59435b8d79af38ff517a26967abcc773720bee21adb34536b8",
+          "ledger": 6498893,
+          "masterDigest": "59801db5d1d9736dc1e150d0d7d022ee74ae6fee6976ee3fc35b18ed76f5103d",
+          "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+          "orderDigest": "9eead80bf804bcfe3f0c3c4a3baa187e1483ca366f852e53ee2066ca7466c3d5",
+          "payeeMuxIds": [
+            null,
+            null,
+            null
+          ],
+          "policyDate": "1798517521",
+          "policyHash": "8857dd91a51f5bb5f3d3de3bb28fe792bacfa23df23ac75fb4f818ff40b6bb1d",
+          "policyId": "a4a86fcab847c94215afad5f512f67c7601a86d5b26a2e4db71b344626d1a49e",
+          "purchasedAt": "1798518126",
+          "recipientId": "c93c5453c5ce0b7f38be2ea2c19febb4b5d0443a20535bf26208c7fbb8e6ae9f",
+          "transfers": [
+            {
+              "payee": "GDDIOI6U2EYQJX3GUDZ2DVE6ACAP3MD6FCNLABBVIHAQ5AE3OEMLQQB4",
+              "stroops": "20000000"
+            },
+            {
+              "payee": "GDMSS53BE4LMG3SELTY2J2FOAYKKHX737COSVUUKKWOWCKEYEI2TP7KM",
+              "stroops": "30000000"
+            },
+            {
+              "payee": "GDSCA46T5JPP5FFALEIUMDTSG4WCX7RH6U2YZ3JWGTQT3DL27VSTN6VB",
+              "stroops": "40000000"
+            }
+          ],
+          "txHash": "00dbcf3bd172e9c1e112bab6970b39ca57338f67445b867865cd961162e0f690",
+          "useAt": "1798604514",
+          "useCode": 1
+        },
+        "findings": [
+          {
+            "actual": null,
+            "check": "structure",
+            "detail": "package valid",
+            "expected": null,
+            "reason": "PACKAGE_VALID",
+            "status": "pass",
+            "target": "package"
+          },
+          {
+            "actual": null,
+            "check": "audio",
+            "detail": "pcm match",
+            "expected": null,
+            "reason": "PCM_MATCH",
+            "status": "pass",
+            "target": "package"
+          },
+          {
+            "actual": "c68723d4d13104df66a0f3a1d49e0080fdb07e289ab0043541c10e809b7118b8",
+            "check": "recognition",
+            "detail": "Musician key and payout match the policy",
+            "expected": "c68723d4d13104df66a0f3a1d49e0080fdb07e289ab0043541c10e809b7118b8",
+            "reason": "PASS",
+            "status": "pass",
+            "target": "slot:0"
+          },
+          {
+            "actual": "d92977612716c36e445cf1a4e8ae0614a3dffbf89d2ad28a559d612898223537",
+            "check": "recognition",
+            "detail": "Musician key and payout match the policy",
+            "expected": "d92977612716c36e445cf1a4e8ae0614a3dffbf89d2ad28a559d612898223537",
+            "reason": "PASS",
+            "status": "pass",
+            "target": "slot:1"
+          },
+          {
+            "actual": "e42073d3ea5efe94a05911460e72372c2bfe27f5358ced3634e13d8d7afd6536",
+            "check": "recognition",
+            "detail": "Musician key and payout match the policy",
+            "expected": "e42073d3ea5efe94a05911460e72372c2bfe27f5358ced3634e13d8d7afd6536",
+            "reason": "PASS",
+            "status": "pass",
+            "target": "slot:2"
+          },
+          {
+            "actual": "356f8c00ddd906c7d5d38c4db0318f1e3f67fe8858c727e2500cdae4174451cd",
+            "check": "recognition",
+            "detail": "Editor key matches the policy",
+            "expected": "356f8c00ddd906c7d5d38c4db0318f1e3f67fe8858c727e2500cdae4174451cd",
+            "reason": "PASS",
+            "status": "pass",
+            "target": "editor"
+          },
+          {
+            "actual": null,
+            "check": "signatures",
+            "detail": "signatures match",
+            "expected": null,
+            "reason": "SIGNATURES_MATCH",
+            "status": "pass",
+            "target": "package"
+          },
+          {
+            "actual": null,
+            "check": "scope",
+            "detail": "permissions match",
+            "expected": null,
+            "reason": "PERMISSIONS_MATCH",
+            "status": "pass",
+            "target": "slot:0"
+          },
+          {
+            "actual": null,
+            "check": "scope",
+            "detail": "permissions match",
+            "expected": null,
+            "reason": "PERMISSIONS_MATCH",
+            "status": "pass",
+            "target": "slot:1"
+          },
+          {
+            "actual": null,
+            "check": "scope",
+            "detail": "permissions match",
+            "expected": null,
+            "reason": "PERMISSIONS_MATCH",
+            "status": "pass",
+            "target": "slot:2"
+          },
+          {
+            "actual": null,
+            "check": "settlement",
+            "detail": "asset match",
+            "expected": null,
+            "reason": "ASSET_MATCH",
+            "status": "pass",
+            "target": "package"
+          },
+          {
+            "actual": null,
+            "check": "settlement",
+            "detail": "transfers match",
+            "expected": null,
+            "reason": "TRANSFERS_MATCH",
+            "status": "pass",
+            "target": "package"
+          },
+          {
+            "actual": "0ff3522373a46c59435b8d79af38ff517a26967abcc773720bee21adb34536b8",
+            "check": "edition",
+            "detail": "15s master · Approved in the supplied client specification. Later changes are unknown offline.",
+            "expected": {
+              "approval": "approved",
+              "editionDigest": "0ff3522373a46c59435b8d79af38ff517a26967abcc773720bee21adb34536b8",
+              "frames": 720000,
+              "label": "15s master"
+            },
+            "reason": "EDITION_APPROVED",
+            "status": "pass",
+            "target": "editor"
+          }
+        ],
+        "overall": "pass",
+        "schema": "stemproof/review/2"
+      }
+    },
+    {
+      "name": "6s-bumper.wav",
+      "frames": 288000,
+      "campaign": "Pass",
+      "payment": "Pass",
+      "approvedEdition": "Pass",
+      "deliver": "Yes",
+      "backup": null,
+      "message": "6s bumper · Approved in the supplied client specification. Later changes are unknown offline.",
+      "report": {
+        "context": {
+          "asset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+          "assetSymbol": "XLM",
+          "backupUsed": false,
+          "campaignId": "4b622f017fc3f9307435f065216e0ec33028769fc5753728666a89f3883138ba",
+          "editionDigest": "206e3418faf94cf7074b62c0d060b5b3312f3d10b869c5d9e4f7dfa22e60ea12",
+          "ledger": 6498893,
+          "masterDigest": "9c821440187a9e2607a243112b29df2dc39e2bff8696fb03de89c2adde5fd80e",
+          "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+          "orderDigest": "9eead80bf804bcfe3f0c3c4a3baa187e1483ca366f852e53ee2066ca7466c3d5",
+          "payeeMuxIds": [
+            null,
+            null,
+            null
+          ],
+          "policyDate": "1798517521",
+          "policyHash": "8857dd91a51f5bb5f3d3de3bb28fe792bacfa23df23ac75fb4f818ff40b6bb1d",
+          "policyId": "a4a86fcab847c94215afad5f512f67c7601a86d5b26a2e4db71b344626d1a49e",
+          "purchasedAt": "1798518126",
+          "recipientId": "c93c5453c5ce0b7f38be2ea2c19febb4b5d0443a20535bf26208c7fbb8e6ae9f",
+          "transfers": [
+            {
+              "payee": "GDDIOI6U2EYQJX3GUDZ2DVE6ACAP3MD6FCNLABBVIHAQ5AE3OEMLQQB4",
+              "stroops": "20000000"
+            },
+            {
+              "payee": "GDMSS53BE4LMG3SELTY2J2FOAYKKHX737COSVUUKKWOWCKEYEI2TP7KM",
+              "stroops": "30000000"
+            },
+            {
+              "payee": "GDSCA46T5JPP5FFALEIUMDTSG4WCX7RH6U2YZ3JWGTQT3DL27VSTN6VB",
+              "stroops": "40000000"
+            }
+          ],
+          "txHash": "00dbcf3bd172e9c1e112bab6970b39ca57338f67445b867865cd961162e0f690",
+          "useAt": "1798604514",
+          "useCode": 1
+        },
+        "findings": [
+          {
+            "actual": null,
+            "check": "structure",
+            "detail": "package valid",
+            "expected": null,
+            "reason": "PACKAGE_VALID",
+            "status": "pass",
+            "target": "package"
+          },
+          {
+            "actual": null,
+            "check": "audio",
+            "detail": "pcm match",
+            "expected": null,
+            "reason": "PCM_MATCH",
+            "status": "pass",
+            "target": "package"
+          },
+          {
+            "actual": "c68723d4d13104df66a0f3a1d49e0080fdb07e289ab0043541c10e809b7118b8",
+            "check": "recognition",
+            "detail": "Musician key and payout match the policy",
+            "expected": "c68723d4d13104df66a0f3a1d49e0080fdb07e289ab0043541c10e809b7118b8",
+            "reason": "PASS",
+            "status": "pass",
+            "target": "slot:0"
+          },
+          {
+            "actual": "d92977612716c36e445cf1a4e8ae0614a3dffbf89d2ad28a559d612898223537",
+            "check": "recognition",
+            "detail": "Musician key and payout match the policy",
+            "expected": "d92977612716c36e445cf1a4e8ae0614a3dffbf89d2ad28a559d612898223537",
+            "reason": "PASS",
+            "status": "pass",
+            "target": "slot:1"
+          },
+          {
+            "actual": "e42073d3ea5efe94a05911460e72372c2bfe27f5358ced3634e13d8d7afd6536",
+            "check": "recognition",
+            "detail": "Musician key and payout match the policy",
+            "expected": "e42073d3ea5efe94a05911460e72372c2bfe27f5358ced3634e13d8d7afd6536",
+            "reason": "PASS",
+            "status": "pass",
+            "target": "slot:2"
+          },
+          {
+            "actual": "356f8c00ddd906c7d5d38c4db0318f1e3f67fe8858c727e2500cdae4174451cd",
+            "check": "recognition",
+            "detail": "Editor key matches the policy",
+            "expected": "356f8c00ddd906c7d5d38c4db0318f1e3f67fe8858c727e2500cdae4174451cd",
+            "reason": "PASS",
+            "status": "pass",
+            "target": "editor"
+          },
+          {
+            "actual": null,
+            "check": "signatures",
+            "detail": "signatures match",
+            "expected": null,
+            "reason": "SIGNATURES_MATCH",
+            "status": "pass",
+            "target": "package"
+          },
+          {
+            "actual": null,
+            "check": "scope",
+            "detail": "permissions match",
+            "expected": null,
+            "reason": "PERMISSIONS_MATCH",
+            "status": "pass",
+            "target": "slot:0"
+          },
+          {
+            "actual": null,
+            "check": "scope",
+            "detail": "permissions match",
+            "expected": null,
+            "reason": "PERMISSIONS_MATCH",
+            "status": "pass",
+            "target": "slot:1"
+          },
+          {
+            "actual": null,
+            "check": "scope",
+            "detail": "permissions match",
+            "expected": null,
+            "reason": "PERMISSIONS_MATCH",
+            "status": "pass",
+            "target": "slot:2"
+          },
+          {
+            "actual": null,
+            "check": "settlement",
+            "detail": "asset match",
+            "expected": null,
+            "reason": "ASSET_MATCH",
+            "status": "pass",
+            "target": "package"
+          },
+          {
+            "actual": null,
+            "check": "settlement",
+            "detail": "transfers match",
+            "expected": null,
+            "reason": "TRANSFERS_MATCH",
+            "status": "pass",
+            "target": "package"
+          },
+          {
+            "actual": "206e3418faf94cf7074b62c0d060b5b3312f3d10b869c5d9e4f7dfa22e60ea12",
+            "check": "edition",
+            "detail": "6s bumper · Approved in the supplied client specification. Later changes are unknown offline.",
+            "expected": {
+              "approval": "approved",
+              "editionDigest": "206e3418faf94cf7074b62c0d060b5b3312f3d10b869c5d9e4f7dfa22e60ea12",
+              "frames": 288000,
+              "label": "6s bumper"
+            },
+            "reason": "EDITION_APPROVED",
+            "status": "pass",
+            "target": "editor"
+          }
+        ],
+        "overall": "pass",
+        "schema": "stemproof/review/2"
+      }
+    },
+    {
+      "name": "stripped-copy.wav",
+      "frames": 720000,
+      "campaign": "Unknown",
+      "payment": "Unknown",
+      "approvedEdition": "Unknown",
+      "deliver": "Review",
+      "backup": null,
+      "message": "Add the matching private backup",
+      "report": {
+        "context": {
+          "backupUsed": false,
+          "campaignId": "4b622f017fc3f9307435f065216e0ec33028769fc5753728666a89f3883138ba",
+          "editionDigest": null,
+          "ledger": null,
+          "masterDigest": "59801db5d1d9736dc1e150d0d7d022ee74ae6fee6976ee3fc35b18ed76f5103d",
+          "networkId": null,
+          "orderDigest": null,
+          "policyDate": "1798517521",
+          "policyHash": "8857dd91a51f5bb5f3d3de3bb28fe792bacfa23df23ac75fb4f818ff40b6bb1d",
+          "policyId": "a4a86fcab847c94215afad5f512f67c7601a86d5b26a2e4db71b344626d1a49e",
+          "purchasedAt": null,
+          "recipientId": "c93c5453c5ce0b7f38be2ea2c19febb4b5d0443a20535bf26208c7fbb8e6ae9f",
+          "transfers": null,
+          "txHash": null,
+          "useAt": "1798604514",
+          "useCode": 1
+        },
+        "findings": [
+          {
+            "actual": null,
+            "check": "structure",
+            "detail": "evidence missing",
+            "expected": null,
+            "reason": "EVIDENCE_MISSING",
+            "status": "unknown",
+            "target": "package"
+          },
+          {
+            "actual": null,
+            "check": "audio",
+            "detail": "unavailable",
+            "expected": null,
+            "reason": "UNAVAILABLE",
+            "status": "unknown",
+            "target": "package"
+          },
+          {
+            "actual": null,
+            "check": "recognition",
+            "detail": "unavailable",
+            "expected": null,
+            "reason": "UNAVAILABLE",
+            "status": "unknown",
+            "target": "editor"
+          },
+          {
+            "actual": null,
+            "check": "signatures",
+            "detail": "unavailable",
+            "expected": null,
+            "reason": "UNAVAILABLE",
+            "status": "unknown",
+            "target": "package"
+          },
+          {
+            "actual": null,
+            "check": "scope",
+            "detail": "unavailable",
+            "expected": null,
+            "reason": "UNAVAILABLE",
+            "status": "unknown",
+            "target": "package"
+          },
+          {
+            "actual": null,
+            "check": "settlement",
+            "detail": "unavailable",
+            "expected": null,
+            "reason": "UNAVAILABLE",
+            "status": "unknown",
+            "target": "package"
+          },
+          {
+            "actual": null,
+            "check": "edition",
+            "detail": "Provide the signed edition and matching backup.",
+            "expected": null,
+            "reason": "EDITION_UNAVAILABLE",
+            "status": "unknown",
+            "target": "editor"
+          }
+        ],
+        "overall": "unknown",
+        "schema": "stemproof/review/1"
+      }
+    },
+    {
+      "name": "wrong-campaign-copy.wav",
+      "frames": 720000,
+      "campaign": "Fail",
+      "payment": "Pass",
+      "approvedEdition": "Fail",
+      "deliver": "No",
+      "backup": null,
+      "message": "Wrong campaign. Request the correct edition.",
+      "report": {
+        "context": {
+          "asset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+          "assetSymbol": "XLM",
+          "backupUsed": false,
+          "campaignId": "4b622f017fc3f9307435f065216e0ec33028769fc5753728666a89f3883138ba",
+          "editionDigest": "d4bfbdf585ea4904ae3d7c7aa3d32c6989632c50382f1ce318d0e232e7c02616",
+          "ledger": 6498858,
+          "masterDigest": "59801db5d1d9736dc1e150d0d7d022ee74ae6fee6976ee3fc35b18ed76f5103d",
+          "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+          "orderDigest": "ab188af8dbe8da805ed7b1089696520112d30b78df4fdd2ea676e7758d981afb",
+          "payeeMuxIds": [
+            null,
+            null,
+            null
+          ],
+          "policyDate": "1798517521",
+          "policyHash": "8857dd91a51f5bb5f3d3de3bb28fe792bacfa23df23ac75fb4f818ff40b6bb1d",
+          "policyId": "a4a86fcab847c94215afad5f512f67c7601a86d5b26a2e4db71b344626d1a49e",
+          "purchasedAt": "1798517951",
+          "recipientId": "c93c5453c5ce0b7f38be2ea2c19febb4b5d0443a20535bf26208c7fbb8e6ae9f",
+          "transfers": [
+            {
+              "payee": "GDDIOI6U2EYQJX3GUDZ2DVE6ACAP3MD6FCNLABBVIHAQ5AE3OEMLQQB4",
+              "stroops": "20000000"
+            },
+            {
+              "payee": "GDMSS53BE4LMG3SELTY2J2FOAYKKHX737COSVUUKKWOWCKEYEI2TP7KM",
+              "stroops": "30000000"
+            },
+            {
+              "payee": "GDSCA46T5JPP5FFALEIUMDTSG4WCX7RH6U2YZ3JWGTQT3DL27VSTN6VB",
+              "stroops": "40000000"
+            }
+          ],
+          "txHash": "ad4adb5b3cc099762ba98d93b9d7c1dc38236084961de1ea94fe5156829d508f",
+          "useAt": "1798604514",
+          "useCode": 1
+        },
+        "findings": [
+          {
+            "actual": null,
+            "check": "structure",
+            "detail": "package valid",
+            "expected": null,
+            "reason": "PACKAGE_VALID",
+            "status": "pass",
+            "target": "package"
+          },
+          {
+            "actual": null,
+            "check": "audio",
+            "detail": "pcm match",
+            "expected": null,
+            "reason": "PCM_MATCH",
+            "status": "pass",
+            "target": "package"
+          },
+          {
+            "actual": "c68723d4d13104df66a0f3a1d49e0080fdb07e289ab0043541c10e809b7118b8",
+            "check": "recognition",
+            "detail": "Musician key and payout match the policy",
+            "expected": "c68723d4d13104df66a0f3a1d49e0080fdb07e289ab0043541c10e809b7118b8",
+            "reason": "PASS",
+            "status": "pass",
+            "target": "slot:0"
+          },
+          {
+            "actual": "d92977612716c36e445cf1a4e8ae0614a3dffbf89d2ad28a559d612898223537",
+            "check": "recognition",
+            "detail": "Musician key and payout match the policy",
+            "expected": "d92977612716c36e445cf1a4e8ae0614a3dffbf89d2ad28a559d612898223537",
+            "reason": "PASS",
+            "status": "pass",
+            "target": "slot:1"
+          },
+          {
+            "actual": "e42073d3ea5efe94a05911460e72372c2bfe27f5358ced3634e13d8d7afd6536",
+            "check": "recognition",
+            "detail": "Musician key and payout match the policy",
+            "expected": "e42073d3ea5efe94a05911460e72372c2bfe27f5358ced3634e13d8d7afd6536",
+            "reason": "PASS",
+            "status": "pass",
+            "target": "slot:2"
+          },
+          {
+            "actual": "356f8c00ddd906c7d5d38c4db0318f1e3f67fe8858c727e2500cdae4174451cd",
+            "check": "recognition",
+            "detail": "Editor key matches the policy",
+            "expected": "356f8c00ddd906c7d5d38c4db0318f1e3f67fe8858c727e2500cdae4174451cd",
+            "reason": "PASS",
+            "status": "pass",
+            "target": "editor"
+          },
+          {
+            "actual": null,
+            "check": "signatures",
+            "detail": "signatures match",
+            "expected": null,
+            "reason": "SIGNATURES_MATCH",
+            "status": "pass",
+            "target": "package"
+          },
+          {
+            "actual": null,
+            "check": "scope",
+            "detail": "campaign mismatch",
+            "expected": null,
+            "reason": "CAMPAIGN_MISMATCH",
+            "status": "fail",
+            "target": "slot:0"
+          },
+          {
+            "actual": null,
+            "check": "scope",
+            "detail": "campaign mismatch",
+            "expected": null,
+            "reason": "CAMPAIGN_MISMATCH",
+            "status": "fail",
+            "target": "slot:1"
+          },
+          {
+            "actual": null,
+            "check": "scope",
+            "detail": "campaign mismatch",
+            "expected": null,
+            "reason": "CAMPAIGN_MISMATCH",
+            "status": "fail",
+            "target": "slot:2"
+          },
+          {
+            "actual": null,
+            "check": "settlement",
+            "detail": "asset match",
+            "expected": null,
+            "reason": "ASSET_MATCH",
+            "status": "pass",
+            "target": "package"
+          },
+          {
+            "actual": null,
+            "check": "settlement",
+            "detail": "transfers match",
+            "expected": null,
+            "reason": "TRANSFERS_MATCH",
+            "status": "pass",
+            "target": "package"
+          },
+          {
+            "actual": "d4bfbdf585ea4904ae3d7c7aa3d32c6989632c50382f1ce318d0e232e7c02616",
+            "check": "edition",
+            "detail": "This edition is absent from the delivery specification. Request the selected export.",
+            "expected": [
+              {
+                "approval": "approved",
+                "editionDigest": "0ff3522373a46c59435b8d79af38ff517a26967abcc773720bee21adb34536b8",
+                "frames": 720000,
+                "label": "15s master"
+              },
+              {
+                "approval": "approved",
+                "editionDigest": "206e3418faf94cf7074b62c0d060b5b3312f3d10b869c5d9e4f7dfa22e60ea12",
+                "frames": 288000,
+                "label": "6s bumper"
+              }
+            ],
+            "reason": "EDITION_MISMATCH",
+            "status": "fail",
+            "target": "editor"
+          }
+        ],
+        "overall": "fail",
+        "schema": "stemproof/review/2"
+      }
+    }
+  ]
+}

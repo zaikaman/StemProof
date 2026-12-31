@@ -88,12 +88,18 @@ function readWavPcmInfo(buf) {
   const bitsPerSample = buf.readUInt16LE(34)
   const dataBytes = buf.readUInt32LE(40)
   const bytesPerFrame = channels * (bitsPerSample / 8)
+  const frames = dataBytes / bytesPerFrame
+  const pcm = buf.subarray(44, 44 + dataBytes)
+  const domain = Buffer.from(channels === 1 ? 'StemProof/v2/mono48\0' : 'StemProof/v2/stereo48\0')
+  const framesBe = Buffer.alloc(4)
+  framesBe.writeUInt32BE(frames)
   return {
     channels,
     sampleRate,
     bitsPerSample,
-    frames: dataBytes / bytesPerFrame,
-    pcmSha256: hash('sha256', buf.subarray(44, 44 + dataBytes)),
+    frames,
+    pcmSha256: hash('sha256', pcm),
+    masterDigest: hash('sha256', Buffer.concat([domain, framesBe, pcm])),
   }
 }
 
@@ -180,6 +186,12 @@ function buildTruth(root) {
     p26.cap87InlineKeyId,
     wavA.pcmSha256,
     wavB.pcmSha256,
+    wavA.masterDigest,
+    wavB.masterDigest,
+    orderA.purchase.orderId,
+    orderB.purchase.orderId,
+    ...orderA.purchase.items.flatMap((x) => [x.source, x.terms, x.agreementDigest]),
+    ...orderB.purchase.items.flatMap((x) => [x.source, x.terms, x.agreementDigest]),
   ])
   const knownContracts = new Set([
     v4.checkout,

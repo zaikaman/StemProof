@@ -71,18 +71,25 @@ export function matchesScore(session: Session, order: Pick<Saved, 'ids' | 'recip
 }
 
 export function exportCues(session: Session, picture: Picture, project: string, order?: Saved) {
+  const items = order?.order?.purchase?.items ?? []
+  const orderId = order?.order?.purchase?.orderId
   const sheet = {
     project, reference: picture.file.name, pictureFrames: picture.frames, sampleRate: 48000,
     notice: 'Editorial notes only. Verify the licensed WAV separately. Reference picture and original sound are excluded.',
-    purchase: order ? { campaign: order.brief.label, network: 'Stellar Testnet', transaction: order.txHash } : null,
+    purchase: order ? { campaign: order.brief.label, ...(orderId && { orderId }), network: 'Stellar Testnet', transaction: order.txHash } : null,
     markers: picture.markers.map(m => ({ ...m, time: timecode(m.frame) })),
     cues: session.clips.map(c => {
       const source = session.sources[c.source]!
       const listing = source.listing
-      const end = c.start + c.to - c.from
+      const recording = listing?.grant.source ?? source.id
+      const item = items.find(entry => entry.source === recording) ?? items[c.source]
+      const durationFrames = c.to - c.from
+      const end = c.start + durationFrames
       return { title: listing?.title ?? source.name, artist: listing?.artistName, listing: listing?.id,
-        payee: listing?.grant.payee, recording: listing?.grant.source ?? source.id,
+        termsDigest: item?.terms, agreementDigest: item?.agreementDigest,
+        payee: listing?.grant.payee ?? item?.payee, recording,
         inTime: timecode(c.start), outTime: timecode(end),
+        duration: timecode(durationFrames), durationFrames,
         ...c, channel: session.tracks[c.track] }
     }).sort((a,b) => a.start - b.start),
   }

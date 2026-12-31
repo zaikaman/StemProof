@@ -57,6 +57,21 @@ Target buyer: **post-production houses, boutique ad agencies and editors** shipp
 
 **Wedge boundary:** StemProof inserts an offline pre-delivery gate (`stemproof-verify`, standalone HTML verifier, PDF/JSON reports, Studio JSON cue sheet) before client handoff or upload. It does not prove copyright ownership, clear undisclosed samples, issue E&O coverage, file PRO claims, clear Content ID automatically, or make adoption or time-saved claims.
 
+### Sample buyer artifacts
+
+Committed outputs generated directly by the offline verifier (`dist/verifier.html#verify`) and Studio `exportCues` against `fixtures/orbit/` (details and preview images in [README#sample-buyer-artifacts](https://github.com/zaikaman/StemProof#sample-buyer-artifacts)):
+
+| Artifact | Result summary | File |
+| --- | --- | --- |
+| Passing client review PDF (Master A vs Spring) | `PASS` (`0` failed), `PCM_MATCH`, `PERMISSIONS_MATCH`, `TRANSFERS_MATCH` | [PDF](https://github.com/zaikaman/StemProof/blob/main/docs/demo/artifacts/northstar-spring-master-a-pass.pdf) · [PNG preview](https://github.com/zaikaman/StemProof/blob/main/docs/demo/artifacts/northstar-spring-master-a-pass.png) |
+| Failing client review PDF (Master B vs Spring) | `FAIL` (`3` failed): same PCM digest, `CAMPAIGN_MISMATCH`, settlement still `TRANSFERS_MATCH` | [PDF](https://github.com/zaikaman/StemProof/blob/main/docs/demo/artifacts/northstar-spring-master-b-fail.pdf) · [PNG preview](https://github.com/zaikaman/StemProof/blob/main/docs/demo/artifacts/northstar-spring-master-b-fail.png) |
+| Multi-cut batch report (`stemproof/batch/1` + `stemproof/brief/2`) | `total: 4`, `eligible: 2`, `deliverable: 2` (`15s-master.wav` Yes, `6s-bumper.wav` Yes, `stripped-copy.wav` Review/`EVIDENCE_MISSING`, `wrong-campaign-copy.wav` No/`CAMPAIGN_MISMATCH`) | [`stemproof-batch.json`](https://github.com/zaikaman/StemProof/blob/main/docs/demo/artifacts/stemproof-batch.json) · [`delivery-brief.json`](https://github.com/zaikaman/StemProof/blob/main/docs/demo/artifacts/delivery-brief.json) |
+| Studio cue-sheet JSON (`music-cues.json`) | Tracks `0`–`2` (`drums`/Maya, `bass`/Leo, `keys`/Ari), `durationFrames: 720000` (`00:15.000`), `start: 0`, per-track `termsDigest`/`agreementDigest`, `orderId`, `purchase.transaction` (`00dbcf3bd172...`) | [`music-cues.json`](https://github.com/zaikaman/StemProof/blob/main/docs/demo/artifacts/music-cues.json) |
+
+| Master A vs Northstar Spring (`PASS`) | Master B vs Northstar Spring (`FAIL`) |
+| --- | --- |
+| [![Passing client review PDF preview for Master A against Northstar Spring](https://raw.githubusercontent.com/zaikaman/StemProof/main/docs/demo/artifacts/northstar-spring-master-a-pass.png)](https://github.com/zaikaman/StemProof/blob/main/docs/demo/artifacts/northstar-spring-master-a-pass.pdf) | [![Failing client review PDF preview for Master B against Northstar Spring showing CAMPAIGN_MISMATCH and TRANSFERS_MATCH](https://raw.githubusercontent.com/zaikaman/StemProof/main/docs/demo/artifacts/northstar-spring-master-b-fail.png)](https://github.com/zaikaman/StemProof/blob/main/docs/demo/artifacts/northstar-spring-master-b-fail.pdf) |
+
 ## Stellar 2026 features
 
 **Private licensing (PLONK).** A musician proves a confidential payment meets a signed minimum, permitted edits and timing window against a committed brief. Two single-recording purchases combine ERC-7984 transfers with PLONK campaign proofs. In [Developers](https://stemproof.vercel.app/#developers), click **Matching brief** and **Wrong brief**. The same redacted receipt passes once and fails once. The three-musician WAV comparison uses separate public XLM purchases.

@@ -1,0 +1,22 @@
+{
+  "schema": "stemproof/brief/2",
+  "campaignId": "4b622f017fc3f9307435f065216e0ec33028769fc5753728666a89f3883138ba",
+  "recipientId": "c93c5453c5ce0b7f38be2ea2c19febb4b5d0443a20535bf26208c7fbb8e6ae9f",
+  "label": "Northstar Spring",
+  "useCode": 1,
+  "useAt": "1798604514",
+  "editions": [
+    {
+      "label": "15s master",
+      "editionDigest": "0ff3522373a46c59435b8d79af38ff517a26967abcc773720bee21adb34536b8",
+      "frames": 720000,
+      "approval": "approved"
+    },
+    {
+      "label": "6s bumper",
+      "editionDigest": "206e3418faf94cf7074b62c0d060b5b3312f3d10b869c5d9e4f7dfa22e60ea12",
+      "frames": 288000,
+      "approval": "approved"
+    }
+  ]
+}
