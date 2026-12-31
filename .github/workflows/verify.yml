@@ -2677,7 +2677,7 @@ jobs:
             dist/quality/mutation/rust-recipe/mutants.out/outcomes.json
 
   mutation-ts-fast:
-    needs: [build-web]
+    needs: [build-web, collector]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
@@ -2687,8 +2687,6 @@ jobs:
         include:
           - id: editions-all
             mutate: apps/studio/src/catalog/editions.ts
-          - id: payouts-recut-compat
-            mutate: apps/studio/src/dashboard/payouts.ts,apps/studio/src/recut/cut.ts,apps/studio/src/recut/open.ts,apps/studio/src/catalog/compatibility.ts
     defaults:
       run:
         shell: pwsh
@@ -2760,14 +2758,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - id: payouts-recut-compat
+            mutate: apps/studio/src/dashboard/payouts.ts,apps/studio/src/recut/cut.ts,apps/studio/src/recut/open.ts,apps/studio/src/catalog/compatibility.ts
           - id: orders-money
             mutate: apps/studio/src/orders/money.ts
-          - id: brief-1-2
+          - id: brief-1
             mutate: apps/studio/src/catalog/brief.ts
-            end_before: 'export async function readBriefFile('
-          - id: brief-3-4
+            end_before: 'if (record.useCode !== 1'
+          - id: brief-2-3-4
             mutate: apps/studio/src/catalog/brief.ts
-            start_at: 'export async function readBriefFile('
+            start_at: 'if (record.useCode !== 1'
     defaults:
       run:
         shell: pwsh
