@@ -369,6 +369,9 @@ if (rustCi) {
       if (!results.numPassedTests || results.numPassedTests !== results.numTotalTests) row.status = 'failed'
     }, { needs: build }),
     checkAsync('Offline verification benchmark', 'bench', 'pnpm bench', collectBenchmark, { needs: build }),
+    ...(process.env.STEMPROOF_ASSEMBLE_ONLY === '1'
+      ? [checkAsync('SDK consumer check', 'sdk-check', 'node scripts/check-sdk.mjs', null, { needs: build })]
+      : []),
   ])
   let cases = []
   const parity = check('CLI, WASM and SDK parity', row => {

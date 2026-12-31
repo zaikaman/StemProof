@@ -2636,7 +2636,7 @@ jobs:
             dist/quality/mutation/rust-recipe/mutants.out/outcomes.json
 
   mutation-ts-fast:
-    needs: [build-web]
+    needs: [build-web, rust-checks-arrangement]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
@@ -2652,9 +2652,6 @@ jobs:
             mutate: apps/studio/src/catalog/brief.ts
             start_at: 'export async function readBriefFile('
             end_before: 'if (input.imported) {'
-          - id: orders-money-1
-            mutate: apps/studio/src/orders/money.ts
-            end_before: 'export function parseAssetAmount('
           - id: editions-1
             mutate: apps/studio/src/catalog/editions.ts
             end_before: 'const fadeIn ='
@@ -2662,18 +2659,12 @@ jobs:
             mutate: apps/studio/src/catalog/editions.ts
             start_at: 'const fadeIn ='
             end_before: 'export const editRights ='
-          - id: brief-4
-            mutate: apps/studio/src/catalog/brief.ts
-            start_at: 'if (input.imported) {'
           - id: payouts-editions-3
             pack: payouts-editions-3
           - id: studio-recut
             mutate: apps/studio/src/recut/cut.ts,apps/studio/src/recut/open.ts
           - id: compatibility
             mutate: apps/studio/src/catalog/compatibility.ts
-          - id: brief-1a
-            mutate: apps/studio/src/catalog/brief.ts
-            end_before: 'if (typeof record.campaignId !=='
           - id: brief-1b
             mutate: apps/studio/src/catalog/brief.ts
             start_at: 'if (typeof record.campaignId !=='
@@ -2806,9 +2797,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - id: orders-money-1
+            mutate: apps/studio/src/orders/money.ts
+            end_before: 'export function parseAssetAmount('
           - id: orders-money-2
             mutate: apps/studio/src/orders/money.ts
             start_at: 'export function parseAssetAmount('
+          - id: brief-4
+            mutate: apps/studio/src/catalog/brief.ts
+            start_at: 'if (input.imported) {'
+          - id: brief-1a
+            mutate: apps/studio/src/catalog/brief.ts
+            end_before: 'if (typeof record.campaignId !=='
     defaults:
       run:
         shell: pwsh

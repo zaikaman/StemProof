@@ -44,7 +44,6 @@ if ($AssembleOnly) {
         (Start-BuildTrack 'sdk' @'
 node scripts/build-sdk.mjs
 node scripts/fixtures/replay-arrangement.mjs
-node scripts/check-sdk.mjs
 '@),
         (Start-BuildTrack 'sums' 'node scripts/build-offline.ts --sums-only'),
         (Start-BuildTrack 'fixtures' './scripts/check-fixtures.ps1'),

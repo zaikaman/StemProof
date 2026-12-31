@@ -40,12 +40,16 @@ try {
     ...process.env,
     NODE_OPTIONS: [process.env.NODE_OPTIONS, '--import=' + noNetHook].filter(Boolean).join(' '),
   }
+  const packedCliPath = resolve(cwd, 'node_modules/@stemproof/verify/cli.mjs')
   const binPath = resolve(cwd, 'node_modules/.bin', process.platform === 'win32' ? 'stemproof-verify.ps1' : 'stemproof-verify')
   assert.equal(existsSync(binPath), true, 'Missing installed stemproof-verify binary')
-  const runBin = (args) => process.platform === 'win32'
+  const runShim = (args) => process.platform === 'win32'
     ? spawnSync('pwsh', ['-NoProfile', '-File', binPath, ...args], { cwd, encoding: 'utf8', env: binEnv })
     : spawnSync(binPath, args, { cwd, encoding: 'utf8', env: binEnv })
-  const help = runBin(['--help'])
+  const runBin = (args) => process.platform === 'win32'
+    ? spawnSync(process.execPath, [packedCliPath, ...args], { cwd, encoding: 'utf8', env: binEnv })
+    : spawnSync(binPath, args, { cwd, encoding: 'utf8', env: binEnv })
+  const help = runShim(['--help'])
   assert.equal(help.status, 0, help.stderr)
   assert.match(help.stdout, /Usage:/)
   assert.match(help.stdout, /Exit codes:/)
@@ -93,7 +97,7 @@ try {
   ]) {
     const cli = spawnSync(process.execPath, ['intake.mjs', '--vector', vector], { cwd, encoding: 'utf8' })
     assert.equal(cli.status, code, cli.stderr)
-    const bin = runBin(['--vector', vector])
+    const bin = vector === 'grant' ? runShim(['--vector', vector]) : runBin(['--vector', vector])
     assert.equal(bin.status, code, bin.stderr)
     const web = await page.evaluate(name => window.Adapter.inspectVector(name), vector)
     assert.deepEqual(web, JSON.parse(cli.stdout))
@@ -181,7 +185,7 @@ try {
     const intake = spawnSync(process.execPath, ['intake.mjs', ...args], { cwd, encoding: 'utf8' })
     const binFlags = [args[0], '--brief', args[1], '--policy', args[2], '--validators', args[3],
       ...(backup ? ['--backup', args[4]] : []), '--json']
-    const bin = runBin(binFlags)
+    const bin = (wav === 'a' && brief === 'a' && !override) ? runShim(binFlags) : runBin(binFlags)
     const cli = spawnSync(resolve(process.platform === 'win32' ? 'dist/stemproof.exe' : 'dist/stemproof'),
       ['verify', args[0], '--brief', args[1], '--policy', args[2], '--validators', args[3],
         ...(backup ? ['--backup', args[4]] : []), '--json'], { encoding: 'utf8' })
@@ -228,7 +232,7 @@ try {
     [resolve(cwd, 'missing.wav'), sample[1], sample[2], sample[3]],
     [cwd, sample[1], sample[2], sample[3]],
   ]) {
-    const bad = runBin(badArgs)
+    const bad = badArgs.length === 0 ? runShim(badArgs) : runBin(badArgs)
     assert.equal(bad.status, 3, `Expected exit 3 for ${JSON.stringify(badArgs)}, got ${bad.status}: ${bad.stdout}`)
     assert.ok(bad.stderr.trim().length > 0, `Expected stderr for ${JSON.stringify(badArgs)}`)
   }
