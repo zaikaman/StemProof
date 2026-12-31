@@ -158,7 +158,7 @@ test('redacted Studio export proves a certified Testnet payment in the offline v
   await brief.setInputFiles('fixtures/orbit/compliance/spring.txt')
   await expect(panel).toContainText('ZK_PROOF_MATCH')
   await expect(panel).toContainText('Permitted uses and edits')
-  await expect(panel).toContainText('6498833')
+  await expect(panel).toContainText('6536690')
   await expect(panel).not.toContainText(/Northstar|Summer Launch|Authorized for|12300000/)
   await button('Clear files').click()
   await expect(panel.getByRole('status')).toHaveCount(0)

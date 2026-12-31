@@ -10,15 +10,15 @@ Run `pnpm build`, then `pnpm exec playwright test pq-hybrid.spec.ts` and `pnpm e
 
 ## Verified Testnet transactions
 
-Unified checkout [`CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD`](https://stellar.expert/explorer/testnet/contract/CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD) (disposable Testnet accounts, `2026-12-30`):
+Unified checkout [`CC4NM2E74CT7I7IJDOL4G2AP3VG2P53AA5W5ZH55Y5GUVCQXEMKQGFUD`](https://stellar.expert/explorer/testnet/contract/CC4NM2E74CT7I7IJDOL4G2AP3VG2P53AA5W5ZH55Y5GUVCQXEMKQGFUD) (disposable Testnet accounts, `2026-12-31`):
 
-- **`register_pq_key` (slot 0):** ledger `6521045`, tx [`80aa8124…`](https://stellar.expert/explorer/testnet/tx/80aa8124e3420225f5ce843ce2a253e5ff7b0a7e1fceebd91338aa02f8d28708), fee `302,780` stroops (`ML-DSA-44` key ID `adb878b02ea83c44b88ec2efb97a9f4f97afc22c40bac99e75de9351e4637c67`, `get_pq_key` readback matched all 1,312 bytes).
-- **Hybrid `checkout_v4` (2 payouts, `4.0000000 XLM` total):** ledger `6521046`, tx [`e7831cf6…`](https://stellar.expert/explorer/testnet/tx/e7831cf6968a4b5f7e8d1ad86b05d2a829564b8c5688d22793a4ed3d3e4b1cff), fee `99,949` stroops. Slot 0 verifies against on-chain `register_pq_key` (`2 XLM` to `GBZVFXGH…`); slot 1 uses `inline_pq_keys[0]` (key ID `fefdb98e…`) + SEP-53 `wallet_pq_binding_sig` and atomically creates unfunded CAP-73 musician `GBP6D6MV…` (`2 XLM`).
+- **`register_pq_key` (slot 0):** ledger `6536699`, tx [`a79c305a…`](https://stellar.expert/explorer/testnet/tx/a79c305af853552c864b41fec0c4543ea73819502caa12f1fa32cad1f0584232), fee `325,385` stroops (`ML-DSA-44` key ID `0294d479f6417929781c823b95c5d8fca637e718f6fe88204e9c1cf3f3f6c101`, `get_pq_key` readback matched all 1,312 bytes).
+- **Hybrid `checkout_v4` (2 payouts, `4.0000000 XLM` total):** ledger `6536700`, tx [`3bea1880…`](https://stellar.expert/explorer/testnet/tx/3bea188065701fe4a6d5f06f4b445ce48429bdc239750115f023234506d72e08), fee `104,676` stroops. Slot 0 verifies against on-chain `register_pq_key` (`2 XLM` to `GBE2ZZIA…`); slot 1 uses `inline_pq_keys[0]` (key ID `d064ae25…`) + SEP-53 `wallet_pq_binding_sig` and atomically creates unfunded CAP-73 musician `GDSH3Q5N…` (`2 XLM`).
 - **Prior `v4-pq` rehearsal (`CC7FIAXY…`):** `register_pq_key` [`7990b5e9…`](https://stellar.expert/explorer/testnet/tx/7990b5e9563a8ac36e1e0e4d8e15607e0b3814b6a36c5b54a4894afce9924a63) (ledger `6441034`) and `checkout_v4` [`d00a65a4…`](https://stellar.expert/explorer/testnet/tx/d00a65a4bcb661664cffe399ef580cac78c4b17ff4c845b4ec7f962dbfd699d6) (ledger `6441039`).
 
 ## Verification
 
-Check the wallet signature, key binding, proof of possession and ML-DSA-44 grant together. The Developers grant vector checks a disposable signature sample. The transactions above verify hybrid grants directly on `CBZMR5ON…`.
+Check the wallet signature, key binding, proof of possession and ML-DSA-44 grant together. The Developers grant vector checks a disposable signature sample. The transactions above verify hybrid grants directly on `CC4NM2E7…`.
 
 ## Run the parity checks
 

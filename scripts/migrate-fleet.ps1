@@ -13,7 +13,7 @@ $PSNativeCommandUseErrorActionPreference = $true
 if ($Plan) { $Plan = (Resolve-Path -LiteralPath $Plan).Path }
 $archive = '2b344bc74a249ac3324a8e5f7f05c99303451391'
 $prior = node --input-type=module -e "import { V4_UNIFIED_WASM } from './packages/stellar/src/deployment.ts'; console.log(V4_UNIFIED_WASM)"
-$target = '10f195e8c6050686e5663dd9252233fe222f93bdc3f013a6388a1d74e7c1b0bd'
+$target = '22819fa7df09f8fc12b19f9c1c1d77e799637188dd3000bdd7642bda97e3dbab'
 $originalPath = $env:PATH
 $originalTarget = $env:CARGO_TARGET_DIR
 $offline = $env:CARGO_NET_OFFLINE
@@ -37,7 +37,7 @@ try {
     $env:CARGO_TARGET_DIR = "$dir/wasm-build"
     $priorOut = 'target/fleet-prior'
     $nextOut = 'target/fleet-next'
-    stellar contract build --locked --optimize --manifest-path contracts/arrangement/Cargo.toml --features plonk --out-dir $priorOut
+    stellar contract build --locked --optimize --manifest-path contracts/arrangement/Cargo.toml --features plonk --meta "source_repo=github:zaikaman/StemProof" --out-dir $priorOut
     if ((Get-FileHash "$priorOut/stemproof_arrangement_checkout.wasm").Hash -ne $prior) { throw "Unreviewed WASM in $priorOut" }
     New-Item -ItemType Directory -Force $nextOut | Out-Null
     node --input-type=module -e "import { readFileSync, writeFileSync } from 'node:fs'; const prior = readFileSync(process.argv[1]); const name = Buffer.from('stemproof_upgrade_rev'), val = Buffer.from('v4-next'); const body = Buffer.concat([Buffer.from([name.length]), name, val]); writeFileSync(process.argv[2], Buffer.concat([prior, Buffer.from([0, body.length]), body]));" "$priorOut/stemproof_arrangement_checkout.wasm" "$nextOut/stemproof_arrangement_checkout.wasm"

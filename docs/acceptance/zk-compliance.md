@@ -18,7 +18,7 @@ $trust = @('--policy','fixtures/trust/v4-policy.json','--validators','fixtures/t
 ./dist/stemproof.exe verify-compliance "$evidence/spring.stpf" --brief "$evidence/winter.txt" @trust
 ```
 
-Expect two matches followed by an intentional nonzero exit for the wrong brief. The Spring ledger is 6498833 and Winter is 6498824. [Inspect both transactions](../release/transactions.md).
+Expect two matches followed by an intentional nonzero exit for the wrong brief. The Spring ledger is 6536690 and Winter is 6536683. [Inspect both transactions](../release/transactions.md).
 
 ## What the reviewer learns
 

@@ -319,7 +319,7 @@ mod tests {
         };
         let native = parse("CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC");
         let usdc = parse(TESTNET_USDC_SAC);
-        let custom = parse("CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD");
+        let custom = parse("CC4NM2E74CT7I7IJDOL4G2AP3VG2P53AA5W5ZH55Y5GUVCQXEMKQGFUD");
 
         assert_eq!(
             known_asset_symbol(&testnet_id, native, native).as_deref(),

@@ -207,6 +207,12 @@ describe('PDF report', () => {
     expect(needsEscaping('A', new Set())).toBe(true)
 
     expect([...lines('abcdef', false, 2)]).toEqual(['ab', 'cd', 'ef'])
+    expect([...lines('Private licensed WAV or listening WAV with private evidence backup, embedded claims', false, 75)]).toEqual([
+      'Private licensed WAV or listening WAV with private evidence backup,',
+      'embedded claims',
+    ])
+    expect([...lines('ab cd', false, 2)]).toEqual(['ab', 'cd'])
+    expect([...lines(' leading', false, 4)]).toEqual([' lea', 'ding'])
     expect([...lines('', false, 2)]).toEqual([])
     expect([...lines('A\n', true, 12)]).toEqual(['U+0041', 'U+000A'])
     const wrapped = [...lines('A\u{1f600}B', true, 10)]

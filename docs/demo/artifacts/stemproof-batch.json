@@ -1,7 +1,7 @@
 {
   "schema": "stemproof/batch/1",
   "missingEditions": [],
-  "exportedAt": "2026-12-31T07:35:35.163Z",
+  "exportedAt": "2026-12-31T09:01:20.257Z",
   "total": 4,
   "eligible": 2,
   "deliverable": 2,
@@ -20,22 +20,22 @@
           "asset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
           "assetSymbol": "XLM",
           "backupUsed": false,
-          "campaignId": "4b622f017fc3f9307435f065216e0ec33028769fc5753728666a89f3883138ba",
-          "editionDigest": "0ff3522373a46c59435b8d79af38ff517a26967abcc773720bee21adb34536b8",
-          "ledger": 6498893,
+          "campaignId": "00178931fd906b60557d9a665bd714c6c5884e01e998349d9b026bf9de35c786",
+          "editionDigest": "b3c71549ac4605586f97e2d8ec6f9f4d31304a57696a1fe65732c24e8e2772d8",
+          "ledger": 6536660,
           "masterDigest": "59801db5d1d9736dc1e150d0d7d022ee74ae6fee6976ee3fc35b18ed76f5103d",
           "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-          "orderDigest": "9eead80bf804bcfe3f0c3c4a3baa187e1483ca366f852e53ee2066ca7466c3d5",
+          "orderDigest": "5c2c26b193375823953fa976541e6465040a818033335ba53c1641d6be445216",
           "payeeMuxIds": [
             null,
             null,
             null
           ],
-          "policyDate": "1798517521",
-          "policyHash": "8857dd91a51f5bb5f3d3de3bb28fe792bacfa23df23ac75fb4f818ff40b6bb1d",
-          "policyId": "a4a86fcab847c94215afad5f512f67c7601a86d5b26a2e4db71b344626d1a49e",
-          "purchasedAt": "1798518126",
-          "recipientId": "c93c5453c5ce0b7f38be2ea2c19febb4b5d0443a20535bf26208c7fbb8e6ae9f",
+          "policyDate": "1798707226",
+          "policyHash": "cce63173a897d5ffd0473e1381f35143a9a8ab415bfcd698ac1df69303e18c0e",
+          "policyId": "5834a5752f9dd0741bc7df35f58660220991e4fd2e52cd57394f3766fedcf8a0",
+          "purchasedAt": "1798706962",
+          "recipientId": "4b441d9a6ef1a710a1dc02fea6b21571b058ccf3044c15056a71f726a4d55fc5",
           "transfers": [
             {
               "payee": "GDDIOI6U2EYQJX3GUDZ2DVE6ACAP3MD6FCNLABBVIHAQ5AE3OEMLQQB4",
@@ -50,8 +50,8 @@
               "stroops": "40000000"
             }
           ],
-          "txHash": "00dbcf3bd172e9c1e112bab6970b39ca57338f67445b867865cd961162e0f690",
-          "useAt": "1798604514",
+          "txHash": "9de9342233ec9dc09a0a291bacc288a8e35094d9f189e512330a93a90a4f4a62",
+          "useAt": "1798793356",
           "useCode": 1
         },
         "findings": [
@@ -101,10 +101,10 @@
             "target": "slot:2"
           },
           {
-            "actual": "356f8c00ddd906c7d5d38c4db0318f1e3f67fe8858c727e2500cdae4174451cd",
+            "actual": "4a83320d34c76f0b6ca16577718eb80b058e07667562846b5ef54617a16d822e",
             "check": "recognition",
             "detail": "Editor key matches the policy",
-            "expected": "356f8c00ddd906c7d5d38c4db0318f1e3f67fe8858c727e2500cdae4174451cd",
+            "expected": "4a83320d34c76f0b6ca16577718eb80b058e07667562846b5ef54617a16d822e",
             "reason": "PASS",
             "status": "pass",
             "target": "editor"
@@ -164,12 +164,12 @@
             "target": "package"
           },
           {
-            "actual": "0ff3522373a46c59435b8d79af38ff517a26967abcc773720bee21adb34536b8",
+            "actual": "b3c71549ac4605586f97e2d8ec6f9f4d31304a57696a1fe65732c24e8e2772d8",
             "check": "edition",
             "detail": "15s master · Approved in the supplied client specification. Later changes are unknown offline.",
             "expected": {
               "approval": "approved",
-              "editionDigest": "0ff3522373a46c59435b8d79af38ff517a26967abcc773720bee21adb34536b8",
+              "editionDigest": "b3c71549ac4605586f97e2d8ec6f9f4d31304a57696a1fe65732c24e8e2772d8",
               "frames": 720000,
               "label": "15s master"
             },
@@ -196,22 +196,22 @@
           "asset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
           "assetSymbol": "XLM",
           "backupUsed": false,
-          "campaignId": "4b622f017fc3f9307435f065216e0ec33028769fc5753728666a89f3883138ba",
-          "editionDigest": "206e3418faf94cf7074b62c0d060b5b3312f3d10b869c5d9e4f7dfa22e60ea12",
-          "ledger": 6498893,
+          "campaignId": "00178931fd906b60557d9a665bd714c6c5884e01e998349d9b026bf9de35c786",
+          "editionDigest": "e304f6a0c045cc9dce72495c31e5b0c294fc2db55e80210ddc0802fe0fe6969a",
+          "ledger": 6536660,
           "masterDigest": "9c821440187a9e2607a243112b29df2dc39e2bff8696fb03de89c2adde5fd80e",
           "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-          "orderDigest": "9eead80bf804bcfe3f0c3c4a3baa187e1483ca366f852e53ee2066ca7466c3d5",
+          "orderDigest": "5c2c26b193375823953fa976541e6465040a818033335ba53c1641d6be445216",
           "payeeMuxIds": [
             null,
             null,
             null
           ],
-          "policyDate": "1798517521",
-          "policyHash": "8857dd91a51f5bb5f3d3de3bb28fe792bacfa23df23ac75fb4f818ff40b6bb1d",
-          "policyId": "a4a86fcab847c94215afad5f512f67c7601a86d5b26a2e4db71b344626d1a49e",
-          "purchasedAt": "1798518126",
-          "recipientId": "c93c5453c5ce0b7f38be2ea2c19febb4b5d0443a20535bf26208c7fbb8e6ae9f",
+          "policyDate": "1798707226",
+          "policyHash": "cce63173a897d5ffd0473e1381f35143a9a8ab415bfcd698ac1df69303e18c0e",
+          "policyId": "5834a5752f9dd0741bc7df35f58660220991e4fd2e52cd57394f3766fedcf8a0",
+          "purchasedAt": "1798706962",
+          "recipientId": "4b441d9a6ef1a710a1dc02fea6b21571b058ccf3044c15056a71f726a4d55fc5",
           "transfers": [
             {
               "payee": "GDDIOI6U2EYQJX3GUDZ2DVE6ACAP3MD6FCNLABBVIHAQ5AE3OEMLQQB4",
@@ -226,8 +226,8 @@
               "stroops": "40000000"
             }
           ],
-          "txHash": "00dbcf3bd172e9c1e112bab6970b39ca57338f67445b867865cd961162e0f690",
-          "useAt": "1798604514",
+          "txHash": "9de9342233ec9dc09a0a291bacc288a8e35094d9f189e512330a93a90a4f4a62",
+          "useAt": "1798793356",
           "useCode": 1
         },
         "findings": [
@@ -277,10 +277,10 @@
             "target": "slot:2"
           },
           {
-            "actual": "356f8c00ddd906c7d5d38c4db0318f1e3f67fe8858c727e2500cdae4174451cd",
+            "actual": "4a83320d34c76f0b6ca16577718eb80b058e07667562846b5ef54617a16d822e",
             "check": "recognition",
             "detail": "Editor key matches the policy",
-            "expected": "356f8c00ddd906c7d5d38c4db0318f1e3f67fe8858c727e2500cdae4174451cd",
+            "expected": "4a83320d34c76f0b6ca16577718eb80b058e07667562846b5ef54617a16d822e",
             "reason": "PASS",
             "status": "pass",
             "target": "editor"
@@ -340,12 +340,12 @@
             "target": "package"
           },
           {
-            "actual": "206e3418faf94cf7074b62c0d060b5b3312f3d10b869c5d9e4f7dfa22e60ea12",
+            "actual": "e304f6a0c045cc9dce72495c31e5b0c294fc2db55e80210ddc0802fe0fe6969a",
             "check": "edition",
             "detail": "6s bumper · Approved in the supplied client specification. Later changes are unknown offline.",
             "expected": {
               "approval": "approved",
-              "editionDigest": "206e3418faf94cf7074b62c0d060b5b3312f3d10b869c5d9e4f7dfa22e60ea12",
+              "editionDigest": "e304f6a0c045cc9dce72495c31e5b0c294fc2db55e80210ddc0802fe0fe6969a",
               "frames": 288000,
               "label": "6s bumper"
             },
@@ -370,20 +370,20 @@
       "report": {
         "context": {
           "backupUsed": false,
-          "campaignId": "4b622f017fc3f9307435f065216e0ec33028769fc5753728666a89f3883138ba",
+          "campaignId": "00178931fd906b60557d9a665bd714c6c5884e01e998349d9b026bf9de35c786",
           "editionDigest": null,
           "ledger": null,
           "masterDigest": "59801db5d1d9736dc1e150d0d7d022ee74ae6fee6976ee3fc35b18ed76f5103d",
           "networkId": null,
           "orderDigest": null,
-          "policyDate": "1798517521",
-          "policyHash": "8857dd91a51f5bb5f3d3de3bb28fe792bacfa23df23ac75fb4f818ff40b6bb1d",
-          "policyId": "a4a86fcab847c94215afad5f512f67c7601a86d5b26a2e4db71b344626d1a49e",
+          "policyDate": "1798707226",
+          "policyHash": "cce63173a897d5ffd0473e1381f35143a9a8ab415bfcd698ac1df69303e18c0e",
+          "policyId": "5834a5752f9dd0741bc7df35f58660220991e4fd2e52cd57394f3766fedcf8a0",
           "purchasedAt": null,
-          "recipientId": "c93c5453c5ce0b7f38be2ea2c19febb4b5d0443a20535bf26208c7fbb8e6ae9f",
+          "recipientId": "4b441d9a6ef1a710a1dc02fea6b21571b058ccf3044c15056a71f726a4d55fc5",
           "transfers": null,
           "txHash": null,
-          "useAt": "1798604514",
+          "useAt": "1798793356",
           "useCode": 1
         },
         "findings": [
@@ -469,22 +469,22 @@
           "asset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
           "assetSymbol": "XLM",
           "backupUsed": false,
-          "campaignId": "4b622f017fc3f9307435f065216e0ec33028769fc5753728666a89f3883138ba",
-          "editionDigest": "d4bfbdf585ea4904ae3d7c7aa3d32c6989632c50382f1ce318d0e232e7c02616",
-          "ledger": 6498858,
+          "campaignId": "00178931fd906b60557d9a665bd714c6c5884e01e998349d9b026bf9de35c786",
+          "editionDigest": "768f264a2845d3f9eeee818954ecb39a28b886f397dd37481b17b35a46ca2e27",
+          "ledger": 6536661,
           "masterDigest": "59801db5d1d9736dc1e150d0d7d022ee74ae6fee6976ee3fc35b18ed76f5103d",
           "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-          "orderDigest": "ab188af8dbe8da805ed7b1089696520112d30b78df4fdd2ea676e7758d981afb",
+          "orderDigest": "43a15cc14b443688802663d9247b1f77458047dfd973ca489d38136e1c9ce338",
           "payeeMuxIds": [
             null,
             null,
             null
           ],
-          "policyDate": "1798517521",
-          "policyHash": "8857dd91a51f5bb5f3d3de3bb28fe792bacfa23df23ac75fb4f818ff40b6bb1d",
-          "policyId": "a4a86fcab847c94215afad5f512f67c7601a86d5b26a2e4db71b344626d1a49e",
-          "purchasedAt": "1798517951",
-          "recipientId": "c93c5453c5ce0b7f38be2ea2c19febb4b5d0443a20535bf26208c7fbb8e6ae9f",
+          "policyDate": "1798707226",
+          "policyHash": "cce63173a897d5ffd0473e1381f35143a9a8ab415bfcd698ac1df69303e18c0e",
+          "policyId": "5834a5752f9dd0741bc7df35f58660220991e4fd2e52cd57394f3766fedcf8a0",
+          "purchasedAt": "1798706967",
+          "recipientId": "4b441d9a6ef1a710a1dc02fea6b21571b058ccf3044c15056a71f726a4d55fc5",
           "transfers": [
             {
               "payee": "GDDIOI6U2EYQJX3GUDZ2DVE6ACAP3MD6FCNLABBVIHAQ5AE3OEMLQQB4",
@@ -499,8 +499,8 @@
               "stroops": "40000000"
             }
           ],
-          "txHash": "ad4adb5b3cc099762ba98d93b9d7c1dc38236084961de1ea94fe5156829d508f",
-          "useAt": "1798604514",
+          "txHash": "4e8448461d7a31cecdfada9d15bf25b19bff16cf51fb7d317826379c2f64162d",
+          "useAt": "1798793356",
           "useCode": 1
         },
         "findings": [
@@ -550,10 +550,10 @@
             "target": "slot:2"
           },
           {
-            "actual": "356f8c00ddd906c7d5d38c4db0318f1e3f67fe8858c727e2500cdae4174451cd",
+            "actual": "4a83320d34c76f0b6ca16577718eb80b058e07667562846b5ef54617a16d822e",
             "check": "recognition",
             "detail": "Editor key matches the policy",
-            "expected": "356f8c00ddd906c7d5d38c4db0318f1e3f67fe8858c727e2500cdae4174451cd",
+            "expected": "4a83320d34c76f0b6ca16577718eb80b058e07667562846b5ef54617a16d822e",
             "reason": "PASS",
             "status": "pass",
             "target": "editor"
@@ -613,19 +613,19 @@
             "target": "package"
           },
           {
-            "actual": "d4bfbdf585ea4904ae3d7c7aa3d32c6989632c50382f1ce318d0e232e7c02616",
+            "actual": "768f264a2845d3f9eeee818954ecb39a28b886f397dd37481b17b35a46ca2e27",
             "check": "edition",
             "detail": "This edition is absent from the delivery specification. Request the selected export.",
             "expected": [
               {
                 "approval": "approved",
-                "editionDigest": "0ff3522373a46c59435b8d79af38ff517a26967abcc773720bee21adb34536b8",
+                "editionDigest": "b3c71549ac4605586f97e2d8ec6f9f4d31304a57696a1fe65732c24e8e2772d8",
                 "frames": 720000,
                 "label": "15s master"
               },
               {
                 "approval": "approved",
-                "editionDigest": "206e3418faf94cf7074b62c0d060b5b3312f3d10b869c5d9e4f7dfa22e60ea12",
+                "editionDigest": "e304f6a0c045cc9dce72495c31e5b0c294fc2db55e80210ddc0802fe0fe6969a",
                 "frames": 288000,
                 "label": "6s bumper"
               }

@@ -42,18 +42,18 @@ test('repository docs match authoritative chain and fixture claims', () => {
 
 test('fails on drifted hash, ledger, fee, payout, PCM digest, and CI claim', () => {
   const cases = [
-    ['README hash', 'README.md', (s) => s.replace('00dbcf3bd172e9c1e112bab6970b39ca57338f67445b867865cd961162e0f690', '11dbcf3bd172e9c1e112bab6970b39ca57338f67445b867865cd961162e0f690')],
-    ['README ledger', 'README.md', (s) => s.replace('Ledger 6498893', 'Ledger 6498894')],
+    ['README hash', 'README.md', (s) => s.replace('9de9342233ec9dc09a0a291bacc288a8e35094d9f189e512330a93a90a4f4a62', '11e9342233ec9dc09a0a291bacc288a8e35094d9f189e512330a93a90a4f4a62')],
+    ['README ledger', 'README.md', (s) => s.replace('Ledger 6536660', 'Ledger 6536661')],
     ['README payout', 'README.md', (s) => s.replace('totaling 9 Testnet XLM', 'totaling 10 Testnet XLM')],
     ['README PCM digest', 'README.md', (s) => s.replace('1016e33b6f8bbb11a3b5eea8d326d5e1ec859e564aa65804f1415a08358b5ed5', '2016e33b6f8bbb11a3b5eea8d326d5e1ec859e564aa65804f1415a08358b5ed5')],
     ['README CI workflow', 'README.md', (s) => s.replace('actions/workflows/verify.yml', 'actions/workflows/missing.yml')],
-    ['DORAHACKS hash prefix', 'DORAHACKS.md', (s) => s.replace('00dbcf3bd172…', 'deadbeef0000…')],
+    ['DORAHACKS hash prefix', 'DORAHACKS.md', (s) => s.replace('9de9342233ec…', 'deadbeef0000…')],
     ['DORAHACKS payout', 'DORAHACKS.md', (s) => s.replace('**2 + 3 + 4 Testnet XLM**', '**2 + 3 + 5 Testnet XLM**')],
     ['DORAHACKS inline snippet', 'DORAHACKS.md', (s) => s.replace("2.0000000 GDDIOI", "9.0000000 GDDIOI")],
     ['DORAHACKS CI label', 'DORAHACKS.md', (s) => s.replace('[Attest Contracts]', '[Wrong Workflow]')],
-    ['transactions fee', 'docs/release/transactions.md', (s) => s.replace('| 72383 |', '| 72384 |')],
-    ['spring-trace fee', 'docs/release/spring-trace.md', (s) => s.replace('72,383 stroops', '72,384 stroops')],
-    ['deployments WASM hash', 'docs/release/deployments.md', (s) => s.replace('681f48c116fad2e592c5f945fa198bc4a134cd76abb801f2733111d0441562f6', '781f48c116fad2e592c5f945fa198bc4a134cd76abb801f2733111d0441562f6')],
+    ['transactions fee', 'docs/release/transactions.md', (s) => s.replace('| 82260 |', '| 82261 |')],
+    ['spring-trace fee', 'docs/release/spring-trace.md', (s) => s.replace('82,260 stroops', '82,261 stroops')],
+    ['deployments WASM hash', 'docs/release/deployments.md', (s) => s.replace('4ed0eae9c2c5218d32287354d61974fdc10f5713d22a454ab0ee90b7573a0ad4', '5ed0eae9c2c5218d32287354d61974fdc10f5713d22a454ab0ee90b7573a0ad4')],
   ]
   const dir = makeTempCopy()
   try {

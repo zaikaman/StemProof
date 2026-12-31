@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 const REPO_ROOT = resolve(import.meta.dirname, '..')
-const RELEASE_TAG = 'v1.2.0'
+const RELEASE_TAG = 'v1.2.1'
 const RELEASE_BASE = `https://github.com/zaikaman/StemProof/releases/download/${RELEASE_TAG}`
 
 function parseFlags(argv) {

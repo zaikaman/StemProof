@@ -1,6 +1,6 @@
 {
-  "profile": "testnet-p30-20261229-plonk",
-  "checkout": "CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD",
+  "profile": "testnet-p30-20261231-plonk",
+  "checkout": "CC4NM2E74CT7I7IJDOL4G2AP3VG2P53AA5W5ZH55Y5GUVCQXEMKQGFUD",
   "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
   "allowedAssets": [
     "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
@@ -16,15 +16,15 @@
       "GDZAF4GWOJKNVU6WO3HXGFBYULSMJPADOVHMUQPCVLXT2JD6ZASS5B7O"
     ]
   },
-  "wasmHash": "681f48c116fad2e592c5f945fa198bc4a134cd76abb801f2733111d0441562f6",
-  "ledger": 6498751,
-  "transactionHash": "e5989423f3ac7799fec21534720bd6f88572881eaae43b30c1b4b2fa8cce995b",
-  "fee": "110006",
-  "uploadTransactionHash": "f4c6b6fbe7576bbd5c5100a8f8611c757a1a62ade8866429512d14748bea8c95",
-  "uploadLedger": 6498745,
-  "uploadFee": "47982677",
+  "wasmHash": "4ed0eae9c2c5218d32287354d61974fdc10f5713d22a454ab0ee90b7573a0ad4",
+  "ledger": 6536626,
+  "transactionHash": "51a786126bf8fb4af2ba24b9915e36f6eb26bf0a26dec611fd0d2a3aef01d1ba",
+  "fee": "132344",
+  "uploadTransactionHash": "3cc3cde49b9319c759ddf0bb83aea0390c1ef387f820e1dc1b690bc67dc37c19",
+  "uploadLedger": 6536625,
+  "uploadFee": "58316775",
   "zkVkHash": "5e017f96833e0d5599f15dfac6ee6ae5597f325e30523350876dbd42681827d0",
-  "zkVkTransactionHash": "f73621b75b37c2d3543f11faf27d57abc243dd739a9125dff87598459baa5c7d",
-  "zkVkLedger": 6498772,
-  "zkVkFee": "219690"
+  "zkVkTransactionHash": "55b64c8fad9105874496ee594ece63855b7855760fd794a4af2894554f2daaf6",
+  "zkVkLedger": 6536627,
+  "zkVkFee": "264031"
 }

@@ -1,6 +1,6 @@
 # StemProof | Which mix can you send?
 
-[Play the demo](https://stemproof.vercel.app/#listen) · [Video demo](https://www.youtube.com/watch?v=44S3AZdOjFk) · [Public source and setup](https://github.com/zaikaman/StemProof#how-to-run) · [Stellar Testnet checkout](https://stellar.expert/explorer/testnet/contract/CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD)
+[Play the demo](https://stemproof.vercel.app/#listen) · [Video demo](https://www.youtube.com/watch?v=44S3AZdOjFk) · [Public source and setup](https://github.com/zaikaman/StemProof#how-to-run) · [Stellar Testnet checkout](https://stellar.expert/explorer/testnet/contract/CC4NM2E74CT7I7IJDOL4G2AP3VG2P53AA5W5ZH55Y5GUVCQXEMKQGFUD) ([Stellar Lab Verified Build](https://lab.stellar.org/r/testnet/contract/CC4NM2E74CT7I7IJDOL4G2AP3VG2P53AA5W5ZH55Y5GUVCQXEMKQGFUD))
 
 A client asks for the Winter ad. The editor finds two identical 15-second mixes. Both were paid for. Sending the Spring copy would deliver the right sound under the wrong license.
 
@@ -8,21 +8,21 @@ A client asks for the Winter ad. The editor finds two identical 15-second mixes.
 
 ### Privacy cost tradeoff
 
-Real **Stellar Testnet** fees on [`CBZMR5ON…`](https://stellar.expert/explorer/testnet/contract/CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD), circuit size from `compliance.r1cs` / `plonk.zkey`, and 10-run local medians from `dist/stemproof.exe` (`verify` rebuilds the full WAV mix; `verify-compliance` verifies the `.stpf` proof without PCM).
+Real **Stellar Testnet** fees on [`CC4NM2E7…`](https://stellar.expert/explorer/testnet/contract/CC4NM2E74CT7I7IJDOL4G2AP3VG2P53AA5W5ZH55Y5GUVCQXEMKQGFUD), circuit size from `compliance.r1cs` / `plonk.zkey`, and 10-run local medians from `dist/stemproof.exe` (`verify` rebuilds the full WAV mix; `verify-compliance` verifies the `.stpf` proof without PCM).
 
 | Mode | Testnet fee | Overhead vs Spring public | Circuit gates | Offline verify (median) |
 | --- | ---: | ---: | --- | ---: |
-| Spring public (3 payouts) | 72,383 stroops | 1.00× | None | 95.7 ms |
-| Winter public (3 payouts) | 72,535 stroops | 1.00× | None | 97.4 ms |
-| Spring PLONK (1 private) | 167,547 stroops | **2.31×** (+95,164) | 10,531 PLONK (5,324 R1CS, 2^14) | 36.6 ms |
-| Winter PLONK (1 private) | 478,109 stroops | **6.61×** (+405,726) | 10,531 PLONK (5,324 R1CS, 2^14) | 36.7 ms |
+| Spring public (3 payouts) | 82,260 stroops | 1.00× | None | 101.7 ms |
+| Winter public (3 payouts) | 82,260 stroops | 1.00× | None | 100.3 ms |
+| Spring PLONK (1 private) | 177,271 stroops | **2.15×** (+95,011) | 10,531 PLONK (5,324 R1CS, 2^14) | 37.9 ms |
+| Winter PLONK (1 private) | 263,556 stroops | **3.20×** (+181,296) | 10,531 PLONK (5,324 R1CS, 2^14) | 39.3 ms |
 
 ## Try it without a wallet
 
 Open [the two masters](https://stemproof.vercel.app/#listen) in Chromium. Or run a 5-second zero-clone check with Node.js 22+ to verify both `checkout_v4` purchases and all three Testnet XLM payouts directly on Stellar Horizon:
 
 ```sh
-node --input-type=module -e "const c='000000120000000172c8f5cdbcaa1e3bd26d625443dd81685aa7a71e1323375c93443cda74a38743',m='0000000f0000000b636865636b6f75745f763400',want=['2.0000000 GDDIOI6U2EYQJX3GUDZ2DVE6ACAP3MD6FCNLABBVIHAQ5AE3OEMLQQB4','3.0000000 GDMSS53BE4LMG3SELTY2J2FOAYKKHX737COSVUUKKWOWCKEYEI2TP7KM','4.0000000 GDSCA46T5JPP5FFALEIUMDTSG4WCX7RH6U2YZ3JWGTQT3DL27VSTN6VB']; const rows=await Promise.all([['Spring (Master A)','00dbcf3bd172e9c1e112bab6970b39ca57338f67445b867865cd961162e0f690'],['Winter (Master B)','ad4adb5b3cc099762ba98d93b9d7c1dc38236084961de1ea94fe5156829d508f']].map(async([name,h])=>{const r=await fetch('https://horizon-testnet.stellar.org/transactions/'+h+'/operations',{signal:AbortSignal.timeout(10000)}); if(!r.ok) throw Error(name+' HTTP '+r.status); const op=(await r.json())._embedded.records[0],p=i=>Buffer.from(op.parameters[i].value,'base64').toString('hex'); const pay=op.asset_balance_changes.filter(x=>x.type==='transfer'&&x.asset_type==='native').map(x=>x.amount+' '+x.to).sort(); if(!op.transaction_successful||p(0)!==c||p(1)!==m||pay.join()!==want.join()) throw Error(name+' mismatch'); return name+' OK | checkout_v4 | '+op.created_at+' | '+pay.map(s=>Number(s.split(' ')[0])+' XLM -> '+s.split(' ')[1].slice(0,8)).join(', ')})); console.log(rows.join(String.fromCharCode(10)))"
+node --input-type=module -e "const c='0000001200000001b8d6689fe0a7f47d091b97c3680fdd4da7f760076ddc9fbdc74d4a8a17231503',m='0000000f0000000b636865636b6f75745f763400',want=['2.0000000 GDDIOI6U2EYQJX3GUDZ2DVE6ACAP3MD6FCNLABBVIHAQ5AE3OEMLQQB4','3.0000000 GDMSS53BE4LMG3SELTY2J2FOAYKKHX737COSVUUKKWOWCKEYEI2TP7KM','4.0000000 GDSCA46T5JPP5FFALEIUMDTSG4WCX7RH6U2YZ3JWGTQT3DL27VSTN6VB']; const rows=await Promise.all([['Spring (Master A)','9de9342233ec9dc09a0a291bacc288a8e35094d9f189e512330a93a90a4f4a62'],['Winter (Master B)','4e8448461d7a31cecdfada9d15bf25b19bff16cf51fb7d317826379c2f64162d']].map(async([name,h])=>{const r=await fetch('https://horizon-testnet.stellar.org/transactions/'+h+'/operations',{signal:AbortSignal.timeout(10000)}); if(!r.ok) throw Error(name+' HTTP '+r.status); const op=(await r.json())._embedded.records[0],p=i=>Buffer.from(op.parameters[i].value,'base64').toString('hex'); const pay=op.asset_balance_changes.filter(x=>x.type==='transfer'&&x.asset_type==='native').map(x=>x.amount+' '+x.to).sort(); if(!op.transaction_successful||p(0)!==c||p(1)!==m||pay.join()!==want.join()) throw Error(name+' mismatch'); return name+' OK | checkout_v4 | '+op.created_at+' | '+pay.map(s=>Number(s.split(' ')[0])+' XLM -> '+s.split(' ')[1].slice(0,8)).join(', ')})); console.log(rows.join(String.fromCharCode(10)))"
 ```
 
 To run the full player locally, clone [the repository](https://github.com/zaikaman/StemProof) and run `pnpm demo` with Node.js 22.18+ and pnpm 10.22.0. The demo needs no install, credentials or environment variables; on first run, `demo.mjs` fetches `browser.json.gz` from the GitHub Release (or `STEMPROOF_DEMO_URL`) and verifies its SHA-256 against `demo/SHA256SUMS`.
@@ -32,7 +32,7 @@ To run the full player locally, clone [the repository](https://github.com/zaikam
 3. Choose **Try another campaign → Northstar Winter**. Now B passes. Both payments remain valid. Download the matching PDF for the client.
 4. Change one sample in B. Audio fails while the payment still passes. Restore B. Use **Review offline** to [repeat the comparison disconnected](https://github.com/zaikaman/StemProof/blob/main/docs/demo/rehearsal.md).
 
-The player replays real project-controlled Stellar Testnet purchases from 29 December 2026. It never asks the judge to sign or spend.
+The player replays real project-controlled Stellar Testnet purchases from 31 December 2026. It never asks the judge to sign or spend.
 
 To trigger a **live** transaction without a wallet while online, open [the hosted demo](https://stemproof.vercel.app/#listen) and select **Run fresh Testnet check** on the **Listen** screen before comparing (`pnpm demo` keeps external requests blocked for offline replay). It funds a disposable in-memory keypair via Friendbot, submits a fresh three-payout `checkout_v4` order, and verifies the confirmed ledger and transfers (60-second cooldown; Testnet XLM only; key discarded after signing).
 
@@ -42,7 +42,7 @@ An explorer can show three transfers. An audio fingerprint can identify the same
 
 That distinction matters again when the client orders a shorter ad. The [six-second Spring cut](https://github.com/zaikaman/StemProof/blob/main/docs/guides/commercial-editions.md) reuses the authorized purchase. Approve just that cut in the delivery brief and the full-length master stops qualifying, even though both versions share the same payment.
 
-**CI and post-house integration.** Install the pinned [`v1.2.0` release tarball](https://github.com/zaikaman/StemProof/releases/tag/v1.2.0) (no npm account required) for the offline `stemproof-verify` CLI and copy-paste GitHub Action gate: [docs/INTEGRATE.md](https://github.com/zaikaman/StemProof/blob/main/docs/INTEGRATE.md).
+**CI and post-house integration.** Install the pinned [`v1.2.1` release tarball](https://github.com/zaikaman/StemProof/releases/tag/v1.2.1) (no npm account required) for the offline `stemproof-verify` CLI and copy-paste GitHub Action gate: [docs/INTEGRATE.md](https://github.com/zaikaman/StemProof/blob/main/docs/INTEGRATE.md).
 
 **Real-stem benchmark.** An operator-run [CC0 benchmark](https://github.com/zaikaman/StemProof/blob/main/docs/acceptance/real-stems-benchmark.md) tests 12 third-party CC0 recordings, 104 unsettled CC0 + 25 historical Testnet matrix rows (exact CLI/WASM parity), and offline Chromium batch checks (7.05–7.40 files/s), showing that re-encoding strips embedded `stpf` chunks unless the `.stpf` sidecar travels alongside the WAV.
 
@@ -65,7 +65,7 @@ Committed outputs generated directly by the offline verifier (`dist/verifier.htm
 | Passing client review PDF (Master A vs Spring) | `PASS` (`0` failed), `PCM_MATCH`, `PERMISSIONS_MATCH`, `TRANSFERS_MATCH` | [PDF](https://github.com/zaikaman/StemProof/blob/main/docs/demo/artifacts/northstar-spring-master-a-pass.pdf) · [PNG preview](https://github.com/zaikaman/StemProof/blob/main/docs/demo/artifacts/northstar-spring-master-a-pass.png) |
 | Failing client review PDF (Master B vs Spring) | `FAIL` (`3` failed): same PCM digest, `CAMPAIGN_MISMATCH`, settlement still `TRANSFERS_MATCH` | [PDF](https://github.com/zaikaman/StemProof/blob/main/docs/demo/artifacts/northstar-spring-master-b-fail.pdf) · [PNG preview](https://github.com/zaikaman/StemProof/blob/main/docs/demo/artifacts/northstar-spring-master-b-fail.png) |
 | Multi-cut batch report (`stemproof/batch/1` + `stemproof/brief/2`) | `total: 4`, `eligible: 2`, `deliverable: 2` (`15s-master.wav` Yes, `6s-bumper.wav` Yes, `stripped-copy.wav` Review/`EVIDENCE_MISSING`, `wrong-campaign-copy.wav` No/`CAMPAIGN_MISMATCH`) | [`stemproof-batch.json`](https://github.com/zaikaman/StemProof/blob/main/docs/demo/artifacts/stemproof-batch.json) · [`delivery-brief.json`](https://github.com/zaikaman/StemProof/blob/main/docs/demo/artifacts/delivery-brief.json) |
-| Studio cue-sheet JSON (`music-cues.json`) | Tracks `0`–`2` (`drums`/Maya, `bass`/Leo, `keys`/Ari), `durationFrames: 720000` (`00:15.000`), `start: 0`, per-track `termsDigest`/`agreementDigest`, `orderId`, `purchase.transaction` (`00dbcf3bd172...`) | [`music-cues.json`](https://github.com/zaikaman/StemProof/blob/main/docs/demo/artifacts/music-cues.json) |
+| Studio cue-sheet JSON (`music-cues.json`) | Tracks `0`–`2` (`drums`/Maya, `bass`/Leo, `keys`/Ari), `durationFrames: 720000` (`00:15.000`), `start: 0`, per-track `termsDigest`/`agreementDigest`, `orderId`, `purchase.transaction` (`9de9342233ec...`) | [`music-cues.json`](https://github.com/zaikaman/StemProof/blob/main/docs/demo/artifacts/music-cues.json) |
 
 | Master A vs Northstar Spring (`PASS`) | Master B vs Northstar Spring (`FAIL`) |
 | --- | --- |
@@ -79,25 +79,25 @@ Committed outputs generated directly by the offline verifier (`dist/verifier.htm
 
 ## Verify on Stellar Testnet
 
-Checkout contract · [CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD](https://stellar.expert/explorer/testnet/contract/CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD)
+Checkout contract · [CC4NM2E74CT7I7IJDOL4G2AP3VG2P53AA5W5ZH55Y5GUVCQXEMKQGFUD](https://stellar.expert/explorer/testnet/contract/CC4NM2E74CT7I7IJDOL4G2AP3VG2P53AA5W5ZH55Y5GUVCQXEMKQGFUD) ([Stellar Lab Verified Build](https://lab.stellar.org/r/testnet/contract/CC4NM2E74CT7I7IJDOL4G2AP3VG2P53AA5W5ZH55Y5GUVCQXEMKQGFUD))
 
 | Evidence | Contract | Stellar Expert | What to compare |
 | --- | --- | --- | --- |
-| Master A · Spring | `CBZMR5ON…` | [00dbcf3bd172…](https://stellar.expert/explorer/testnet/tx/00dbcf3bd172e9c1e112bab6970b39ca57338f67445b867865cd961162e0f690) | [Three payouts](https://github.com/zaikaman/StemProof/blob/main/docs/release/spring-trace.md), `72,383` stroops (ledger `6498893`) |
-| Master B · Winter | `CBZMR5ON…` | [ad4adb5b3cc0…](https://stellar.expert/explorer/testnet/tx/ad4adb5b3cc099762ba98d93b9d7c1dc38236084961de1ea94fe5156829d508f) | Same audio samples, separate order, `72,535` stroops (ledger `6498858`) |
-| Spring private license (PLONK) | `CBZMR5ON…` | [e138aa30a819…](https://stellar.expert/explorer/testnet/tx/e138aa30a8191796eb04e52560f89fa488f56c086d26cd81527f913bbc53d805) | [PLONK receipt and brief](https://github.com/zaikaman/StemProof/blob/main/docs/acceptance/zk-compliance.md), `167,547` stroops (ledger `6498833`) |
-| Winter private license (PLONK) | `CBZMR5ON…` | [a43e9fa10def…](https://stellar.expert/explorer/testnet/tx/a43e9fa10def3d282a166e96ef0879e642ce25fb271b521edff051cbc9623ef9) | Second payment and brief commitment, `478,109` stroops (ledger `6498824`) |
-| CAP-71 · Passkey smart account | `CBZMR5ON…` | [62f4a66d70ad…](https://stellar.expert/explorer/testnet/tx/62f4a66d70add02dd92965a5b71e8da87f43e42d31a4d60fe4bc132e28ffef7d) | [`CASYWBF5…`](https://stellar.expert/explorer/testnet/contract/CASYWBF5PCZOG6IABSOILZEUUASAXCKASEPQEWC66RYKSTG6QOFYBC4W) (`5 XLM` cap, allowlisted) spent `2 XLM`, `98,491` stroops (ledger `6521035`); over-cap rejected |
+| Master A · Spring | `CC4NM2E7…` | [9de9342233ec…](https://stellar.expert/explorer/testnet/tx/9de9342233ec9dc09a0a291bacc288a8e35094d9f189e512330a93a90a4f4a62) | [Three payouts](https://github.com/zaikaman/StemProof/blob/main/docs/release/spring-trace.md), `82,260` stroops (ledger `6536660`) |
+| Master B · Winter | `CC4NM2E7…` | [4e8448461d7a…](https://stellar.expert/explorer/testnet/tx/4e8448461d7a31cecdfada9d15bf25b19bff16cf51fb7d317826379c2f64162d) | Same audio samples, separate order, `82,260` stroops (ledger `6536661`) |
+| Spring private license (PLONK) | `CC4NM2E7…` | [5cdb5f780254…](https://stellar.expert/explorer/testnet/tx/5cdb5f780254dcde113164c3666d15e2b85796959edb9ef814a25d2fc0a8cd12) | [PLONK receipt and brief](https://github.com/zaikaman/StemProof/blob/main/docs/acceptance/zk-compliance.md), `177,271` stroops (ledger `6536690`) |
+| Winter private license (PLONK) | `CC4NM2E7…` | [8a7b11ff19df…](https://stellar.expert/explorer/testnet/tx/8a7b11ff19dfaf7f147905607b3de62ceeefc72c7bea0674cfadd42a599b1ca3) | Second payment and brief commitment, `263,556` stroops (ledger `6536683`) |
+| CAP-71 · Passkey smart account | `CC4NM2E7…` | [a9fb0f4a8cb0…](https://stellar.expert/explorer/testnet/tx/a9fb0f4a8cb0b8a7650cd292bf6eba9df0594c52ea0b92df4e91ed7e4b9b5c92) | [`CBFMH2VE…`](https://stellar.expert/explorer/testnet/contract/CBFMH2VE3HYRRJBFYIMKPIF4MKQPOWP6VYVE2VPYNA55TQYBDSEF7R2J) (`5 XLM` cap, allowlisted) spent `2 XLM`, `105,695` stroops (ledger `6536671`); over-cap rejected |
 | CAP-84 · Muxed USDC split | `CD4T5LJ…` | [9e96296c22f7…](https://stellar.expert/explorer/testnet/tx/9e96296c22f79d90b21483af2fc980a9744909ce56677b54ad54939af83cc028) | 3 × `0.0010000 USDC` to mux IDs `70001`–`70003`, `146,192` stroops (ledger `6447218`, [`v4-assets`](https://github.com/zaikaman/StemProof/blob/main/fixtures/receipts/usdc/order.json)) |
-| CAP-87 · Hybrid Ed25519 + ML-DSA-44 | `CBZMR5ON…` | [e7831cf6968a…](https://stellar.expert/explorer/testnet/tx/e7831cf6968a4b5f7e8d1ad86b05d2a829564b8c5688d22793a4ed3d3e4b1cff) | 2 × `2 XLM`: [`register_pq_key`](https://stellar.expert/explorer/testnet/tx/80aa8124e3420225f5ce843ce2a253e5ff7b0a7e1fceebd91338aa02f8d28708) + inline CAP-73 fallback, `99,949` stroops (ledger `6521046`) |
+| CAP-87 · Hybrid Ed25519 + ML-DSA-44 | `CC4NM2E7…` | [3bea18806570…](https://stellar.expert/explorer/testnet/tx/3bea188065701fe4a6d5f06f4b445ce48429bdc239750115f023234506d72e08) | 2 × `2 XLM`: [`register_pq_key`](https://stellar.expert/explorer/testnet/tx/a79c305af853552c864b41fec0c4543ea73819502caa12f1fa32cad1f0584232) + inline CAP-73 fallback, `104,676` stroops (ledger `6536700`) |
 
 Run `pnpm verify:testnet --hosted` for read-only checks of the deployed code, registered key, all 13 transactions and hosted services. [Full hashes and fees](https://github.com/zaikaman/StemProof/blob/main/docs/release/transactions.md) · [Build and test instructions](https://github.com/zaikaman/StemProof/blob/main/docs/release/testing.md) · [CI](https://github.com/zaikaman/StemProof/actions/workflows/verify.yml) · [Attest Contracts](https://github.com/zaikaman/StemProof/actions/workflows/attest-contracts.yml)
 
-Verify the deployed contract bytecode against GitHub-signed build provenance ([`Attest Contracts` run `52929397139`](https://github.com/zaikaman/StemProof/actions/runs/52929397139); [SEP-55 upgrade status](https://github.com/zaikaman/StemProof/blob/main/docs/release/deployments.md#verified-build-provenance)):
+Verify the deployed contract bytecode against GitHub-signed build provenance ([`Attest Contracts` run `52929397139`](https://github.com/zaikaman/StemProof/actions/runs/52929397139); [SEP-55 verified build provenance](https://github.com/zaikaman/StemProof/blob/main/docs/release/deployments.md#verified-build-provenance)):
 
 ```sh
-stellar contract fetch --id CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD --network testnet --out-file cbzmr5on.wasm
-gh attestation verify cbzmr5on.wasm --repo zaikaman/StemProof
+stellar contract fetch --id CC4NM2E74CT7I7IJDOL4G2AP3VG2P53AA5W5ZH55Y5GUVCQXEMKQGFUD --network testnet --out-file cc4nm2e7.wasm
+gh attestation verify cc4nm2e7.wasm --repo zaikaman/StemProof
 ```
 
 ## Extended workflows

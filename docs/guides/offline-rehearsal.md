@@ -21,7 +21,7 @@ $winter = 'fixtures/orbit/briefs/b.json'
 
 | File and brief | Expected result | What to inspect |
 | --- | --- | --- |
-| A, Spring | Pass | Three matched transfers at ledger 6498893 |
+| A, Spring | Pass | Three matched transfers at ledger 6536660 |
 | B, Spring | Fail | `CAMPAIGN_MISMATCH` and successful settlement |
 | B, Winter | Pass | Same audio digest as A and a distinct transaction |
 | Recut, Spring | Pass | Six seconds under the same Spring purchase |

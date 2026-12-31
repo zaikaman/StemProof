@@ -106,7 +106,7 @@ jobs:
             Get-ChildItem $extractDir -Filter stellar.exe -File -Recurse | Select-Object -First 1 | Copy-Item -Destination $tools -Force
           }
 
-      - name: Build pinned and SEP-55 source-tagged v4 contracts
+      - name: Build SEP-55 source-tagged v4 contract
         id: build
         env:
           CARGO_NET_OFFLINE: 'true'
@@ -120,9 +120,7 @@ jobs:
           if ($dirty) { throw "Contract build modified tracked files: $dirty" }
           $record = Get-Content fixtures/trust/v4-deployment.json -Raw | ConvertFrom-Json
           $deployedPath = 'target/v4/stemproof_arrangement_checkout.wasm'
-          $verifiedPath = 'target/v4-verified/stemproof_arrangement_checkout.wasm'
           $deployedHash = (Get-FileHash -LiteralPath $deployedPath -Algorithm SHA256).Hash.ToLowerInvariant()
-          $verifiedHash = (Get-FileHash -LiteralPath $verifiedPath -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($deployedHash -cne $record.wasmHash) {
             throw "Deployed v4 WASM hash $deployedHash != v4-deployment.json $($record.wasmHash)"
           }
@@ -145,34 +143,21 @@ jobs:
               path = $deployedPath
               bytes = (Get-Item -LiteralPath $deployedPath).Length
               sha256 = $deployedHash
-              sourceRepoMeta = $null
-            }
-            verifiedBuild = [ordered]@{
-              path = $verifiedPath
-              bytes = (Get-Item -LiteralPath $verifiedPath).Length
-              sha256 = $verifiedHash
               sourceRepoMeta = $env:SOURCE_REPO
             }
           } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath dist/provenance/contract-provenance.json -Encoding utf8NoBOM
           "DEPLOYED_HASH=$deployedHash" >> $env:GITHUB_OUTPUT
-          "VERIFIED_HASH=$verifiedHash" >> $env:GITHUB_OUTPUT
           "CONTRACT_ID=$($record.checkout)" >> $env:GITHUB_OUTPUT
 
-      # Attest each WASM in its own step so subject[0].digest.sha256 matches
-      # the artifact directly (required by Stellar Lab SEP-55 verification).
-      - name: Attest deployed CBZMR5ON v4 contract WASM
+      # Attest the single deployed WASM in its own step so subject[0].digest.sha256
+      # matches the artifact directly (required by Stellar Lab SEP-55 verification).
+      - name: Attest SEP-55 deployed v4 contract WASM
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: target/v4/stemproof_arrangement_checkout.wasm
-          subject-name: stemproof_arrangement_checkout.wasm
-
-      - name: Attest SEP-55 source_repo v4 upgrade candidate WASM
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: target/v4-verified/stemproof_arrangement_checkout.wasm
           subject-name: stemproof_arrangement_checkout.verified.wasm
 
-      - name: Upload contract WASMs and provenance manifest
+      - name: Upload contract WASM and provenance manifest
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: stemproof-contract-provenance
@@ -181,7 +166,6 @@ jobs:
           if-no-files-found: error
           path: |
             target/v4/stemproof_arrangement_checkout.wasm
-            target/v4-verified/stemproof_arrangement_checkout.wasm
             dist/provenance/contract-provenance.json
 
       - name: Write provenance summary
@@ -189,20 +173,18 @@ jobs:
           REPO: ${{ github.repository }}
           CONTRACT_ID: ${{ steps.build.outputs.CONTRACT_ID }}
           DEPLOYED_HASH: ${{ steps.build.outputs.DEPLOYED_HASH }}
-          VERIFIED_HASH: ${{ steps.build.outputs.VERIFIED_HASH }}
         run: |
           @(
             '## Contract build provenance',
             '',
             '| Artifact | SHA-256 | `contractmetav0.source_repo` | Verification |',
             '| --- | --- | --- | --- |',
-            "| Deployed ``$($env:CONTRACT_ID)`` | ``$($env:DEPLOYED_HASH)`` | *(not embedded in deployed bytecode)* | ``gh attestation verify`` |",
-            "| SEP-55 upgrade candidate | ``$($env:VERIFIED_HASH)`` | ``github:$($env:REPO)`` | ``gh attestation verify`` + Stellar Lab SEP-55 |",
+            "| Deployed ``$($env:CONTRACT_ID)`` | ``$($env:DEPLOYED_HASH)`` | ``github:$($env:REPO)`` | ``gh attestation verify`` + Stellar Lab SEP-55 |",
             '',
             'Verify the live contract bytecode independently:',
             '',
             '```sh',
-            "stellar contract fetch --id $($env:CONTRACT_ID) --network testnet --out-file cbzmr5on.wasm",
-            "gh attestation verify cbzmr5on.wasm --repo $($env:REPO)",
+            "stellar contract fetch --id $($env:CONTRACT_ID) --network testnet --out-file $($env:CONTRACT_ID.ToLowerInvariant().Substring(0,8)).wasm",
+            "gh attestation verify $($env:CONTRACT_ID.ToLowerInvariant().Substring(0,8)).wasm --repo $($env:REPO)",
             '```'
           ) -join "`n" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8

@@ -1,15 +1,15 @@
 {
   "schema": "stemproof/policy/2",
-  "policyId": "a4a86fcab847c94215afad5f512f67c7601a86d5b26a2e4db71b344626d1a49e",
-  "issuedAt": "1798517521",
+  "policyId": "5834a5752f9dd0741bc7df35f58660220991e4fd2e52cd57394f3766fedcf8a0",
+  "issuedAt": "1798707226",
   "networkPassphrase": "Test SDF Network ; September 2015",
-  "epoch": "testnet-p30-20261229-plonk",
-  "firstLedger": 6498772,
-  "lastLedger": 6998772,
+  "epoch": "testnet-p30-20261231-plonk",
+  "firstLedger": 6536627,
+  "lastLedger": 7036627,
   "protocol": 30,
   "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
-  "checkout": "CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD",
-  "deploymentWasmHash": "681f48c116fad2e592c5f945fa198bc4a134cd76abb801f2733111d0441562f6",
+  "checkout": "CC4NM2E74CT7I7IJDOL4G2AP3VG2P53AA5W5ZH55Y5GUVCQXEMKQGFUD",
+  "deploymentWasmHash": "4ed0eae9c2c5218d32287354d61974fdc10f5713d22a454ab0ee90b7573a0ad4",
   "validatorFileSha256": "786131630c44fa78204ca057a24f6d32d01ed619de87a10f50d242174bcafecb",
   "allowedAssets": [
     "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
@@ -29,8 +29,8 @@
   ],
   "signers": [
     {
-      "participantId": "356f8c00ddd906c7d5d38c4db0318f1e3f67fe8858c727e2500cdae4174451cd",
-      "publicKey": "356f8c00ddd906c7d5d38c4db0318f1e3f67fe8858c727e2500cdae4174451cd",
+      "participantId": "4a83320d34c76f0b6ca16577718eb80b058e07667562846b5ef54617a16d822e",
+      "publicKey": "4a83320d34c76f0b6ca16577718eb80b058e07667562846b5ef54617a16d822e",
       "role": "editor",
       "displayLabel": "Northstar editor"
     },

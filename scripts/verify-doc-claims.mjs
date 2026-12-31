@@ -302,7 +302,7 @@ export function verifyDocClaims(root = DEFAULT_ROOT) {
     }
     pass(docName, `all ${hexes.length} full 64-hex hashes match authoritative records`)
 
-    // 3. Every shortened ellipsis hex prefix (e.g. `00dbcf3bd172…` or `681f48c…`).
+    // 3. Every shortened ellipsis hex prefix (e.g. `9de9342233ec…` or `4ed0eae9…`).
     const shortHexes = [...new Set([...text.matchAll(/\b([0-9a-f]{7,63})(?:…|\.{3})/g)].map((m) => m[1]))]
     for (const prefix of shortHexes) {
       if (![...truth.knownHashes].some((full) => full.startsWith(prefix))) {

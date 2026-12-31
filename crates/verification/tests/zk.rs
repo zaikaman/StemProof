@@ -97,7 +97,7 @@ fn unified_v4_policy_validates_and_rejects_untrusted_checkout_or_vk() {
     let raw = include_bytes!("../../../fixtures/trust/v4-policy.json");
     let validators = include_bytes!("../../../fixtures/trust/validators.toml");
     let parsed = read(raw, validators).unwrap();
-    assert_eq!(parsed.epoch, "testnet-p30-20261229-plonk");
+    assert_eq!(parsed.epoch, "testnet-p30-20261231-plonk");
     assert_eq!(parsed.zk_verifying_keys.len(), 1);
     assert_eq!(parsed.allowed_assets.len(), 2);
 
@@ -121,6 +121,7 @@ fn unified_v4_policy_validates_and_rejects_untrusted_checkout_or_vk() {
     let (zk, conf) = RECEIPT.split_at(SIZE);
     let payment = Section::decode(conf).unwrap();
     for checkout_id in [
+        "CC4NM2E74CT7I7IJDOL4G2AP3VG2P53AA5W5ZH55Y5GUVCQXEMKQGFUD",
         "CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD",
         "CDEJU4UDFYK4SBESCFYTURYSGH5HARGGIFQDX5VE2MCOOJ77EPWIWN6V",
     ] {

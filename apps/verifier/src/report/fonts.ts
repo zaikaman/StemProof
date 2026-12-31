@@ -29,7 +29,20 @@ export function needsEscaping(text: string, glyphs: Set<number>) {
 
 export function* lines(text: string, escaped: boolean, columns: number) {
   if (!escaped) {
-    for (let at = 0; at < text.length; at += columns) yield text.slice(at, at + columns)
+    let at = 0
+    while (at < text.length) {
+      const end = Math.min(text.length, at + columns)
+      if (end < text.length && text[end] !== ' ') {
+        const space = text.lastIndexOf(' ', end - 1)
+        if (space > at) {
+          yield text.slice(at, space)
+          at = space + 1
+          continue
+        }
+      }
+      yield text.slice(at, end)
+      at = text[end] === ' ' ? end + 1 : end
+    }
     return
   }
   let line = ''

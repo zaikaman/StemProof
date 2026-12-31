@@ -1,20 +1,20 @@
 {
   "schema": "stemproof/brief/2",
-  "campaignId": "4b622f017fc3f9307435f065216e0ec33028769fc5753728666a89f3883138ba",
-  "recipientId": "c93c5453c5ce0b7f38be2ea2c19febb4b5d0443a20535bf26208c7fbb8e6ae9f",
+  "campaignId": "00178931fd906b60557d9a665bd714c6c5884e01e998349d9b026bf9de35c786",
+  "recipientId": "4b441d9a6ef1a710a1dc02fea6b21571b058ccf3044c15056a71f726a4d55fc5",
   "label": "Northstar Spring",
   "useCode": 1,
-  "useAt": "1798604514",
+  "useAt": "1798793356",
   "editions": [
     {
       "label": "15s master",
-      "editionDigest": "0ff3522373a46c59435b8d79af38ff517a26967abcc773720bee21adb34536b8",
+      "editionDigest": "b3c71549ac4605586f97e2d8ec6f9f4d31304a57696a1fe65732c24e8e2772d8",
       "frames": 720000,
       "approval": "approved"
     },
     {
       "label": "6s bumper",
-      "editionDigest": "206e3418faf94cf7074b62c0d060b5b3312f3d10b869c5d9e4f7dfa22e60ea12",
+      "editionDigest": "e304f6a0c045cc9dce72495c31e5b0c294fc2db55e80210ddc0802fe0fe6969a",
       "frames": 288000,
       "approval": "approved"
     }

@@ -202,7 +202,7 @@ fn reject_duplicate_identities_destinations_and_keys() {
             "delegates": [],
         })
     };
-    let c1 = "CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD";
+    let c1 = "CC4NM2E74CT7I7IJDOL4G2AP3VG2P53AA5W5ZH55Y5GUVCQXEMKQGFUD";
     let c2 = "CDEJU4UDFYK4SBESCFYTURYSGH5HARGGIFQDX5VE2MCOOJ77EPWIWN6V";
     let nonzero = "11".repeat(32);
     let zero = "00".repeat(32);

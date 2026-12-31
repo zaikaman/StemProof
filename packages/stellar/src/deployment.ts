@@ -23,10 +23,12 @@ export const HISTORICAL_ARRANGEMENT = Object.freeze({
 
 export const V4_PQ_WASM = '64872179b7aec3ba3eb22dd1a23eadd9caff2d314c02d7f018b34ea199d33f00'
 export const V4_SA_WASM = '26e797af65ec1521cadd3ad3bf980a9053b0d20ce677fd898c00bd3248fe92f2'
-// Single frozen upgradeable v4 ABI (contracts/arrangement --features plonk).
+// Single frozen upgradeable v4 ABI (contracts/arrangement --features plonk,
+// built with --meta source_repo=github:zaikaman/StemProof for SEP-55 Verified Build).
 // Combines PQ hybrid, multi-asset, CAP-84 mux, smart-account payers,
 // confidential mode 1, ZK compliance mode 2 (PLONK), and CAP-85/86 upgrades.
-export const V4_UNIFIED_WASM = '681f48c116fad2e592c5f945fa198bc4a134cd76abb801f2733111d0441562f6'
+export const V4_UNIFIED_WASM = '4ed0eae9c2c5218d32287354d61974fdc10f5713d22a454ab0ee90b7573a0ad4'
+export const V4_PRE_SEP55_WASM = '681f48c116fad2e592c5f945fa198bc4a134cd76abb801f2733111d0441562f6'
 export const ZK_CONFIDENTIAL_ASSET = 'CDUIFLPIHGEYN2YUCOW6L63XELRJ5QF2IDTBYG6K4EZYE5KTWLVUP4QZ'
 export const COMPLIANCE_VK_HASH = '5e017f96833e0d5599f15dfac6ee6ae5597f325e30523350876dbd42681827d0'
 
@@ -101,16 +103,13 @@ export const HISTORICAL_COMPLIANCE = Object.freeze({
   deploymentWasmHash: '509a724bb838c30119ca5bd873ee4ac0c415411540bf82ced0ec833ff96cdf92',
 })
 
-// Single live upgradeable v4 Testnet deployment (2-of-2 Governance):
-// unifies PQ hybrid, USDC/CAP-84 mux, smart-account payers, ERC-7984 confidential
-// mode 1, ZK compliance mode 2 (pinned PLONK key), and CAP-85/86 migrate_fleet.
-export const ARRANGEMENT_V4 = Object.freeze({
+export const HISTORICAL_PLONK = Object.freeze({
   ...ARRANGEMENT_V4_PQ,
   epoch: 'testnet-p30-20261229-plonk',
   checkout: 'CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD',
-  deploymentWasmHash: V4_UNIFIED_WASM,
+  deploymentWasmHash: V4_PRE_SEP55_WASM,
   firstLedger: 6498751,
-  status: 'active',
+  status: 'recovery-only',
   multiAsset: true,
   smartAccountPayer: true,
   confidential: true,
@@ -120,6 +119,18 @@ export const ARRANGEMENT_V4 = Object.freeze({
   allowedAssets: Object.freeze([TESTNET.nativeSac, TESTNET_USDC_SAC]),
   confidentialAssets: Object.freeze([ZK_CONFIDENTIAL_ASSET]),
   zkVkHash: COMPLIANCE_VK_HASH,
+})
+
+// Single live upgradeable v4 Testnet deployment (2-of-2 Governance, SEP-55 source_repo):
+// unifies PQ hybrid, USDC/CAP-84 mux, smart-account payers, ERC-7984 confidential
+// mode 1, ZK compliance mode 2 (pinned PLONK key), and CAP-85/86 migrate_fleet.
+export const ARRANGEMENT_V4 = Object.freeze({
+  ...HISTORICAL_PLONK,
+  epoch: 'testnet-p30-20261231-plonk',
+  checkout: 'CC4NM2E74CT7I7IJDOL4G2AP3VG2P53AA5W5ZH55Y5GUVCQXEMKQGFUD',
+  deploymentWasmHash: V4_UNIFIED_WASM,
+  firstLedger: 6536626,
+  status: 'active',
 })
 
 // Keep a single active public catalog, confidential, and ZK compliance contract.
@@ -137,6 +148,7 @@ export const DEPLOYMENTS = Object.freeze([
   ARRANGEMENT_V4_SA,
   HISTORICAL_CONFIDENTIAL,
   HISTORICAL_COMPLIANCE,
+  HISTORICAL_PLONK,
   ARRANGEMENT_V4,
 ] as const)
 export type Profile = (typeof DEPLOYMENTS)[number]
