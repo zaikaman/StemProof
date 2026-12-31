@@ -248,30 +248,16 @@ jobs:
             demo/browser.json.gz
             demo/notices.zip
             demo/SHA256SUMS
-      - name: Upload Windows web artifacts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: windows-web
-          retention-days: 1
-          compression-level: 1
-          if-no-files-found: error
-          path: |
-            generated
-            dist/verifier.html
-            dist/studio-offline.html
-            apps/verifier/dist
-            apps/studio/dist
-            target/notices
 
   build-windows:
-    needs: [build-windows-cli, build-windows-demo]
+    needs: [build-windows-cli, build-windows-wasm]
     if: github.ref == 'refs/heads/main'
     runs-on: windows-2025
     defaults:
       run:
         shell: pwsh
     steps:
-      - name: Exercise Windows line endings for assembly and packaging
+      - name: Exercise Windows line endings for web build and assembly
         run: git config --global core.autocrlf true
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -287,14 +273,14 @@ jobs:
         with:
           name: windows-cli
           path: dist
-      - name: Download Windows web artifacts
+      - name: Download Windows WASM bindings
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: windows-web
-          path: .
+          name: windows-wasm
+          path: generated
       - name: Install locked pnpm dependencies
         run: pnpm install --frozen-lockfile --prefer-offline
-      - name: Assemble product, verify doc claims, and rehearse Phase 2
+      - name: Build web apps, assemble product, verify doc claims, and rehearse Phase 2
         env:
           CARGO_NET_OFFLINE: 'true'
           STEMPROOF_SKIP_CONTRACTS: '1'
@@ -321,6 +307,8 @@ jobs:
           $rehearse = Start-BgCheck 'rehearse' './scripts/rehearse-phase2.ps1 -Verifier ./dist/stemproof.exe -Trust fixtures/trust'
           $failed = @()
           try {
+            pnpm -r run build
+            node scripts/build-offline.ts --html-only
             ./scripts/build.ps1 -AssembleOnly
           } finally {
             foreach ($bg in @($docCheck, $rehearse)) {
@@ -354,7 +342,7 @@ jobs:
             apps/studio/dist
 
   build-windows-verify:
-    needs: [build-windows-cli, build-windows-demo]
+    needs: [build-windows-cli, build-windows-wasm]
     if: github.ref == 'refs/heads/main'
     runs-on: windows-2025
     defaults:
@@ -407,11 +395,11 @@ jobs:
         with:
           name: windows-cli
           path: dist
-      - name: Download Windows web artifacts
+      - name: Download Windows WASM bindings
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: windows-web
-          path: .
+          name: windows-wasm
+          path: generated
       - name: Install locked pnpm dependencies
         run: pnpm install --frozen-lockfile --prefer-offline
       - name: Ensure locked Cargo deps and build tools
@@ -452,7 +440,7 @@ jobs:
       - name: Install offline browser test runtime
         if: steps.pw-cache.outputs.cache-hit != 'true'
         run: pnpm exec playwright install --only-shell chromium
-      - name: Run lint, typecheck, licenses, parity, benchmark, and SDK checks
+      - name: Build web apps and run lint, typecheck, licenses, parity, benchmark, and SDK checks
         env:
           CARGO_NET_OFFLINE: 'true'
           STEMPROOF_SPLIT_CI: '1'
@@ -462,6 +450,8 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
+          pnpm -r run build
+          node scripts/build-offline.ts --html-only
           $licensesScript = Join-Path $env:RUNNER_TEMP 'check-licenses.ps1'
           $licensesOut = Join-Path $env:RUNNER_TEMP 'check-licenses.out.log'
           $licensesErr = Join-Path $env:RUNNER_TEMP 'check-licenses.err.log'
@@ -2042,7 +2032,7 @@ jobs:
         env:
           STEMPROOF_COVERAGE: '1'
           STEMPROOF_BROWSER_COVERAGE: '1'
-        run: ./scripts/test.ps1 -Suite browser -SkipBuild -Shard "${{ matrix.shard }}/6" -Workers 3
+        run: ./scripts/test.ps1 -Suite browser -SkipBuild -Shard "${{ matrix.shard }}/6" -Workers 4
       - name: Upload browser coverage and Playwright report
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
