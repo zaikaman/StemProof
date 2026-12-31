@@ -202,7 +202,125 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - name: Exercise Windows line endings for assembly and checks
+      - name: Exercise Windows line endings for assembly and packaging
+        run: git config --global core.autocrlf true
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - name: Cache Playwright headless shell
+        id: pw-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~\AppData\Local\ms-playwright
+          key: playwright-windows-shell-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Download Windows CLI binary
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: windows-cli
+          path: dist
+      - name: Download Windows web artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: windows-web
+          path: .
+      - name: Install locked pnpm dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline
+      - name: Install offline browser test runtime
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --only-shell chromium
+      - name: Assemble product, verify doc claims, package demo, rehearse Phase 2, and browser-check demo
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          STEMPROOF_SKIP_CONTRACTS: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $logDir = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/post-checks"
+          $origSums = (Get-Content -LiteralPath demo/SHA256SUMS -Raw).Replace("`r`n", "`n")
+          function Start-BgCheck([string]$Name, [string]$Cmd) {
+            $scriptPath = Join-Path $logDir "$Name.ps1"
+            Set-Content -LiteralPath $scriptPath -Value "`$ErrorActionPreference='Stop'`n`$PSNativeCommandUseErrorActionPreference=`$true`n$Cmd" -Encoding utf8NoBOM
+            $out = Join-Path $logDir "$Name.out.log"
+            $err = Join-Path $logDir "$Name.err.log"
+            $p = Start-Process pwsh -ArgumentList @('-NoProfile', '-File', $scriptPath) -RedirectStandardOutput $out -RedirectStandardError $err -NoNewWindow -PassThru
+            return @{ Name = $Name; Process = $p; Out = $out; Err = $err }
+          }
+          function Wait-BgCheck([hashtable]$Item) {
+            $Item.Process.WaitForExit()
+            if (Test-Path $Item.Out) { $txt = Get-Content $Item.Out -Raw; if ($txt) { Write-Host "[$($Item.Name)]`n$($txt.TrimEnd())" } }
+            if (Test-Path $Item.Err) { $etxt = Get-Content $Item.Err -Raw; if ($etxt) { [Console]::Error.WriteLine("[$($Item.Name) stderr]`n$($etxt.TrimEnd())") } }
+            if ($Item.Process.ExitCode -ne 0) { return "$($Item.Name) (exit $($Item.Process.ExitCode))" }
+            return $null
+          }
+          $docCheck = Start-BgCheck 'doc-claims' "node scripts/verify-doc-claims.mjs --check; node --test scripts/verify-doc-claims.test.mjs"
+          $rehearse = Start-BgCheck 'rehearse' './scripts/rehearse-phase2.ps1 -Verifier ./dist/stemproof.exe -Trust fixtures/trust'
+          $failed = @()
+          try {
+            ./scripts/build.ps1 -AssembleOnly
+            node scripts/package-demo.mjs
+            $newSums = (Get-Content -LiteralPath demo/SHA256SUMS -Raw).Replace("`r`n", "`n")
+            if ($newSums -cne $origSums) {
+              throw 'Packaged demo/SHA256SUMS does not match committed demo/SHA256SUMS. Refresh demo/SHA256SUMS and demo/notices.zip from build-windows.'
+            }
+            node demo.mjs -BrowserCheck -Port 5307
+          } finally {
+            foreach ($bg in @($docCheck, $rehearse)) {
+              $r = Wait-BgCheck $bg
+              if ($r) { $failed += $r }
+            }
+          }
+          if ($failed.Count) { throw "Post-build checks failed: $($failed -join ', ')" }
+
+      - name: Upload packaged demo capsule
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: stemproof-demo
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
+          path: |
+            demo/browser.json.gz
+            demo/notices.zip
+            demo/SHA256SUMS
+
+      - name: Upload verified build artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: stemproof-build
+          retention-days: 7
+          compression-level: 1
+          if-no-files-found: error
+          # The complete verifier site is already in dist/product/studio.
+          path: |
+            dist/product
+            dist/verifier.html
+            dist/studio-offline.html
+            dist/stemproof.exe
+            dist/SHA256SUMS
+            dist/integrations/verify.tgz
+            dist/integrations/intake.mjs
+            dist/integrations/cli.mjs
+            dist/integrations/SHA256SUMS
+            pnpm-lock.yaml
+            Cargo.lock
+            generated
+            apps/studio/dist
+
+  build-windows-verify:
+    needs: [build-windows-cli, build-windows-web]
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Exercise Windows line endings for verification checks
         run: git config --global core.autocrlf true
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -223,14 +341,13 @@ jobs:
         if: steps.rustup-cache.outputs.cache-hit != 'true'
         run: rustup toolchain install --no-self-update
       - name: Restore pinned build tools
-        id: tools-cache
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~\AppData\Local\StemProof\tools\bin
           key: tools-windows-stellar-30.0.1-wasm-bindgen-0.2.130-v1
-      - name: Cache Playwright headless shell
+      - name: Restore Playwright headless shell
         id: pw-cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~\AppData\Local\ms-playwright
           key: playwright-windows-shell-${{ hashFiles('pnpm-lock.yaml') }}
@@ -272,7 +389,7 @@ jobs:
       - name: Install offline browser test runtime
         if: steps.pw-cache.outputs.cache-hit != 'true'
         run: pnpm exec playwright install --only-shell chromium
-      - name: Assemble, lint, typecheck, parity, and benchmark
+      - name: Run lint, typecheck, parity, benchmark, and SDK consumer checks
         env:
           CARGO_NET_OFFLINE: 'true'
           STEMPROOF_SPLIT_CI: '1'
@@ -280,10 +397,6 @@ jobs:
           STEMPROOF_SKIP_CONTRACTS: '1'
           STEMPROOF_ASSEMBLE_ONLY: '1'
         run: node scripts/quality.mjs --windows-ci
-      - name: Verify README and DORAHACKS doc-to-chain claims
-        run: |
-          node scripts/verify-doc-claims.mjs --check
-          node --test scripts/verify-doc-claims.test.mjs
       - name: Upload Windows quality partial
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -297,78 +410,6 @@ jobs:
             dist/quality/build-manifest.json
             dist/quality/verification-matrix.json
             dist/benchmark.json
-      - name: Package demo capsule, rehearse Phase 2, and browser-check demo
-        env:
-          CARGO_NET_OFFLINE: 'true'
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $PSNativeCommandUseErrorActionPreference = $true
-          $logDir = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/post-checks"
-          $origSums = (Get-Content -LiteralPath demo/SHA256SUMS -Raw).Replace("`r`n", "`n")
-          function Start-BgCheck([string]$Name, [string]$Cmd) {
-            $scriptPath = Join-Path $logDir "$Name.ps1"
-            Set-Content -LiteralPath $scriptPath -Value "`$ErrorActionPreference='Stop'`n`$PSNativeCommandUseErrorActionPreference=`$true`n$Cmd" -Encoding utf8NoBOM
-            $out = Join-Path $logDir "$Name.out.log"
-            $err = Join-Path $logDir "$Name.err.log"
-            $p = Start-Process pwsh -ArgumentList @('-NoProfile', '-File', $scriptPath) -RedirectStandardOutput $out -RedirectStandardError $err -NoNewWindow -PassThru
-            return @{ Name = $Name; Process = $p; Out = $out; Err = $err }
-          }
-          function Wait-BgCheck([hashtable]$Item) {
-            $Item.Process.WaitForExit()
-            if (Test-Path $Item.Out) { $txt = Get-Content $Item.Out -Raw; if ($txt) { Write-Host "[$($Item.Name)]`n$($txt.TrimEnd())" } }
-            if (Test-Path $Item.Err) { $etxt = Get-Content $Item.Err -Raw; if ($etxt) { [Console]::Error.WriteLine("[$($Item.Name) stderr]`n$($etxt.TrimEnd())") } }
-            if ($Item.Process.ExitCode -ne 0) { return "$($Item.Name) (exit $($Item.Process.ExitCode))" }
-            return $null
-          }
-          $rehearse = Start-BgCheck 'rehearse' './scripts/rehearse-phase2.ps1 -Verifier ./dist/stemproof.exe -Trust fixtures/trust'
-          $failed = @()
-          try {
-            node scripts/package-demo.mjs
-            $newSums = (Get-Content -LiteralPath demo/SHA256SUMS -Raw).Replace("`r`n", "`n")
-            if ($newSums -cne $origSums) {
-              throw 'Packaged demo/SHA256SUMS does not match committed demo/SHA256SUMS. Refresh demo/SHA256SUMS and demo/notices.zip from build-windows.'
-            }
-            node demo.mjs -BrowserCheck -Port 5307
-          } finally {
-            $r = Wait-BgCheck $rehearse
-            if ($r) { $failed += $r }
-          }
-          if ($failed.Count) { throw "Post-build checks failed: $($failed -join ', ')" }
-
-      - name: Upload packaged demo capsule
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: stemproof-demo
-          retention-days: 7
-          compression-level: 0
-          if-no-files-found: error
-          path: |
-            demo/browser.json.gz
-            demo/notices.zip
-            demo/SHA256SUMS
-
-      - name: Upload verified build artifacts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: stemproof-build
-          retention-days: 7
-          compression-level: 1
-          if-no-files-found: error
-          # The complete verifier site is already in dist/product/studio.
-          path: |
-            dist/product
-            dist/verifier.html
-            dist/studio-offline.html
-            dist/stemproof.exe
-            dist/SHA256SUMS
-            dist/integrations/verify.tgz
-            dist/integrations/intake.mjs
-            dist/integrations/cli.mjs
-            dist/integrations/SHA256SUMS
-            pnpm-lock.yaml
-            Cargo.lock
-            generated
-            apps/studio/dist
 
   build-windows-contracts:
     if: github.ref == 'refs/heads/main'
@@ -2931,7 +2972,7 @@ jobs:
 
   quality-report:
     if: "!cancelled() && github.ref == 'refs/heads/main'"
-    needs: [build-windows-cli, build-windows-web, build-windows, build-windows-contracts, reproduce-cli, reproduce-wasm-only, reproduce-sdk-web, reproduce-contracts, plonk-checks, fleet-rehearsal, security, build-verifiers, build-web, rust-lint, rust-checks, rust-checks-arrangement, judge-demo, vitest, playwright, coverage-report, workspace, mutation-rust, mutation-rust-fast, mutation-ts-fast, mutation-ts, collector]
+    needs: [build-windows-cli, build-windows-web, build-windows, build-windows-verify, build-windows-contracts, reproduce-cli, reproduce-wasm-only, reproduce-sdk-web, reproduce-contracts, plonk-checks, fleet-rehearsal, security, build-verifiers, build-web, rust-lint, rust-checks, rust-checks-arrangement, judge-demo, vitest, playwright, coverage-report, workspace, mutation-rust, mutation-rust-fast, mutation-ts-fast, mutation-ts, collector]
     runs-on: ubuntu-24.04-arm
     defaults:
       run:
