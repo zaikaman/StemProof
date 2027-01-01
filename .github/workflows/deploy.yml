@@ -203,4 +203,4 @@ jobs:
               throw "Missing $name configuration."
             }
           }
-          & "$HOME/.local/share/stemproof-vercel-cli/node_modules/.bin/vercel" deploy --cwd dist/vercel --prod --yes --non-interactive --token "$env:VERCEL_TOKEN"
+          & "$HOME/.local/share/stemproof-vercel-cli/node_modules/.bin/vercel" deploy --cwd dist/vercel --prebuilt --prod --yes --non-interactive --token "$env:VERCEL_TOKEN"

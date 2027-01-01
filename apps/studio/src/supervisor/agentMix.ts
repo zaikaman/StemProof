@@ -28,10 +28,44 @@ export type AgentMix = {
   created: number
 }
 
+const pendingStems = new WeakMap<AgentFetch, Promise<AgentStem[]>>()
+
+function raceAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(signal.reason)
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason)
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(error)
+      },
+    )
+  })
+}
+
+async function fetchStems(fetcher: AgentFetch): Promise<AgentStem[]> {
+  try {
+    const res = await fetcher('/api/v4/agent-pay/library')
+    if (!res.ok) throw Error('Could not confirm prior purchases. Refresh Library before paying.')
+    return (await res.json()).stems as AgentStem[]
+  } finally {
+    pendingStems.delete(fetcher)
+  }
+}
+
 export async function loadStems(fetcher: AgentFetch, signal: AbortSignal): Promise<AgentStem[]> {
-  const res = await fetcher('/api/v4/agent-pay/library', { signal })
-  if (!res.ok) throw Error('Could not confirm prior purchases. Refresh Library before paying.')
-  return (await res.json()).stems
+  signal.throwIfAborted()
+  let pending = pendingStems.get(fetcher)
+  if (!pending) {
+    pending = fetchStems(fetcher)
+    pendingStems.set(fetcher, pending)
+  }
+  return raceAbort(pending, signal)
 }
 
 export function quoteMix(rows: Listing[], session: Session, stems: AgentStem[], smartAccount: string) {

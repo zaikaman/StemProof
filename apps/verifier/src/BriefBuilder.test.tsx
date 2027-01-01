@@ -66,6 +66,22 @@ describe('BriefBuilder', () => {
     expect(screen.getByRole('alert').textContent).toBe('Select a valid UTC use date.')
 
     const date = screen.getByLabelText('Intended use date and time (UTC)')
+    expect((date as HTMLInputElement).type).toBe('text')
+    fireEvent.change(date, { target: { value: '2030-02-31T00:00:00' } })
+    fireEvent.submit(submit.closest('form')!)
+    expect(screen.getByRole('alert').textContent).toBe('Select a valid UTC use date.')
+
+    fireEvent.change(date, { target: { value: 'not-a-date' } })
+    fireEvent.submit(submit.closest('form')!)
+    expect(screen.getByRole('alert').textContent).toBe('Enter a valid UTC date and time (YYYY-MM-DDTHH:MM:SS).')
+
+    fireEvent.change(date, { target: { value: '2030-01-01 00:00:00Z' } })
+    fireEvent.submit(submit.closest('form')!)
+    expect(mocks.utcInputToUnixSeconds).toHaveBeenCalledWith('2030-01-01T00:00:00')
+    fireEvent.click(screen.getByText('Start another brief'))
+
+    fireEvent.change(label, { target: { value: 'Autumn Launch' } })
+    fireEvent.change(client, { target: { value: 'Client' } })
     fireEvent.change(date, { target: { value: '2030-01-01T00:00' } })
     // Once issued the label and client become read-only and a hint appears.
     fireEvent.submit(submit.closest('form')!)

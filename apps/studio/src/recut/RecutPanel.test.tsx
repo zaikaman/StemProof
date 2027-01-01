@@ -85,6 +85,7 @@ vi.mock('@stemproof/ui', () => ({
     </span>
   ),
   LoadingNote: ({ label }: { label: string }) => <p role="status">{label}</p>,
+  rootHref: (hash: string) => hash,
   Spinner: () => <span data-testid="spinner" />,
   StatusBadge: ({ children }: { children?: React.ReactNode }) => <span>{children}</span>,
   IconArrowRight: () => <span />,

@@ -6,6 +6,7 @@ import type { Option, Specs } from './selection'
 type State = {
   prompt: string
   guest: string
+  availability?: 'enabled' | 'disabled' | undefined
   specs?: Specs | undefined
   date: string
   options: Option[]

@@ -161,7 +161,16 @@ const mocks = vi.hoisted(() => {
 
 vi.mock('@stemproof/ui', () => {
   const Dialog = {
-    Root: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+    Root: ({ children, open, onOpenChange }: { children: React.ReactNode; open?: boolean; onOpenChange?: (open: boolean) => void }) => (
+      <>
+        {children}
+        {open && onOpenChange && (
+          <button type="button" onClick={() => onOpenChange(false)}>
+            Close dialog
+          </button>
+        )}
+      </>
+    ),
     Portal: ({ children }: { children: React.ReactNode }) => <>{children}</>,
     Overlay: () => null,
     Content: ({ children, onCloseAutoFocus: _onCloseAutoFocus, ...props }: { children: React.ReactNode; onCloseAutoFocus?: unknown } & Record<string, unknown>) => (
@@ -458,12 +467,13 @@ Object.defineProperty(locationStub, 'hash', {
   configurable: true,
 })
 
-function renderMix(overrides: { active?: boolean; publish?: boolean; browsing?: boolean } = {}) {
+function renderMix(overrides: { active?: boolean; publish?: boolean; browsing?: boolean; showOrders?: boolean } = {}) {
   return render(
     <LicensedMix
       active={overrides.active ?? true}
       publish={overrides.publish ?? false}
       browsing={overrides.browsing ?? false}
+      {...(overrides.showOrders !== undefined ? { showOrders: overrides.showOrders } : {})}
       onProject={mocks.onProject}
       onSelection={mocks.onSelection}
     />,
@@ -1110,5 +1120,14 @@ describe('LicensedMix', () => {
     await waitFor(() => expect(screen.getByTestId('publish-form')).toBeTruthy())
     fireEvent.click(screen.getByText('Connect publisher'))
     expect(mocks.setPickerOpen).toHaveBeenCalledWith(true)
+  })
+
+  it('opens Studio orders dialog directly for the #orders route and returns to #studio on close', async () => {
+    mocks.history.mockResolvedValue([mocks.order()])
+    locationStub.hash = '#orders'
+    renderMix({ showOrders: true })
+    await waitFor(() => expect(screen.getByText('Studio orders')).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }))
+    expect(locationStub.replace).toHaveBeenCalledWith('#studio')
   })
 })

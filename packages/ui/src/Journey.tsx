@@ -1,6 +1,7 @@
 import {shortcuts} from './shortcuts'
 import { useRef, useState, type ReactNode } from 'react'
 import { IconChevronDown, IconShieldCheck, IconX } from './Icons'
+import { rootHref } from './site'
 import type { NavGroup } from './AppShell'
 
 const symbols = {
@@ -68,14 +69,15 @@ const sections: Array<{ title: string; items: Array<{ id: string; label: string;
   },
 ]
 
+const rootRoutes = new Set(['verify', 'listen', 'developers'])
+
 export function navigation(active: string): NavGroup[] {
   return sections.map((section) => ({
     title: section.title,
     items: section.items.map((item) => ({
       ...item,
       active: item.id === active,
-      href: item.id === 'developers' && document.querySelector('meta[name="stemproof-root"]')
-        ? '../#developers' : '#' + item.id,
+      href: rootRoutes.has(item.id) ? rootHref('#' + item.id) : '#' + item.id,
     })),
   }))
 }

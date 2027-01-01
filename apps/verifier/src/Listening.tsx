@@ -384,12 +384,36 @@ export function Listening() {
                     </div>
 
                     {!changed && match && (
-                      <Scenarios
-                        files={files}
-                        order={left.report.context.orderDigest}
-                        campaign={campaignNames.A}
-                        loadExtras={extrasRef.current ? () => extrasRef.current! : undefined}
-                      />
+                      campaign === 'A' ? (
+                        <Scenarios
+                          files={files}
+                          order={left.report.context.orderDigest}
+                          campaign={campaignNames.A}
+                          loadExtras={extrasRef.current ? () => extrasRef.current! : undefined}
+                        />
+                      ) : (
+                        <section className="demo-scenarios" aria-label="Delivery scenarios">
+                          <div className="demo-scenarios-head">
+                            <h3>Additional scenarios</h3>
+                            <button
+                              type="button"
+                              className="demo-scenarios-reset"
+                              onClick={() =>
+                                session.replace({
+                                  ...session.files,
+                                  [target]: files[target],
+                                  brief: files.brief,
+                                })
+                              }
+                            >
+                              Switch to {campaignNames.A}
+                            </button>
+                          </div>
+                          <p className="demo-scenarios-note room-note">
+                            Six-second cut, recipient mismatch, and stripped-evidence examples use Master A ({campaignNames.A}).
+                          </p>
+                        </section>
+                      )
                     )}
                   </div>
                   <section className="study-report" key={campaign}>

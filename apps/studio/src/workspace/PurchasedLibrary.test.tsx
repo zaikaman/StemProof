@@ -46,6 +46,7 @@ vi.mock('../wallet/WalletContext', () => ({
 vi.mock('@stemproof/ui', () => ({
   IconWallet: () => null,
   Pagination: () => null,
+  rootHref: (hash: string) => hash,
   SoundField: () => null,
   StudioHeading: ({ title, actions, children }: { title: string; actions?: React.ReactNode; children?: React.ReactNode }) => (
     <div>

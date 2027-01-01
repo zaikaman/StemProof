@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { Dialog, IconX, IconSliders, SleevePrint, utcInputToUnixSeconds } from '@stemproof/ui'
 
 interface Props {
@@ -23,6 +23,7 @@ export function BriefBuilder({ onApply, initial, existing, className = 'fc-btn f
   const [recipientId, setRecipientId] = useState('')
   const [useDate, setUseDate] = useState('')
   const [error, setError] = useState('')
+  const dateHintId = useId()
 
   function build(): { file: File; json: string } {
     if (fresh && (!label.trim() || !client.trim())) throw Error('Enter a campaign name and client.')
@@ -42,7 +43,31 @@ export function BriefBuilder({ onApply, initial, existing, className = 'fc-btn f
     if (!hex64.test(rId)) {
       throw new Error('Recipient ID must be 64 lowercase hex characters.')
     }
-    const useAt = utcInputToUnixSeconds(useDate)
+    const rawDate = useDate.trim()
+    if (!rawDate) {
+      throw new Error('Select a valid UTC use date.')
+    }
+    const dateMatch = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?Z?$/i.exec(rawDate)
+    if (!dateMatch) {
+      throw new Error('Enter a valid UTC date and time (YYYY-MM-DDTHH:MM:SS).')
+    }
+    const [, year, month, day, hour, minute, second = '00'] = dateMatch
+    const isoUtc = `${year}-${month}-${day}T${hour}:${minute}:${second}`
+    const parsedUtc = new Date(isoUtc + 'Z')
+    if (
+      !Number.isFinite(parsedUtc.valueOf()) ||
+      parsedUtc.getUTCFullYear() !== Number(year) ||
+      parsedUtc.getUTCMonth() + 1 !== Number(month) ||
+      parsedUtc.getUTCDate() !== Number(day) ||
+      parsedUtc.getUTCHours() !== Number(hour) ||
+      parsedUtc.getUTCMinutes() !== Number(minute) ||
+      parsedUtc.getUTCSeconds() !== Number(second)
+    ) {
+      throw new Error('Select a valid UTC use date.')
+    }
+    const normalizedDate =
+      rawDate === isoUtc || /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(rawDate) ? rawDate : isoUtc
+    const useAt = utcInputToUnixSeconds(normalizedDate)
     if (!useAt) {
       throw new Error('Select a valid UTC use date.')
     }
@@ -198,17 +223,25 @@ export function BriefBuilder({ onApply, initial, existing, className = 'fc-btn f
                 </label>
               </>
             )}
-            <label className="sp-field">
-              Intended use date and time (UTC)
-              <input
-                className="sp-input"
-                type="datetime-local"
-                step="1"
-                required
-                value={useDate}
-                onChange={(e) => setUseDate(e.target.value)}
-              />
-            </label>
+            <div className="flex flex-col gap-1.5">
+              <label className="sp-field">
+                Intended use date and time (UTC)
+                <input
+                  className="sp-input sp-input-mono"
+                  type="text"
+                  autoComplete="off"
+                  spellCheck={false}
+                  required
+                  placeholder="YYYY-MM-DDTHH:MM:SS"
+                  aria-describedby={dateHintId}
+                  value={useDate}
+                  onChange={(e) => setUseDate(e.target.value)}
+                />
+              </label>
+              <span id={dateHintId} className="sp-field-hint">
+                24-hour UTC format, e.g. 2030-01-01T00:00:00
+              </span>
+            </div>
             {fresh && issued && (
               <p className="sp-field-hint" role="status">
                 Keep this brief and send a copy to the producer before licensing. Start another brief for a

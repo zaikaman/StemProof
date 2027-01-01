@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { IconArrowLeft, IconArrowRight, IconCheck, IconChevronDown, IconX } from './Icons'
-import { homeHref } from './site'
+import { rootHref } from './site'
 import { StemPractice } from './StemPractice'
 import { courses, rooms, type Room, type Lesson, type TutorialScope } from './lessons'
 import type { NavItem } from './AppShell'
@@ -53,9 +53,8 @@ function currentRoom(scope: TutorialScope): Room {
 }
 
 function roomHref(room: Room) {
-  const standalone = document.querySelector('meta[name="stemproof-root"]')
-  const root = standalone && ['listen', 'verify', 'developers'].includes(room) ? homeHref : ''
-  return root + '#' + (room === 'recut' ? 'editor' : room)
+  const hash = '#' + (room === 'recut' ? 'editor' : room)
+  return ['listen', 'verify', 'developers'].includes(room) ? rootHref(hash) : hash
 }
 
 function savedStep(key: string, room: Room) {

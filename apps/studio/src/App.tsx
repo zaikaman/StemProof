@@ -15,7 +15,7 @@ const Marketplace = lazy(() => import('./marketplace/Marketplace').then((m) => (
 
 const Campaigns = lazy(() => import('./workspace/Campaigns'))
 
-type AppView = 'supervisor' | 'campaigns' | 'projects' | 'library' | 'marketplace' | 'studio' | 'publish' | 'dashboard' | 'editor'
+type AppView = 'supervisor' | 'campaigns' | 'projects' | 'library' | 'marketplace' | 'studio' | 'publish' | 'dashboard' | 'orders' | 'editor'
 
 function viewFromHash(hash: string): AppView {
   const clean = (hash.split('?')[0] ?? hash).toLowerCase()
@@ -26,6 +26,7 @@ function viewFromHash(hash: string): AppView {
   if (clean === '#marketplace') return 'marketplace'
   if (clean === '#publish') return 'publish'
   if (clean === '#dashboard') return 'dashboard'
+  if (clean === '#orders') return 'orders'
   if (clean === '#editor') return 'editor'
   return 'studio'
 }
@@ -47,7 +48,7 @@ function StudioAppShell({ scope, status, compact }: { scope: string; status: Rea
   const params = new URLSearchParams(route.split('?')[1])
   const account = params.get('wallet') || wallet?.account
   const browsing = view === 'marketplace' && params.has('browse')
-  const inStudio = view === 'supervisor' || view === 'studio' || view === 'publish'
+  const inStudio = view === 'supervisor' || view === 'studio' || view === 'publish' || view === 'orders'
   const [mounted, mount] = useState(inStudio || browsing)
   const [project, setProject] = useState<{id: string; name: string}>()
   const [recordings, setRecordings] = useState<string[]>([])
@@ -59,7 +60,7 @@ function StudioAppShell({ scope, status, compact }: { scope: string; status: Rea
     return () => window.removeEventListener('hashchange', change)
   }, [])
 
-  const activeNav = view === 'editor' ? 'studio' : view
+  const activeNav = view === 'editor' || view === 'orders' ? 'studio' : view
 
   return (
     <AppShell
@@ -74,7 +75,7 @@ function StudioAppShell({ scope, status, compact }: { scope: string; status: Rea
         {(mounted || inStudio || browsing) && <div hidden={!inStudio}>
           <Suspense fallback={<PageSkeleton variant="workspace" label="Opening mix…" />}>
             <Arrangement onProject={setProject} onSelection={setRecordings}
-              supervising={view === 'supervisor'} active={inStudio || browsing} browsing={browsing} publish={view === 'publish'} />
+              supervising={view === 'supervisor'} active={inStudio || browsing} browsing={browsing} publish={view === 'publish'} showOrders={view === 'orders'} />
           </Suspense>
         </div>}
         {view === 'editor' ? (

@@ -493,6 +493,11 @@ html.dark .demo {
   color: var(--ink);
 }
 .demo-scenarios-status:empty { display: none; }
+.demo-scenarios-note {
+  margin: 0;
+  max-width: none;
+  padding: 13px 18px;
+}
 
 @container demo (max-width: 825px) {
   .demo-receipt { display: grid; grid-template-columns: 1fr auto; }

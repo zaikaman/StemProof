@@ -6,7 +6,7 @@ import { Orders } from '../catalog/MixLicense'
 import { lazy, Suspense, useContext, useEffect, useState } from 'react'
 import { Context } from '../supervisor/state'
 const AgentLibrary = lazy(() => import('./AgentLibrary'))
-import { IconWallet, Pagination, SoundField, StudioHeading, usePagination } from '@stemproof/ui'
+import { IconWallet, Pagination, rootHref, SoundField, StudioHeading, usePagination } from '@stemproof/ui'
 import { RecoveryGuide, useWallet } from '../wallet/WalletContext'
 
 const groups = ['Licensed', 'Processing', 'Unsuccessful'] as const
@@ -130,7 +130,7 @@ export default function PurchasedLibrary({ backups, account }: { backups: boolea
           <p><span className="lib-ext-chip">.spview</span> View-key reference for confidential receipts.</p>
           <p><span className="lib-ext-chip">.spteam</span> Review policy and validators. Confirm them independently and supply the intended campaign’s <strong>brief.json</strong>.</p>
           <div className="lib-recovery-card-actions">
-            <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#verify">Open verifier</a>
+            <a className="fc-btn fc-btn-secondary fc-btn-sm" href={rootHref('#verify')}>Open verifier</a>
           </div>
         </article>
       </div>

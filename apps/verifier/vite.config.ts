@@ -42,6 +42,7 @@ const devDownloads: Plugin = {
       if (!name || !['verify.tgz','SHA256SUMS','intake.mjs','cli.mjs','browser.ts','receiver.mjs'].includes(name)) return next()
       readFile(resolve(import.meta.dirname, '../../dist/integrations', name), (error, data) => {
         if (error) return next(error)
+        if (name === 'browser.ts') response.setHeader('Content-Type', 'text/typescript; charset=utf-8')
         response.setHeader('Content-Disposition', `attachment; filename="${name}"`)
         response.end(data)
       })

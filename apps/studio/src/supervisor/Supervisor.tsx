@@ -51,6 +51,25 @@ export function Supervisor(props: Props) {
   return <Panel key={props.project?.id} {...props} />
 }
 
+const pendingCapabilities = new Map<string, Promise<string>>()
+
+async function fetchCapabilities(guest: string): Promise<string> {
+  try {
+    return await capabilities(guest, AbortSignal.timeout(15000))
+  } finally {
+    pendingCapabilities.delete(guest)
+  }
+}
+
+function requestCapabilities(guest: string): Promise<string> {
+  let pending = pendingCapabilities.get(guest)
+  if (!pending) {
+    pending = fetchCapabilities(guest)
+    pendingCapabilities.set(guest, pending)
+  }
+  return pending
+}
+
 function Panel({ project, disabled, stop, controls, offers, review, initialEscalation, initialQuarantine, initialProcurements }: Props) {
   const { scope, state, patch, send, agentPay } = useContext(Context)!
   const { wallet } = useWallet()
@@ -59,7 +78,7 @@ function Panel({ project, disabled, stop, controls, offers, review, initialEscal
   const [similar, rank] = useState<Map<string, number>>()
   const [progress, status] = useState('')
   const [error, report] = useState('')
-  const [availability, setAvailability] = useState<'unknown' | 'enabled' | 'disabled'>('unknown')
+  const [availability, setAvailability] = useState<'unknown' | 'enabled' | 'disabled'>(() => state.availability ?? 'unknown')
   const [editing, edit] = useState(false)
   const [agent, direct] = useState(false)
   const [activeSession, setActiveSession] = useState<AgentSessionRecord>()
@@ -158,19 +177,23 @@ function Panel({ project, disabled, stop, controls, offers, review, initialEscal
     (e.name === 'SupervisorDisabledError' || /AI_BASE_URL|AI_API_KEY|AI_MODEL/i.test(e.message))
   useEffect(() => {
     if (availability !== 'unknown') return
-    const controller = new AbortController()
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)])
-    void capabilities(state.guest, signal)
+    let active = true
+    void requestCapabilities(state.guest)
       .then((guest) => {
-        if (controller.signal.aborted) return
+        if (!active) return
         setAvailability('enabled')
-        if (guest && guest !== state.guest) patch({ guest })
+        patch({ availability: 'enabled', ...(guest && guest !== state.guest ? { guest } : {}) })
       })
       .catch((e) => {
-        if (controller.signal.aborted) return
-        if (isDisabledError(e)) setAvailability('disabled')
+        if (!active) return
+        if (isDisabledError(e)) {
+          setAvailability('disabled')
+          patch({ availability: 'disabled' })
+        }
       })
-    return () => controller.abort()
+    return () => {
+      active = false
+    }
   }, [availability, state.guest, patch])
   async function run(label: string, task: (signal: AbortSignal) => Promise<unknown>) {
     cancel()
@@ -186,6 +209,7 @@ function Panel({ project, disabled, stop, controls, offers, review, initialEscal
       if (!controller.signal.aborted) {
         if (isDisabledError(e)) {
           setAvailability('disabled')
+          patch({ availability: 'disabled' })
           report('')
         } else if (e instanceof HumanApprovalRequiredError) {
           setEscalation(e)
@@ -595,7 +619,7 @@ function Panel({ project, disabled, stop, controls, offers, review, initialEscal
                 <p className="sv-empty-msg" role="status">
                   Supervisor is not available right now. You can keep browsing the catalog and mixing in Studio.
                 </p>
-                <button type="button" className={button} onClick={() => { report(''); setAvailability('unknown') }}>
+                <button type="button" className={button} onClick={() => { report(''); setAvailability('unknown'); patch({ availability: undefined }) }}>
                   Check again
                 </button>
               </div>

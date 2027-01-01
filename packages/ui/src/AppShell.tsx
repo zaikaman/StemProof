@@ -2,7 +2,7 @@ import { Help } from './Journey'
 import { Tutorial, TutorialLink, useTutorial } from './Tutorial'
 import type { TutorialScope } from './lessons'
 import { createContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Mark } from './site'
+import { Mark, rootHref } from './site'
 import { useSidebarCollapsed, useTheme } from './theme'
 import { IconMenu, IconMoon, IconPanelLeft, IconSun, IconX } from './Icons'
 
@@ -106,7 +106,7 @@ export function AppShell({
           {homeHref ? (
             <a
               className="fc-brand-link"
-              href={homeHref}
+              href={homeHref === '#home' ? rootHref('#home') : homeHref}
               aria-label={homeLabel}
               onClick={() => setDrawerOpen(false)}
             >

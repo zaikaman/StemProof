@@ -67,11 +67,12 @@ const panels = {
 }
 type Panel = keyof typeof panels | 'publish' | 'review' | 'preparing' | 'delivery' | 'published'
 
-export default function LicensedMix({ supervising, active, publish, browsing, onProject, onSelection }: {
+export default function LicensedMix({ supervising, active, publish, browsing, showOrders, onProject, onSelection }: {
   active: boolean
   supervising?: boolean
   browsing: boolean
   publish: boolean
+  showOrders?: boolean
   onProject: (project: { id: string; name: string }) => void
   onSelection: (ids: string[]) => void
 }) {
@@ -109,6 +110,7 @@ export default function LicensedMix({ supervising, active, publish, browsing, on
   const procurement = active && !supervising && !publish && !browsing ? params.get('procurement') : null
   const manual = procurement === null ? null : loadManualReview(procurement)
   const requested = params.get('orders')
+  const ordersOpen = Boolean(showOrders) || requested !== null
   const renewRequested = params.get('renew') === '1' ? requested : null
   const renewRef = useRef<((order: Saved) => void) | undefined>(undefined)
   const handledRenew = useRef<string | null>(null)
@@ -129,14 +131,14 @@ export default function LicensedMix({ supervising, active, publish, browsing, on
 
   useEffect(() => {
     return () => deliveryTask.current?.abort()
-  }, [account, active, publish, browsing, requested, requestedRecording])
+  }, [account, active, publish, browsing, ordersOpen, requested, requestedRecording])
 
   useEffect(() => {
     if (active && publish) {
       trigger.current ??= publisher.current
       setPubStage('audio')
       setPanel('publish')
-    } else if (active && requested !== null) open('orders')
+    } else if (active && ordersOpen) open('orders')
     else if (active && (browsing || procurement !== null)) {
       replaceAt(undefined)
       setLocal(undefined)
@@ -151,7 +153,7 @@ export default function LicensedMix({ supervising, active, publish, browsing, on
       replaceAt(undefined)
       setLocal(undefined)
     }
-  }, [active, publish, browsing, requested, requestedRecording, supervising, procurement])
+  }, [active, publish, browsing, ordersOpen, requested, requestedRecording, supervising, procurement])
 
   const publishPage = active && publish
   const publishAlert = useRef<HTMLParagraphElement>(null)
@@ -445,7 +447,7 @@ export default function LicensedMix({ supervising, active, publish, browsing, on
                 setPanel(undefined)
                 protect('')
                 report('')
-                if (supervising || requested !== null || procurement !== null) location.replace('#studio')
+                if (supervising || ordersOpen || procurement !== null) location.replace('#studio')
                 requestAnimationFrame(() => trigger.current?.focus())
               }}
             >
@@ -707,7 +709,7 @@ export default function LicensedMix({ supervising, active, publish, browsing, on
                     setLocal(undefined)
                     report('')
                     if (browsing) location.replace('#marketplace')
-                    else if (publish || requested !== null || procurement !== null) location.replace('#studio')
+                    else if (publish || ordersOpen || procurement !== null) location.replace('#studio')
                   }
                 }}
               >

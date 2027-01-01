@@ -14,6 +14,7 @@ import {
   IconInfo,
   IconX,
   LoadingNote,
+  rootHref,
   Spinner,
   StudioHeading,
   StatusBadge,
@@ -191,7 +192,7 @@ export function RecutPanel({
                   {loadingExample && <Spinner size={13} />}
                   {loadingExample ? 'Loading example…' : 'Load example master'}
                 </button>
-                <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#listen">
+                <a className="fc-btn fc-btn-secondary fc-btn-sm" href={rootHref('#listen')}>
                   <span>Open guided demo</span>
                   <IconArrowRight size={14} />
                 </a>

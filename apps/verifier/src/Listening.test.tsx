@@ -329,6 +329,10 @@ describe('Listening', () => {
       expect.objectContaining({ brief: files.alternate, 'wav-a': files['wav-a'] }),
     )
     expect(screen.queryByRole('button', { name: /Change one sample in Master B/ })).toBeNull()
+    expect(screen.queryByTestId('scenarios')).toBeNull()
+    expect(screen.getByText('Additional scenarios')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to Northstar Spring' }))
+    expect(screen.getByTestId('scenarios')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Northstar Winter' }))
     fireEvent.click(screen.getByRole('button', { name: 'Northstar Spring' }))
 

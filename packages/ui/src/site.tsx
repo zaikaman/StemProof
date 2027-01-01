@@ -15,3 +15,10 @@ export function Mark() {
 const index = typeof location !== 'undefined' && location.protocol === 'file:' ? 'index.html' : ''
 export const studioHref = './studio/' + index
 export const homeHref = '../' + index
+
+export function rootHref(hash: string): string {
+  const normalized = hash.startsWith('#') ? hash : '#' + hash
+  return typeof document !== 'undefined' && document.querySelector('meta[name="stemproof-root"]')
+    ? homeHref + normalized
+    : normalized
+}

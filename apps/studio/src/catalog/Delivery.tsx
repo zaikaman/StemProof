@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   IconArrowLeft, IconCheck, IconChevronDown, IconDownload, IconExternalLink, IconFile,
   IconFolder, IconLayers, IconShieldCheck, Fingerprint,
-  StudioHeading, StatusBadge, purchaseFileName, purchaseReference, reviewKit, openVerifier, testnetTxUrl,
+  StudioHeading, StatusBadge, purchaseFileName, purchaseReference, reviewKit, openVerifier, rootHref, testnetTxUrl,
 } from '@stemproof/ui'
 import { paymentSummary, type PayoutWallet } from '@stemproof/stellar'
 import { Turntable } from '../timeline/Turntable'
@@ -166,7 +166,7 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio',
           {!j.proof && !j.expired && (
             <a
               className="fc-btn fc-btn-secondary sg-demo-link"
-              href="#listen"
+              href={rootHref('#listen')}
               target="_blank"
               rel="noopener noreferrer"
             >
