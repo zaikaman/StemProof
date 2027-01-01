@@ -52,13 +52,13 @@ npx stemproof-verify fixtures/orbit/masters/stripped.wav --evidence-dir "$tmp/ba
 rm -rf "$tmp"
 ```
 
-See [docs/INTEGRATE.md](docs/INTEGRATE.md) for the pinned [`v1.2.3`](https://github.com/zaikaman/StemProof/releases/tag/v1.2.3) tarball install and GitHub Action gate.
+See [docs/INTEGRATE.md](docs/INTEGRATE.md) for the pinned [`v1.2.4`](https://github.com/zaikaman/StemProof/releases/tag/v1.2.4) tarball install and GitHub Action gate.
 
 ## How to run
 
 **[Open the hosted demo](https://stemproof.vercel.app/#listen)** in desktop Chromium. No wallet, account or install required.
 
-For local replay, use **Node.js 22.18+** and **pnpm 10.22.0**. Clone while online. The demo needs no dependency install, environment variables or database; on first run, `demo.mjs` downloads the packaged capsule (`browser.json.gz`, ~72 MiB, from the [`v1.2.3` GitHub Release](https://github.com/zaikaman/StemProof/releases/tag/v1.2.3) or `STEMPROOF_DEMO_URL`) and verifies its SHA-256 against `demo/SHA256SUMS`. Subsequent runs stay offline.
+For local replay, use **Node.js 22.18+** and **pnpm 10.22.0**. Clone while online. The demo needs no dependency install, environment variables or database; on first run, `demo.mjs` downloads the packaged capsule (`browser.json.gz`, ~72 MiB, from the [`v1.2.4` GitHub Release](https://github.com/zaikaman/StemProof/releases/tag/v1.2.4) or `STEMPROOF_DEMO_URL`) and verifies its SHA-256 against `demo/SHA256SUMS`. Subsequent runs stay offline.
 
 **5-second zero-clone check** (Node.js 22+, no clone or install): verify both certified `checkout_v4` purchases and all three Testnet XLM payouts directly against Stellar Horizon.
 
@@ -287,7 +287,7 @@ A musician publishes a stem with a payout destination, price and allowed edits. 
 | Delivery | [Workspace service](apps/workspace-service) coordinates catalog access, certificate collection and private review. | [Connected setup and environment variables](docs/operations/vercel-heroku.md) · [Example configuration](.env.example) |
 | Review | The [Rust verifier](crates/verification) powers the CLI, [browser WASM](apps/verifier) and [SDK](sdk/README.md). | [Native, SDK and browser comparison](scripts/check-sdk.mjs) · [Integrate CLI](docs/INTEGRATE.md) · [Developer integration](docs/guides/developer-platform.md) |
 
-For CI or post-production intake without building from source, use the pinned [`v1.2.3` `stemproof-verify` tarball and GitHub Action gate](docs/INTEGRATE.md). Measured third-party stem results: [CC0 real-stem benchmark](docs/acceptance/real-stems-benchmark.md).
+For CI or post-production intake without building from source, use the pinned [`v1.2.4` `stemproof-verify` tarball and GitHub Action gate](docs/INTEGRATE.md). Measured third-party stem results: [CC0 real-stem benchmark](docs/acceptance/real-stems-benchmark.md).
 
 ### Verify a delivery from PowerShell
 

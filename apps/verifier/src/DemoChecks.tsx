@@ -161,7 +161,7 @@ export function DemoChecks({
       </thead>
       <tbody>
         {rows.map(([check, label]) => (
-          <tr key={check}>
+          <tr key={check} data-check={check}>
             <td>{label}</td>
             {masters.map((review, i) => {
               const status = checkStatus(review, check)

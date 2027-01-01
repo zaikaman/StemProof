@@ -287,7 +287,7 @@ export function AppShell({
           </div>
         </header>
 
-        <Tutorial tutorial={tutorial} appearance={appearance} />
+        <Tutorial tutorial={tutorial} />
         <div className="fc-scroll-area">
           <StudioTheme.Provider value={appearance}>{children}</StudioTheme.Provider>
         </div>
