@@ -465,6 +465,7 @@ test('supervisor enforces closed routes, limits, guest and owner sessions, quota
                   minBpm: null,
                   maxBpm: null,
                   key: null,
+                  asset: null,
                   maxXlm: null,
                   edits: [],
                 }),
@@ -903,6 +904,32 @@ test('R2 storage streams validated uploads, handles multipart and aborts failed 
 
     calls.length = 0
     await expect(storage.put('previews/empty.wav', new Uint8Array(0))).rejects.toThrow('Empty audio object')
+    await expect(storage.put('previews/too-big-buf.wav', new Uint8Array(previewLimit + 1))).rejects.toThrow('Audio object exceeds size limit')
+    const eight = 8 * 1024 * 1024
+    calls.length = 0
+    await storage.put('previews/exact-eight.wav', new Uint8Array(eight))
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toBeInstanceOf(PutObjectCommand)
+    calls.length = 0
+    await storage.put('previews/sixteen.wav', new Uint8Array(2 * eight))
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toBeInstanceOf(PutObjectCommand)
+    calls.length = 0
+    await storage.put('previews/buf-multi.wav', new Uint8Array(2 * eight + 10))
+    expect(calls.some((c) => c instanceof CreateMultipartUploadCommand)).toBe(true)
+    expect(calls.filter((c) => c instanceof UploadPartCommand)).toHaveLength(3)
+    const completeBuf = calls.find((c) => c instanceof CompleteMultipartUploadCommand) as CompleteMultipartUploadCommand
+    expect(completeBuf.input.MultipartUpload?.Parts?.map((p) => p.PartNumber)).toEqual([1, 2, 3])
+    calls.length = 0
+    mode = 'noUploadId'
+    await expect(storage.put('previews/buf-multi.wav', new Uint8Array(2 * eight + 10))).rejects.toThrow('Missing multipart upload ID')
+    mode = 'noETag'
+    await expect(storage.put('previews/buf-multi.wav', new Uint8Array(2 * eight + 10))).rejects.toThrow('Missing part receipt')
+    calls.length = 0
+    mode = 'partFail'
+    await expect(storage.put('previews/buf-multi.wav', new Uint8Array(2 * eight + 10))).rejects.toThrow('upload failed')
+    expect(calls.some((c) => c instanceof AbortMultipartUploadCommand)).toBe(true)
+    mode = 'ok'
     calls.length = 0
     await storage.put('previews/stream.wav', (async function* () {
       yield new Uint8Array(100)
@@ -910,7 +937,6 @@ test('R2 storage streams validated uploads, handles multipart and aborts failed 
     expect(calls[0]).toBeInstanceOf(PutObjectCommand)
 
     calls.length = 0
-    const eight = 8 * 1024 * 1024
     await storage.put('previews/multi.wav', (async function* () {
       yield new Uint8Array(eight + 10)
       yield new Uint8Array(5)

@@ -109,7 +109,7 @@ describe('PurchasedLibrary', () => {
     fireEvent.click(screen.getByText('Renew licensed1'))
     expect(location.hash).toBe('#studio?orders=licensed1&renew=1')
     fireEvent.click(screen.getByText('Check licensed1'))
-    expect(location.hash).toBe('#studio?orders=licensed1')
+    expect(location.hash).toBe('#studio?orders=licensed1&open=1')
   })
 
   it('shows query errors, backup picker and guest wallet actions', async () => {

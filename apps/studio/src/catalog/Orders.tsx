@@ -28,6 +28,7 @@ export function Orders({
     <>
       {orders.map((s) => {
         const status = orderStatus(s)
+        const isReady = s.state === 'settled' && Boolean(s.proof)
         const window = orderWindow(s)
         const windowStatus = s.state === 'settled' && window ? licenseStatus(window.from, window.until) : undefined
         const total = totalStroops(s.order.purchase.items.map((i) => i.price))
@@ -102,7 +103,7 @@ export function Orders({
                   )}
                   {s.state !== 'failed' && (
                     <button className="fc-btn fc-btn-primary fc-btn-sm" onClick={() => check(s)}>
-                      Resume delivery
+                      {isReady ? 'Open delivery' : 'Resume delivery'}
                     </button>
                   )}
                 </div>

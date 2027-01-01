@@ -5,26 +5,75 @@ import { createHash } from 'node:crypto'
 import { UploadError } from './reviewUpload.ts'
 import { validatePreview, type Metadata } from './reviewInput.ts'
 
+async function* validateReviewStream(
+  file: AsyncIterable<Uint8Array>,
+  multitrack: boolean,
+  version: Metadata['versions'][number] | undefined,
+  checksum: ReturnType<typeof createHash>,
+  onChunk?: (chunk: Uint8Array) => void,
+) {
+  const isDelivery = !version
+  const maxBytes = isDelivery ? (multitrack ? backupLimit : deliveryLimit) : previewLimit
+  let length = 0
+  const header = Buffer.alloc(44)
+  for await (const chunk of file) {
+    if (length < 44) header.set(chunk.subarray(0, 44 - length), length)
+    length += chunk.byteLength
+    if (length > maxBytes) throw new UploadError('Review file too large', 413)
+    checksum.update(chunk)
+    onChunk?.(chunk)
+    yield chunk
+  }
+  if (length <= 44) throw new UploadError('Empty recording')
+  if (!isDelivery) validatePreview(header, length, version!)
+}
+
+function assembleChunks(chunks: Uint8Array[], total: number): Buffer {
+  if (chunks.length === 1) {
+    const only = chunks[0]!
+    chunks.length = 0
+    return Buffer.isBuffer(only) ? only : Buffer.from(only.buffer, only.byteOffset, only.byteLength)
+  }
+  const combined = Buffer.concat(chunks, total)
+  chunks.length = 0
+  return combined
+}
+
 export async function storeReviewFile(storage: Storage, key: string, file: AsyncIterable<Uint8Array>,
   multitrack: boolean, version?: Metadata['versions'][number]) {
-  const isDelivery = !version
   const checksum = createHash('sha256')
-  async function* checked() {
-    let length = 0
-    const header = Buffer.alloc(44)
-    for await (const chunk of file) {
-      if (length < 44) header.set(chunk.subarray(0, 44 - length), length)
-      length += chunk.byteLength
-      if (length > (isDelivery ? (multitrack ? backupLimit : deliveryLimit) : previewLimit))
-        throw new UploadError('Review file too large', 413)
-      checksum.update(chunk)
-      yield chunk
-    }
-    if (length <= 44) throw new UploadError('Empty recording')
-    if (!isDelivery) validatePreview(header, length, version!)
-  }
-  await storage.put(key, checked())
+  await storage.put(key, validateReviewStream(file, multitrack, version, checksum))
   return checksum.digest('hex')
+}
+
+export async function storeAndReadReviewFile(
+  storage: Storage,
+  key: string,
+  file: AsyncIterable<Uint8Array>,
+  multitrack: boolean,
+  version: Metadata['versions'][number] | undefined,
+  upload: boolean,
+): Promise<{ checksum: string; bytes: Buffer }> {
+  const checksum = createHash('sha256')
+  const chunks: Uint8Array[] = []
+  let total = 0
+  const checked = validateReviewStream(file, multitrack, version, checksum, (chunk) => {
+    total += chunk.byteLength
+    chunks.push(chunk)
+  })
+  try {
+    if (upload) {
+      await storage.put(key, checked)
+    } else {
+      for await (const _chunk of checked) {
+        // Drain to validate size, header and digest while buffering for verification.
+      }
+    }
+    return { checksum: checksum.digest('hex'), bytes: assembleChunks(chunks, total) }
+  } catch (error) {
+    chunks.length = 0
+    throw error
+  }
 }
 
 // Keep the digest tombstone for 410. Failed deletes remain eligible on the next pass.

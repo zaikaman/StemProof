@@ -104,7 +104,7 @@ describe('smartAccountSync', () => {
     expect((await ensureDelegateSynced(wallet, acct, acct.delegates[0]!)).ok).toBe(false)
   })
 
-  it('syncs accounts and handles 409 already registered and errors', async () => {
+  it('syncs accounts, accepts idempotent 200, and fails closed on 409 conflicts and errors', async () => {
     vi.spyOn(catalogApi, 'authorize').mockResolvedValue({ nonceId: 'n1', signature: 'aa'.repeat(64) } as never)
     const wallet = makeWallet()
     const acct = makeAccount(wallet.account)
@@ -119,16 +119,144 @@ describe('smartAccountSync', () => {
     fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input)
       if (url.includes('/auth/nonce')) return jsonResponse({ nonceId: 'n2', challengeText: 'challenge' })
-      return jsonResponse({ error: 'Smart account already registered' }, 409)
+      return jsonResponse({ contractId: acct.contractId, delegates: [] }, 200)
     })
-    expect(await ensureSmartAccountSynced(wallet, { ...acct, campaignId: 'ff'.repeat(32) })).toEqual({ ok: true, status: 409 })
+    expect(await ensureSmartAccountSynced(wallet, { ...acct, campaignId: 'ff'.repeat(32) })).toEqual({ ok: true, status: 200 })
 
     fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input)
       if (url.includes('/auth/nonce')) return jsonResponse({ nonceId: 'n3', challengeText: 'challenge' })
+      return jsonResponse({ error: 'Smart account contract ID is already registered' }, 409)
+    })
+    expect(await ensureSmartAccountSynced(wallet, { ...acct, campaignId: 'ff'.repeat(32) })).toEqual({
+      ok: false,
+      status: 409,
+      error: 'Smart account contract ID is already registered',
+    })
+
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/auth/nonce')) return jsonResponse({ nonceId: 'n4', challengeText: 'challenge' })
       return jsonResponse({ error: 'Bad request' }, 400)
     })
     expect(await ensureSmartAccountSynced(wallet, acct)).toEqual({ ok: false, status: 400, error: 'Bad request' })
+  })
+
+  it('deduplicates concurrent account syncs and waits on in-flight sync before GET', async () => {
+    const authSpy = vi.spyOn(catalogApi, 'authorize').mockResolvedValue({ nonceId: 'n1', signature: 'aa'.repeat(64) } as never)
+    const wallet = makeWallet()
+    const del = makeDelegate()
+    const acct = makeAccount(wallet.account, [])
+    const acctWithDel = makeAccount(wallet.account, [del])
+    const session: AgentSessionRecord = {
+      sessionId: del.id,
+      networkId: acct.networkId,
+      smartAccount: acct.contractId,
+      delegateId: del.id,
+      delegatePubkey: del.delegatePubkey,
+      maxPerOrder: acct.maxPerOrder,
+      remainingCap: acct.budgetCap,
+      requiredRightsMask: 1,
+      expiresAt: acct.expiresAt,
+      active: true,
+      createdAt: acct.createdAt,
+    }
+
+    let resolvePost!: (res: Response) => void
+    const events: string[] = []
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.includes('/smart-accounts/') && url.includes('/delegates') && init?.method === 'POST') {
+        events.push('POST_DELEGATE')
+        return jsonResponse({ id: 'server-del-1' }, 201)
+      }
+      if (url.includes('/smart-accounts/')) {
+        events.push('GET_ACCOUNT')
+        return jsonResponse({ contractId: acct.contractId, delegates: [] }, 200)
+      }
+      if (url.includes('/smart-accounts') && init?.method === 'POST') {
+        events.push('POST_ACCOUNT')
+        return new Promise<Response>((resolve) => {
+          resolvePost = resolve
+        })
+      }
+      return jsonResponse({}, 404)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const p1 = ensureSmartAccountSynced(wallet, acct)
+    const p2 = ensureSmartAccountSynced(wallet, acct)
+    const pRec = reconcileSmartAccountWithBackend(wallet, acct)
+    const pDel = ensureDelegateSynced(wallet, acctWithDel, del)
+    await vi.waitFor(() => expect(events).toEqual(['POST_ACCOUNT']))
+    expect(authSpy).toHaveBeenCalledTimes(1)
+
+    resolvePost(jsonResponse({ contractId: acct.contractId, delegates: [] }, 201))
+    expect(await p1).toEqual({ ok: true, status: 201 })
+    expect(await p2).toEqual({ ok: true, status: 201 })
+    expect(await pRec).toEqual({ account: acct, sessionUpdated: false })
+    expect(await pDel).toEqual({ ok: true, status: 201, serverDelegateId: 'server-del-1' })
+    expect(events).toEqual(['POST_ACCOUNT', 'GET_ACCOUNT', 'POST_DELEGATE'])
+
+    // Different payloads serialize instead of coalescing.
+    let resolveFirst!: (res: Response) => void
+    const order: string[] = []
+    fetchMock.mockImplementation(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const raw = init?.body instanceof Uint8Array ? new TextDecoder().decode(init.body) : String(init?.body ?? '{}')
+      const body = JSON.parse(raw) as { budgetCap?: string }
+      order.push(`START_${body.budgetCap}`)
+      if (body.budgetCap === '500000000') {
+        return new Promise<Response>((resolve) => {
+          resolveFirst = resolve
+        })
+      }
+      return jsonResponse({ contractId: acct.contractId, delegates: [] }, 201)
+    })
+    const diff1 = ensureSmartAccountSynced(wallet, acct)
+    const diff2 = ensureSmartAccountSynced(wallet, { ...acct, budgetCap: '600000000' })
+    await vi.waitFor(() => expect(order).toEqual(['START_500000000']))
+    resolveFirst(jsonResponse({ contractId: acct.contractId, delegates: [] }, 201))
+    expect(await diff1).toEqual({ ok: true, status: 201 })
+    expect(await diff2).toEqual({ ok: true, status: 201 })
+    expect(order).toEqual(['START_500000000', 'START_600000000'])
+
+    // Failed in-flight account sync short-circuits reconcile, ensureDelegateSynced, and autoSyncAgentSession.
+    let resolveFail!: (res: Response) => void
+    const failEvents: string[] = []
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      failEvents.push(`${init?.method ?? 'GET'}:${String(input)}`)
+      return new Promise<Response>((resolve) => {
+        resolveFail = resolve
+      })
+    })
+    const failSync = ensureSmartAccountSynced(wallet, acct)
+    const failRec = reconcileSmartAccountWithBackend(wallet, acctWithDel)
+    const failDel = ensureDelegateSynced(wallet, acctWithDel, del)
+    const failAuto = autoSyncAgentSession(wallet, session)
+    await vi.waitFor(() => expect(failEvents).toEqual(['POST:/api/v4/smart-accounts']))
+    resolveFail(jsonResponse({ error: 'conflict' }, 409))
+    expect(await failSync).toEqual({ ok: false, status: 409, error: 'conflict' })
+    expect(await failRec).toEqual({ account: acctWithDel, sessionUpdated: false })
+    expect(await failDel).toEqual({ ok: false, status: 409, error: 'conflict' })
+    expect(await failAuto).toBeNull()
+    expect(failEvents).toEqual(['POST:/api/v4/smart-accounts'])
+
+    // Rejected in-flight account sync also prevents follow-up GET/POST.
+    let rejectSync!: (err: Error) => void
+    const rejEvents: string[] = []
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      rejEvents.push(`${init?.method ?? 'GET'}:${String(input)}`)
+      return new Promise<Response>((_resolve, reject) => {
+        rejectSync = reject
+      })
+    })
+    const rejSync = ensureSmartAccountSynced(wallet, acct)
+    const rejDel = ensureDelegateSynced(wallet, acctWithDel, del)
+    await vi.waitFor(() => expect(rejEvents).toEqual(['POST:/api/v4/smart-accounts']))
+    rejectSync(new Error('offline'))
+    await expect(rejSync).rejects.toThrow('offline')
+    expect(await rejDel).toEqual({ ok: false, status: 0, error: 'Smart account sync failed.' })
+    expect(rejEvents).toEqual(['POST:/api/v4/smart-accounts'])
   })
 
   it('syncs delegates via agentFetch and SEP-53 fallback, stops on 401/403, and reconciles canonical server UUIDs into IndexedDB', async () => {

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 
 const controls = vi.hoisted(() => ({
@@ -12,8 +13,18 @@ vi.mock('../wallet/WalletContext', () => ({ useOptionalWallet: () => controls.wa
 vi.mock('./api', () => ({ listProducerReviews: controls.listProducerReviews }))
 vi.mock('./latestDecision', () => ({ latestDecision: controls.latestDecision }))
 vi.mock('@stemproof/ui', () => ({
+  IconRefresh: () => <span data-testid="refresh-icon" />,
+  Spinner: () => <span data-testid="spinner" />,
+  StatusBadge: ({ tone, children }: { tone: string; children: ReactNode }) => (
+    <span data-testid="decision-badge" data-tone={tone}>
+      {children}
+    </span>
+  ),
   ProductionSummary: ({ data }: { data: Record<string, unknown> }) => (
-    <pre data-testid="summary">{JSON.stringify(data)}</pre>
+    <details data-testid="summary-accordion">
+      <summary>Production summary and offline checklist</summary>
+      <pre data-testid="summary">{JSON.stringify(data)}</pre>
+    </details>
   ),
 }))
 
@@ -57,23 +68,123 @@ const savedEntry = {
   order: baseOrder,
 }
 
-test('renders settled order summaries and checks latest decisions when available', async () => {
-  controls.listProducerReviews.mockResolvedValueOnce([{ id: 'review' }])
+test('shows loading, approved, unknown and failure feedback outside the collapsed summary', async () => {
+  let resolveReviews!: (value: unknown[]) => void
+  controls.listProducerReviews.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveReviews = resolve
+      }),
+  )
+  controls.latestDecision.mockReturnValueOnce(
+    'Latest recorded decision for the delivery preview. Approved on 2026-01-02T00:00:00Z. Check delivery access separately.',
+  )
   const { container } = render(<OrderSummary entry={savedEntry as never} />)
-  expect(screen.getByRole('button', { name: 'Check latest decision' })).toBeDefined()
-  fireEvent.click(screen.getByRole('button', { name: 'Check latest decision' }))
-  await waitFor(() => expect(screen.getByTestId('summary').textContent).toContain('Approved'))
+  const accordion = screen.getByTestId('summary-accordion') as HTMLDetailsElement
+  expect(accordion.open).toBe(false)
+  const button = screen.getByRole('button', { name: 'Check latest decision' })
+  fireEvent.click(button)
+  expect((screen.getByRole('button', { name: 'Checking…' }) as HTMLButtonElement).disabled).toBe(true)
+  expect(screen.getByTestId('spinner')).toBeDefined()
+  expect(screen.getByRole('status').textContent).toBe('Checking latest decision…')
+
+  await act(async () => {
+    resolveReviews([{ id: 'review' }])
+  })
+  await waitFor(() => expect(screen.getByTestId('decision-badge').textContent).toBe('Approved'))
+  expect(accordion.open).toBe(false)
+  expect(screen.getByTestId('decision-badge').getAttribute('data-tone')).toBe('pass')
+  expect(screen.getByRole('status').textContent).toContain('Approved on 2026-01-02T00:00:00Z')
+  expect(screen.getByTestId('summary').textContent).toContain('Approved')
   expect(controls.latestDecision).toHaveBeenCalledWith([{ id: 'review' }], 'edition-1', savedEntry.txHash, 'digest')
 
-  controls.listProducerReviews.mockRejectedValueOnce(Error('offline'))
+  // Failure replaces any prior approval with a visible alert and clears summary approval.
+  controls.listProducerReviews.mockRejectedValueOnce(Error('offline.'))
   fireEvent.click(screen.getByRole('button', { name: 'Check latest decision' }))
-  await waitFor(() => expect(screen.getByTestId('summary').textContent).not.toContain('Approved'))
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('offline. Delivery approval remains unknown.'))
+  expect(screen.getByTestId('decision-badge').textContent).toBe('Check failed')
+  expect(screen.getByTestId('decision-badge').getAttribute('data-tone')).toBe('fail')
+  expect(screen.getByTestId('summary').textContent).not.toContain('Approved')
   expect(container.querySelector('.sp-order-summary')).not.toBeNull()
 
-  // A failed check with another decision id covers the Unknown branch.
-  controls.listProducerReviews.mockRejectedValueOnce(Error('offline'))
+  // Non-Error rejections fall back to a clear message.
+  controls.listProducerReviews.mockRejectedValueOnce('network down')
   fireEvent.click(screen.getByRole('button', { name: 'Check latest decision' }))
-  await waitFor(() => expect(screen.getByTestId('summary').textContent).toContain('Saved purchase'))
+  await waitFor(() =>
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Could not reach the review service. Delivery approval remains unknown.',
+    ),
+  )
+  expect(screen.getByTestId('summary').textContent).toContain('Saved purchase')
+})
+
+test('classifies changes requested, different preview and unknown decisions visibly', async () => {
+  render(<OrderSummary entry={savedEntry as never} />)
+
+  controls.listProducerReviews.mockResolvedValueOnce([{ id: 'r1' }])
+  controls.latestDecision.mockReturnValueOnce(
+    'Latest recorded decision for the delivery preview. Changes requested on 2026-01-03T00:00:00Z. Check delivery access separately.',
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Check latest decision' }))
+  await waitFor(() => expect(screen.getByTestId('decision-badge').textContent).toBe('Changes requested'))
+  expect(screen.getByTestId('decision-badge').getAttribute('data-tone')).toBe('warn')
+  expect(screen.getByRole('status').textContent).toContain('Changes requested on 2026-01-03T00:00:00Z')
+
+  controls.listProducerReviews.mockResolvedValueOnce([{ id: 'r2' }])
+  controls.latestDecision.mockReturnValueOnce(
+    'Latest decision concerns a different preview. Approved on 2026-01-04T00:00:00Z. Delivery approval unknown.',
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Check latest decision' }))
+  await waitFor(() => expect(screen.getByTestId('decision-badge').textContent).toBe('Different preview'))
+  expect(screen.getByTestId('decision-badge').getAttribute('data-tone')).toBe('unknown')
+  expect(screen.getByRole('status').textContent).toContain('different preview')
+
+  controls.listProducerReviews.mockResolvedValueOnce([])
+  controls.latestDecision.mockReturnValueOnce('Unknown')
+  fireEvent.click(screen.getByRole('button', { name: 'Check latest decision' }))
+  await waitFor(() => expect(screen.getByTestId('decision-badge').textContent).toBe('Unknown'))
+  expect(screen.getByTestId('decision-badge').getAttribute('data-tone')).toBe('unknown')
+  expect(screen.getByRole('status').textContent).toBe(
+    'No verified delivery decision found. Delivery approval remains unknown.',
+  )
+  expect(screen.getByTestId('summary').textContent).not.toContain('approval')
+})
+
+test('ignores stale decision responses when switching editions or failing after switch', async () => {
+  let resolveFirst!: (value: unknown[]) => void
+  controls.listProducerReviews.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveFirst = resolve
+      }),
+  )
+  const { rerender } = render(<OrderSummary entry={savedEntry as never} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Check latest decision' }))
+  expect(screen.getByRole('status').textContent).toBe('Checking latest decision…')
+
+  rerender(<OrderSummary entry={{ ...savedEntry, editionDigest: 'edition-2' } as never} />)
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(screen.queryByTestId('decision-badge')).toBeNull()
+
+  await act(async () => {
+    resolveFirst([{ id: 'stale' }])
+  })
+  expect(screen.queryByTestId('decision-badge')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Check latest decision' })).toBeDefined()
+
+  let rejectSecond!: (reason: unknown) => void
+  controls.listProducerReviews.mockImplementationOnce(
+    () =>
+      new Promise((_, reject) => {
+        rejectSecond = reject
+      }),
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Check latest decision' }))
+  rerender(<OrderSummary entry={{ ...savedEntry, editionDigest: 'edition-3' } as never} />)
+  await act(async () => {
+    rejectSecond(Error('late failure'))
+  })
+  expect(screen.queryByRole('alert')).toBeNull()
 })
 
 test('omits summaries for unsettled, wrong-wallet or mismatched-payer orders', () => {

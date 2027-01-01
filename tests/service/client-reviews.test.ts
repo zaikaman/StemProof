@@ -1,14 +1,15 @@
 import { subject,signDecision } from '../../packages/ui/src/receipt'
-import { verifyDecision } from '@stemproof/generated/stemproof.js'
+import { arrangementSidecar, orderDigest, renderArrangement, verifiedDelivery, verifyDecision } from '@stemproof/generated/stemproof.js'
 import { createPrivateKey,createPublicKey } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { orderDigest } from '@stemproof/generated/stemproof.js'
 import { createHash } from 'node:crypto'
-import { test, expect } from 'vitest'
+import { test, expect, vi } from 'vitest'
 import { Keypair } from '@stemproof/stellar'
 import { dashboardCatalog } from '../setup/dashboard'
 import { generateStereoWav } from '../setup/audio-fixtures'
+import { importRecording, pack } from '../../apps/studio/src/audio/arrange'
 import { pruneReviews } from '../../apps/workspace-service/src/reviews'
+import * as authNonce from '../../apps/workspace-service/src/authNonce'
 
 test('review capabilities isolate versions, decisions, delivery and retention', async () => {
   const { app, sql, files, db, storage } = await dashboardCatalog()
@@ -241,5 +242,116 @@ test('preserves original project version numbers when sharing selected versions'
       .toEqual([[2, 'Final'], [7, 'Final']])
     const audio = await app.request(base + '/' + token + '/versions/' + info.versions[0].id + '/audio')
     expect(Buffer.from(await audio.arrayBuffer()).equals(wav2)).toBe(true)
+  } finally { await db.close() }
+}, 30000)
+
+test('licensed review creation verifies in memory without storage readback and rolls back upload failures', async () => {
+  const { app, sql, files, db, storage } = await dashboardCatalog()
+  const base = '/api/v2/reviews'
+  const post = (path: string, data: unknown) => app.request(path, {
+    method: 'POST', body: data instanceof FormData ? data : JSON.stringify(data),
+  })
+  const owner = Keypair.random()
+  async function auth(action: string, pair = owner) {
+    const wallet = pair.publicKey()
+    const { nonceId, challengeText } = await (await post('/api/v2/auth/nonce', { wallet, action, resourceId: wallet })).json()
+    return { wallet, nonceId, signature: Buffer.from(pair.signMessage(Buffer.from(challengeText))).toString('hex') }
+  }
+  try {
+    const read = (file: string) => readFileSync('fixtures/receipts/arrangement/' + file)
+    const manifest = JSON.parse(read('manifest.json').toString())
+    const catalogRows: { audio: string }[] = JSON.parse(readFileSync('fixtures/arrangement-catalog.json', 'utf8'))
+    const sources = await Promise.all(
+      catalogRows.map(({ audio }) =>
+        importRecording(new File([new Uint8Array(readFileSync('fixtures/' + audio))], audio)),
+      ),
+    )
+    const { packed } = pack({ sources, tracks: [], clips: [] })
+    const recipe = Buffer.from(manifest.edition.recipe, 'hex')
+    const wav = Buffer.from(renderArrangement(recipe, packed))
+    const backup = Buffer.from(arrangementSidecar(read('manifest.json'), packed, read('proof.json')))
+    const validators = readFileSync('fixtures/trust/validators.toml')
+    const brief = read('brief.json')
+    const policy = read('policy.json')
+    const { orderId, orderDigest: digest, txHash, payer, ledger } = JSON.parse(
+      verifiedDelivery(wav, backup, brief, policy, validators),
+    )
+    await sql`insert into license_orders(order_id,payer_wallet,order_digest,tx_hash,ledger,stem_ids,total_stroops,campaign_label)
+      values(${orderId},${payer},${digest},${txHash},${ledger},'{}',
+      ${manifest.purchase.items.reduce((sum: number, item: { price: string }) => sum + Number(item.price), 0)},'Spring')`
+
+    const getSpy = vi.spyOn(storage, 'get')
+    const putSpy = vi.spyOn(storage, 'put')
+    const authSpy = vi.spyOn(authNonce, 'consumeVerifiedNonce')
+    async function licensedForm(briefText = brief.toString(), withMeta = true, wallet = payer) {
+      const nonce = wallet === payer
+        ? { wallet: payer, nonceId: crypto.randomUUID(), signature: '00'.repeat(64) }
+        : await auth('create_review')
+      const body = new FormData()
+      body.set('metadata', JSON.stringify({
+        ...nonce,
+        projectTitle: 'Licensed master',
+        campaignLabel: 'Spring',
+        expiresInHours: 24,
+        previewAllowed: true,
+        multitrack: true,
+        deliverableAllowed: true,
+        ...(withMeta && {
+          orderId,
+          orderDigest: digest,
+          txHash,
+          briefJson: briefText,
+          reviewKitJson: JSON.stringify({ policy: policy.toString(), validators: validators.toString() }),
+        }),
+        deliveryIndex: 0,
+        versions: [{
+          versionNumber: 1,
+          label: 'Master',
+          notes: '',
+          recipeHex: recipe.toString('hex'),
+          durationSeconds: recipe.readUInt32BE(2) / 48000,
+        }],
+      }))
+      body.set('v0', new Blob([wav]), 'preview.wav')
+      body.set('deliverable', new Blob([backup]), 'licensed.stpf')
+      return body
+    }
+
+    try {
+      authSpy.mockResolvedValueOnce(true)
+      const created = await post(base, await licensedForm())
+      expect(created.status).toBe(201)
+      const { id, token } = await created.json()
+      expect(getSpy).not.toHaveBeenCalled()
+      expect(putSpy).toHaveBeenCalledTimes(2)
+      expect(Buffer.from(files.get('reviews/' + id + '/0.wav')!).equals(wav)).toBe(true)
+      expect(Buffer.from(files.get('reviews/' + id + '/licensed.stpf')!).equals(backup)).toBe(true)
+      expect(await sql`select id from review_uploads`).toHaveLength(0)
+      const details = await (await app.request(base + '/' + token)).json()
+      expect(details).toMatchObject({ deliverableAllowed: true, multitrack: true, txHash })
+
+      putSpy.mockClear()
+      const missingMeta = await post(base, await licensedForm(brief.toString(), false, owner.publicKey()))
+      expect(missingMeta.status).toBe(403)
+      expect(putSpy.mock.calls.some(([key]) => String(key).endsWith('/licensed.stpf'))).toBe(false)
+      expect(await sql`select id from review_uploads`).toHaveLength(0)
+
+      putSpy.mockClear()
+      authSpy.mockResolvedValueOnce(true)
+      putSpy.mockImplementationOnce(async () => { throw new Error('R2 write failed') })
+      const failedUpload = await post(base, await licensedForm())
+      expect(failedUpload.status).toBe(503)
+      expect(await sql`select id from review_uploads`).toHaveLength(0)
+      expect([...files.keys()].filter((k) => k.startsWith('reviews/') && !k.startsWith('reviews/' + id + '/'))).toHaveLength(0)
+
+      putSpy.mockClear()
+      authSpy.mockResolvedValueOnce(true)
+      const wrongBrief = await post(base, await licensedForm(readFileSync('fixtures/briefs/b.json', 'utf8')))
+      expect(wrongBrief.status).toBe(403)
+      expect(await sql`select id from review_uploads`).toHaveLength(0)
+      expect([...files.keys()].filter((k) => k.startsWith('reviews/') && !k.startsWith('reviews/' + id + '/'))).toHaveLength(0)
+    } finally {
+      authSpy.mockRestore()
+    }
   } finally { await db.close() }
 }, 30000)

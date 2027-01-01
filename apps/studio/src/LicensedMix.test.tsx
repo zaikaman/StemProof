@@ -1130,4 +1130,33 @@ describe('LicensedMix', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }))
     expect(locationStub.replace).toHaveBeenCalledWith('#studio')
   })
+
+  it('auto-opens delivery once for ?orders=<tx>&open=1 without a second click and skips failed orders', async () => {
+    const readyOrder = { ...mocks.order(), txHash: 'tx-ready', state: 'settled' as const, proof: new Uint8Array([1]) }
+    const failedOrder = { ...mocks.order(), txHash: 'tx-failed', state: 'failed' as const }
+    mocks.history.mockResolvedValue([readyOrder, failedOrder] as never)
+    const deferred = (() => {
+      let resolve!: (value: unknown) => void
+      const promise = new Promise((res) => {
+        resolve = res
+      })
+      return { promise, resolve }
+    })()
+    mocks.collect.mockReturnValueOnce(deferred.promise as never)
+    locationStub.hash = '#studio?orders=tx-ready&open=1'
+    renderMix()
+    await waitFor(() => expect(mocks.collect).toHaveBeenCalledTimes(1))
+    expect(mocks.collect).toHaveBeenCalledWith(readyOrder, expect.anything(), expect.any(Function), expect.any(AbortSignal), expect.any(Function))
+    expect(screen.getByTestId('delivery-progress')).toBeTruthy()
+    expect((window.history.replaceState as unknown as ReturnType<typeof vi.fn>).mock.calls.some((call) => call[1] === '' && call[2] === '#studio?orders=tx-ready')).toBe(true)
+    deferred.resolve(mocks.delivery)
+    await waitFor(() => expect(screen.getByTestId('mix-downloads')).toBeTruthy())
+    cleanup()
+
+    mocks.collect.mockClear()
+    locationStub.hash = '#studio?orders=tx-failed&open=1'
+    renderMix()
+    await waitFor(() => expect(screen.getByTestId('orders')).toBeTruthy())
+    expect(mocks.collect).not.toHaveBeenCalled()
+  })
 })

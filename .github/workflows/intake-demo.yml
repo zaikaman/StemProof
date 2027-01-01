@@ -21,8 +21,8 @@ jobs:
       - name: Run 4-file agency drop-folder intake gate
         run: |
           set -euo pipefail
-          curl -fsSLO https://github.com/zaikaman/StemProof/releases/download/v1.2.4/verify.tgz
-          curl -fsSLO https://github.com/zaikaman/StemProof/releases/download/v1.2.4/SHA256SUMS
+          curl -fsSLO https://github.com/zaikaman/StemProof/releases/download/v1.2.5/verify.tgz
+          curl -fsSLO https://github.com/zaikaman/StemProof/releases/download/v1.2.5/SHA256SUMS
           grep '  verify\.tgz$' SHA256SUMS | sha256sum -c -
           set +e
           node scripts/demo-intake.mjs --tgz ./verify.tgz > intake-summary.md

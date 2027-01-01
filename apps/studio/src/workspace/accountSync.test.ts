@@ -327,6 +327,121 @@ test('rejects invalid manifests, missing copies, bad pointers, ahead copies and 
   expect(message('x')).toBe('Could not sync. Try again.')
 })
 
+test('reconciles single-device mid-save close without false conflict', async () => {
+  // Case 1: server already committed the exact local snapshot while localStorage pointer lagged behind.
+  const scope1 = ':' + crypto.randomUUID()
+  const existing1 = await makeCache(scope1)
+  for (const connection of connections.splice(0)) connection.close()
+  localStorage.setItem('stemproof-account-' + owner, JSON.stringify({ scope: scope1, revision: 1, original: 'prior-hash' }))
+  controls.manifest = { revision: 2, data: existing1.data, audio: {}, orders: {} }
+  let remoteRevision = 2
+  const cloud1 = makeCloud({ revision: 2, envelope: 'envelope' })
+  cloud1.cloud.revision.mockImplementation(async () => remoteRevision)
+  cloud1.cloud.write.mockImplementation(async (revision: number) => {
+    cloud1.calls.writes.push({ revision, envelope: '', files: [] })
+    remoteRevision++
+  })
+  controls.connectCloud.mockResolvedValue(cloud1.cloud)
+
+  const session1 = await openAccount(wallet, { ask: async () => false }, () => {}, new AbortController().signal)
+  expect(cloud1.calls.writes).toHaveLength(0)
+  expect(cloud1.calls.downloads).toBe(0)
+  expect(JSON.parse(localStorage.getItem('stemproof-account-' + owner)!)).toEqual({
+    scope: scope1,
+    revision: 2,
+    original: existing1.original,
+  })
+  session1.stop()
+
+  // Case 2: pending marker recorded before cloud.write lets a subsequent local edit continue without conflict.
+  beforeEachSetup()
+  const scope2 = ':' + crypto.randomUUID()
+  const existing2 = await makeCache(scope2)
+  for (const connection of connections.splice(0)) connection.close()
+  const committedSnapshot: Snapshot = { ...existing2.data, favorites: [] }
+  const { prefs: _prefs, ...committedProjects } = committedSnapshot
+  const committedHash = await fingerprint(committedProjects)
+  localStorage.setItem('stemproof-account-' + owner, JSON.stringify({
+    scope: scope2,
+    revision: 1,
+    original: 'prior-hash',
+    pending: { revision: 2, hash: committedHash },
+  }))
+  controls.manifest = { revision: 2, data: committedSnapshot, audio: {}, orders: {} }
+  remoteRevision = 2
+  const cloud2 = makeCloud({ revision: 2, envelope: 'envelope' })
+  cloud2.cloud.revision.mockImplementation(async () => remoteRevision)
+  cloud2.cloud.write.mockImplementation(async (revision: number) => {
+    cloud2.calls.writes.push({ revision, envelope: '', files: [] })
+    remoteRevision++
+  })
+  controls.connectCloud.mockResolvedValue(cloud2.cloud)
+
+  const session2 = await openAccount(wallet, { ask: async () => false }, () => {}, new AbortController().signal)
+  expect(cloud2.calls.writes).toHaveLength(1)
+  expect(cloud2.calls.writes[0]!.revision).toBe(2)
+  expect(JSON.parse(localStorage.getItem('stemproof-account-' + owner)!)).toEqual({
+    scope: scope2,
+    revision: 3,
+    original: existing2.original,
+  })
+  session2.stop()
+
+  // Case 3: pending marker is persisted before cloud.write runs, so a mid-request failure still records it.
+  beforeEachSetup()
+  const scope3 = ':' + crypto.randomUUID()
+  const existing3 = await makeCache(scope3)
+  for (const connection of connections.splice(0)) connection.close()
+  localStorage.setItem('stemproof-account-' + owner, JSON.stringify({
+    scope: scope3,
+    revision: 1,
+    original: existing3.original,
+  }))
+  controls.manifest = { revision: 1, data: existing3.data, audio: {}, orders: {} }
+  const cloud3 = makeCloud({ revision: 1, envelope: 'envelope' })
+  let pointerDuringWrite: unknown
+  cloud3.cloud.write.mockImplementationOnce(async () => {
+    pointerDuringWrite = JSON.parse(localStorage.getItem('stemproof-account-' + owner)!)
+    throw new TypeError('connection closed mid-write')
+  })
+  controls.connectCloud.mockResolvedValue(cloud3.cloud)
+  const session3 = await openAccount(wallet, { ask: async () => false }, () => {}, new AbortController().signal)
+  const target3 = await cache(scope3)
+  connections.push(target3.catalog, target3.multi)
+  await target3.catalog.favorites.put({ stemId: 'after-open', addedAt: 2 })
+  const afterData = await snapshot(target3)
+  const { prefs: _afterPrefs, ...afterProjects } = afterData
+  const afterHash = await fingerprint(afterProjects)
+  await session3.save()
+  expect(pointerDuringWrite).toEqual({
+    scope: scope3,
+    revision: 1,
+    original: existing3.original,
+    pending: { revision: 2, hash: afterHash },
+  })
+  session3.stop()
+
+  // Case 4: different remote data still triggers a conflict even when pending exists.
+  beforeEachSetup()
+  const scope4 = ':' + crypto.randomUUID()
+  await makeCache(scope4)
+  for (const connection of connections.splice(0)) connection.close()
+  const otherRemote: Snapshot = {
+    favorites: [{ stemId: 'other-device', addedAt: 9 }],
+    collections: [], mixes: [], reviews: [], prefs: { theme: 'light', catalog: 'covers' },
+  }
+  localStorage.setItem('stemproof-account-' + owner, JSON.stringify({
+    scope: scope4,
+    revision: 1,
+    original: 'prior-hash',
+    pending: { revision: 2, hash: 'a'.repeat(64) },
+  }))
+  controls.manifest = { revision: 2, data: otherRemote, audio: {}, orders: {} }
+  controls.connectCloud.mockResolvedValue(makeCloud({ revision: 2, envelope: 'envelope' }).cloud)
+  await expect(openAccount(wallet, { ask: async () => false }, () => {}, new AbortController().signal))
+    .rejects.toThrow(chooseCopy)
+})
+
 function beforeEachSetup() {
   allowLock()
   localStorage.clear()

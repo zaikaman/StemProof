@@ -872,7 +872,16 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
                     </div>
 
                     <div className="mp-card-price">
-                      <strong className={self && !previewOnly ? 'sg-self-price' : undefined}>{priceLabel}</strong>
+                      <strong className={self && !previewOnly ? 'sg-self-price' : undefined}>
+                        {self && !previewOnly ? (
+                          <>
+                            <span className="mp-price-unit">{`0 ${stemAsset}`}</span>{' '}
+                            <span className="mp-price-note">(Your stem)</span>
+                          </>
+                        ) : (
+                          priceLabel
+                        )}
+                      </strong>
                       <span className="mp-duration">{isLoadingAudio ? 'Loading…' : isActive
                         ? formatAudioTime(audition.currentTime) + ' / ' + formatAudioTime(audition.duration || durationSec)
                         : durationSec.toFixed(1) + 's'}</span>

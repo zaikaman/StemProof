@@ -444,11 +444,21 @@ export async function verifyOnChainDelegatedSettlement(
         const rawItems = scValToNative(args[4]!) as Array<Record<string, unknown>>
         if (payer === expected.smartAccount && asset === expected.asset && Array.isArray(rawItems)) {
           if (expected.items) {
-            const matches = rawItems.length === expected.items.length && rawItems.every((item, i) => {
-              const line = expected.items![i]!
-              return item.source instanceof Uint8Array && Buffer.from(item.source).toString('hex') === line.source &&
-                item.payee === expected.payee && String(item.price) === line.price
-            })
+            const matches =
+              expected.items.length > 0 &&
+              expected.items[0]!.payee === expected.payee &&
+              rawItems.length === expected.items.length &&
+              rawItems.every((item, i) => {
+                if (!item || typeof item !== 'object') return false
+                const line = expected.items![i]!
+                return (
+                  item.source instanceof Uint8Array &&
+                  Buffer.from(item.source).toString('hex') === line.source &&
+                  item.payee === line.payee &&
+                  (typeof item.price === 'bigint' || typeof item.price === 'number' || typeof item.price === 'string') &&
+                  String(item.price) === line.price
+                )
+              })
             if (matches && expected.items.reduce((sum, line) => sum + BigInt(line.price), 0n) === expectedAmount)
               return { ok: true, kind: 'checkout_v4' }
             continue

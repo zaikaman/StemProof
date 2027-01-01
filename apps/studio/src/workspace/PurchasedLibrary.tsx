@@ -42,7 +42,7 @@ function LibraryGroup({
         <Orders
           orders={paged.items}
           renew={row => { location.hash = '#studio?orders=' + row.txHash + '&renew=1' }}
-          check={row => { location.hash = '#studio?orders=' + row.txHash }}
+          check={row => { location.hash = '#studio?orders=' + row.txHash + '&open=1' }}
         />
         <Pagination
           page={paged.page}

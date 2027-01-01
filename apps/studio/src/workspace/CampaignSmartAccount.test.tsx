@@ -9,6 +9,7 @@ import * as delegateKeystore from '../../../../packages/stellar/src/delegateKeys
 import { db } from '../orders/db'
 import * as catalogApi from '../catalog/api'
 import * as sync from './smartAccountSync'
+import { SupervisorProvider } from '../supervisor/state'
 import { CampaignSmartAccountDialog } from './CampaignSmartAccount'
 
 const walletMock = {
@@ -49,7 +50,7 @@ describe('CampaignSmartAccountDialog', () => {
     vi.unstubAllGlobals()
   })
 
-  it('registers a passkey and deploys a campaign smart account', async () => {
+  it('registers a passkey and deploys a campaign smart account without triggering redundant reconcile', async () => {
     vi.spyOn(smartAccountWallet, 'registerCampaignPasskey').mockResolvedValue({
       credentialId: 'cred-new',
       rootPubkeyHex: '04' + 'ab'.repeat(64),
@@ -59,9 +60,18 @@ describe('CampaignSmartAccountDialog', () => {
       txHash: 'aa'.repeat(32),
       ledger: 6450100,
     })
-    vi.spyOn(sync, 'ensureSmartAccountSynced').mockResolvedValue({ ok: true, status: 201 })
+    const syncSpy = vi.spyOn(sync, 'ensureSmartAccountSynced').mockResolvedValue({ ok: true, status: 201 })
+    const reconcileSpy = vi.spyOn(sync, 'reconcileSmartAccountWithBackend').mockResolvedValue({
+      account: undefined as never,
+      sessionUpdated: false,
+    })
+    const agentPay = vi.fn(async () => new Response('{}', { status: 404 }))
 
-    render(<CampaignSmartAccountDialog campaignId="camp-1" campaignLabel="Launch Spot" />)
+    render(
+      <SupervisorProvider scope="test" send={undefined} agentPay={agentPay}>
+        <CampaignSmartAccountDialog campaignId="camp-1" campaignLabel="Launch Spot" />
+      </SupervisorProvider>,
+    )
     const regBtn = await screen.findByRole('button', { name: /passkey/i })
     fireEvent.click(regBtn)
     const createBtn = await screen.findByRole('button', { name: /create passkey|register passkey/i })
@@ -81,6 +91,10 @@ describe('CampaignSmartAccountDialog', () => {
     fireEvent.change(screen.getByDisplayValue(CATALOG.checkout), { target: { value: CATALOG.checkout } })
     fireEvent.click(deployBtn)
     await waitFor(() => expect(smartAccountTx.submitDeploySmartAccount).toHaveBeenCalled())
+    await waitFor(() => expect(syncSpy).toHaveBeenCalledTimes(1))
+    expect(await screen.findByText(/Deployed and synced smart account/i)).toBeTruthy()
+    expect(reconcileSpy).not.toHaveBeenCalled()
+    expect(agentPay).not.toHaveBeenCalled()
   })
 
   it('renders a deployed smart account, refreshes on-chain state, funds, and adds/revokes a delegate', async () => {
@@ -490,5 +504,74 @@ describe('CampaignSmartAccountDialog', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Retry revocation' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Confirm revoke' }))
     expect(await screen.findByText(/Revocation confirmed on Stellar\. Workspace sync pending\./i)).toBeTruthy()
+  })
+
+  it('defaults delegate cap and max per order from the smart account remaining budget without overwriting edits on refresh', async () => {
+    const contractId = 'CD7YFPRV4QN2ZYOZ7HYLQYGKM3QGN3PB2O65P4W2NFHZUGZBKHTW4F4S'
+    await db.smartAccounts.put({
+      contractId,
+      networkId: CATALOG.networkId,
+      ownerWallet: walletMock.account,
+      campaignId: 'camp-cap-10',
+      credentialId: 'cred-10',
+      rootPubkeyHex: '04' + 'ab'.repeat(64),
+      asset: CATALOG.nativeSac,
+      assetSymbol: 'XLM',
+      budgetCap: '100000000',
+      spent: '0',
+      maxPerOrder: '60000000',
+      allowedContracts: [],
+      expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+      status: 'active',
+      delegates: [],
+      createdAt: new Date().toISOString(),
+    })
+    vi.spyOn(smartAccountTx, 'readOnChainBalance').mockResolvedValue(100_000_000n)
+    vi.spyOn(smartAccountTx, 'isContractAllowed').mockResolvedValue(true)
+    vi.spyOn(smartAccountWallet, 'readOnChainBudget').mockResolvedValue({
+      cap: 100_000_000n,
+      spent: 70_000_000n,
+      maxPerOrder: 60_000_000n,
+    })
+
+    render(<CampaignSmartAccountDialog campaignId="camp-cap-10" campaignLabel="Ten Cap Spot" />)
+    fireEvent.click(await screen.findByRole('button', { name: /Passkey 0\/10/i }))
+    const delCap = (await screen.findByLabelText(/Delegate cap/i)) as HTMLInputElement
+    const delMax = screen.getByLabelText(/Max per order/i) as HTMLInputElement
+    await waitFor(() => expect(delCap.value).toBe('10'))
+    expect(delMax.value).toBe('6')
+
+    // User edits survive on-chain refresh.
+    fireEvent.change(delCap, { target: { value: '4' } })
+    fireEvent.click(screen.getByRole('button', { name: /Refresh on-chain/i }))
+    await waitFor(() => expect(smartAccountWallet.readOnChainBudget).toHaveBeenCalled())
+    expect(delCap.value).toBe('4')
+    cleanup()
+
+    // Remaining budget below maxPerOrder clamps both defaults.
+    await db.smartAccounts.put({
+      contractId: 'CBRP7V2H6P4N5Q7N6T2Q2K6Q7N6T2Q2K6Q7N6T2Q2K6Q7N6T2Q2K6Q7N',
+      networkId: CATALOG.networkId,
+      ownerWallet: walletMock.account,
+      campaignId: 'camp-cap-clamped',
+      credentialId: 'cred-11',
+      rootPubkeyHex: '04' + 'ab'.repeat(64),
+      asset: CATALOG.nativeSac,
+      assetSymbol: 'XLM',
+      budgetCap: '100000000',
+      spent: '70000000',
+      maxPerOrder: '60000000',
+      allowedContracts: [],
+      expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+      status: 'active',
+      delegates: [],
+      createdAt: new Date().toISOString(),
+    })
+    render(<CampaignSmartAccountDialog campaignId="camp-cap-clamped" campaignLabel="Clamped Spot" />)
+    fireEvent.click(await screen.findByRole('button', { name: /Passkey 7\/10/i }))
+    const clampedCap = (await screen.findByLabelText(/Delegate cap/i)) as HTMLInputElement
+    const clampedMax = screen.getByLabelText(/Max per order/i) as HTMLInputElement
+    await waitFor(() => expect(clampedCap.value).toBe('3'))
+    expect(clampedMax.value).toBe('3')
   })
 })

@@ -78,12 +78,17 @@ vi.mock('./Media', () => ({
 vi.mock('./client', () => ({ ask: mocks.ask, capabilities: mocks.capabilities }))
 vi.mock('./audio', () => ({ render: mocks.render }))
 vi.mock('./compile', () => ({ compile: mocks.compile }))
-vi.mock('./selection', () => ({
-  available: mocks.available,
-  shortlist: mocks.shortlist,
-  materialize: mocks.materialize,
-  recheck: mocks.recheck,
-}))
+vi.mock('./selection', async () => {
+  const actual = await vi.importActual<typeof import('./selection')>('./selection')
+  return {
+    available: mocks.available,
+    shortlist: mocks.shortlist,
+    materialize: mocks.materialize,
+    recheck: mocks.recheck,
+    optionAsset: actual.optionAsset,
+    formatOptionPrice: actual.formatOptionPrice,
+  }
+})
 vi.mock('../../../../packages/stellar/src/delegateKeystore', () => ({
   hasDelegateKey: mocks.hasDelegateKey,
 }))
@@ -96,15 +101,20 @@ vi.mock('../../../../packages/stellar/src/smartAccountTx', () => ({
   isContractAllowed: mocks.isContractAllowed,
   submitDelegatedCheckoutV4: mocks.submitDelegatedCheckoutV4,
 }))
-vi.mock('./agentMix', () => ({
-  loadStems: mocks.loadStems,
-  quoteMix: mocks.quoteMix,
-}))
+vi.mock('./agentMix', async () => {
+  const actual = await vi.importActual<typeof import('./agentMix')>('./agentMix')
+  return {
+    loadStems: mocks.loadStems,
+    quoteMix: mocks.quoteMix,
+    x402BlockReason: actual.x402BlockReason,
+  }
+})
 
 import { Supervisor } from './Supervisor'
 import { AgentControls } from './AgentControls'
 import { HumanApprovalRequiredError, QuarantinedDeliverableError } from './agentClient'
 import { db } from '../orders/db'
+import { TESTNET_USDC } from '@stemproof/stellar'
 import { TESTNET } from '../../../../packages/stellar/src/deployment'
 
 const originalCreateObjectURL = URL.createObjectURL
@@ -130,7 +140,7 @@ function listing(id = 'stem-1', overrides: Record<string, unknown> = {}) {
       minPrice: '10000000',
       validFrom: '1700000000',
       validUntil: '2100000000',
-      allowedFlags: 1023,
+      allowedFlags: 895,
       agreementDigest: 'd',
       slot: 0,
     },
@@ -292,7 +302,7 @@ beforeEach(() => {
   mocks.isContractAllowed.mockResolvedValue(true)
   mocks.submitDelegatedCheckoutV4.mockResolvedValue({ txHash: 'cc'.repeat(32), ledger: 123 })
   mocks.loadStems.mockResolvedValue([])
-  mocks.quoteMix.mockReturnValue({ due: [], reused: [], single: [], total: 0n, blocked: null, clips: projectSession.clips })
+  mocks.quoteMix.mockReturnValue({ due: [], reused: [], single: [], total: 0n, blocked: '', assetSymbol: 'XLM', clips: projectSession.clips })
   URL.createObjectURL = vi.fn(() => 'blob:preview')
   URL.revokeObjectURL = vi.fn()
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
@@ -817,18 +827,20 @@ describe('Supervisor', () => {
             id: 'stem-1',
             title: 'Drums',
             artistName: 'Mira',
-            grant: {
-              source: 'src',
-              minPrice: '10000000',
-              asset: 's',
-              nativeSac: 's',
-              musician: 'm',
-              payee: 'other',
-              allowedFlags: 1023,
-              validFrom: '1700000000',
-              validUntil: '2100000000',
-              agreementDigest: 'd',
-            },
+      grant: {
+        networkId: 'n',
+        checkout: 'c',
+        nativeSac: TESTNET.nativeSac,
+        asset: TESTNET.nativeSac,
+        source: 'src',
+        musician: 'm',
+        payee: 'other',
+        minPrice: '10000000',
+        allowedFlags: 895,
+        validFrom: '1700000000',
+        validUntil: '2100000000',
+        agreementDigest: 'd',
+      },
             grantSignature: 'sig',
           }],
         }), { status: 200 })
@@ -892,7 +904,16 @@ describe('Supervisor', () => {
 
     const project = makeProject()
     const review = vi.fn()
-    const seededRow = listing('stem-1', { seeded: true, title: 'Drums', artistName: 'Mira' })
+    const seededRow = listing('stem-1', {
+      seeded: true,
+      title: 'Drums',
+      artistName: 'Mira',
+      grant: {
+        ...(listing('stem-1') as { grant: Record<string, unknown> }).grant,
+        nativeSac: TESTNET.nativeSac,
+        asset: TESTNET.nativeSac,
+      },
+    })
     const seededOpt = { ...option, rows: [seededRow] }
     const seededSel = { ...selected, option: seededOpt }
 
@@ -960,7 +981,7 @@ describe('Supervisor', () => {
     // Now test quote with due stem -> no browser signer key -> older allowlist
     cleanup()
     location.hash = ''
-    mocks.quoteMix.mockReturnValue({ due: [seededRow], reused: ['Bass'], single: ['Keys'], total: 10000000n, blocked: null, clips: projectSession.clips })
+    mocks.quoteMix.mockReturnValue({ due: [seededRow], reused: ['Bass'], single: ['Keys'], total: 10000000n, blocked: '', assetSymbol: 'XLM', clips: projectSession.clips })
     mocks.hasDelegateKey.mockResolvedValue(false)
     render(<BuyHost />)
     // Session refresh can replace the button between attempts.
@@ -991,10 +1012,10 @@ describe('Supervisor', () => {
       networkId: TESTNET.networkId,
       epoch: (await import('../../../../packages/stellar/src/deployment')).CATALOG.epoch,
       checkout: (await import('../../../../packages/stellar/src/deployment')).CATALOG.checkout,
-      asset: 's',
+      asset: TESTNET.nativeSac,
       amountUnits: '10000000',
       payee: 'other',
-      requiredRightsMask: 1023,
+      requiredRightsMask: 895,
       orderDigest: '11'.repeat(32),
       items: [{ source: 'src', price: '10000000', payee: 'other' }],
       expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -1010,8 +1031,8 @@ describe('Supervisor', () => {
             title: 'Drums',
             artistName: 'Mira',
             grant: {
-              source: 'src', minPrice: '10000000', asset: 's', nativeSac: 's',
-              musician: 'm', payee: 'other', allowedFlags: 1023,
+              source: 'src', minPrice: '10000000', asset: TESTNET.nativeSac, nativeSac: TESTNET.nativeSac,
+              musician: 'm', payee: 'other', allowedFlags: 895,
               validFrom: '1700000000', validUntil: '2100000000', agreementDigest: 'd',
             },
             grantSignature: 'sig',
@@ -1072,5 +1093,148 @@ describe('Supervisor', () => {
     } finally {
       window.confirm = origConfirm
     }
+  })
+
+  it('labels USDC stems as USDC and blocks agent purchase on an XLM smart account', async () => {
+    const saId = 'CCRGUYY6FA56RVCBSUTWH4OK6XKAQJT733FQAMELETLDBGF3XEOTRS4G'
+    const delId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    await db.agentSessions.clear()
+    await db.smartAccounts.clear()
+    await db.smartAccounts.put({
+      contractId: saId,
+      networkId: TESTNET.networkId,
+      ownerWallet: 'GACCOUNT',
+      campaignId: '11'.repeat(32),
+      credentialId: 'c1',
+      rootPubkeyHex: '04' + 'ab'.repeat(64),
+      asset: TESTNET.nativeSac,
+      assetSymbol: 'XLM',
+      budgetCap: '150000000',
+      spent: '0',
+      maxPerOrder: '100000000',
+      allowedContracts: [],
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      status: 'active',
+      delegates: [],
+      createdAt: new Date().toISOString(),
+    })
+    await db.agentSessions.put({
+      sessionId: delId,
+      networkId: TESTNET.networkId,
+      smartAccount: saId,
+      delegateId: delId,
+      delegatePubkey: 'bb'.repeat(32),
+      maxPerOrder: '100000000',
+      remainingCap: '150000000',
+      requiredRightsMask: 1,
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      active: true,
+      createdAt: new Date().toISOString(),
+    })
+
+    const baseGrant = (listing('u1') as { grant: Record<string, unknown> }).grant
+    const usdcRows = [
+      listing('u1', {
+        title: 'Quartz Pulse',
+        artistName: 'Tessa',
+        seeded: true,
+        tags: ['Pack: Clearline', 'drums', 'house', 'usdc'],
+        grant: {
+          ...baseGrant,
+          asset: TESTNET_USDC.contractId,
+          minPrice: '1000000',
+          source: '1'.repeat(64),
+        },
+      }),
+      listing('u2', {
+        title: 'Copper Sub',
+        artistName: 'Omar',
+        seeded: true,
+        tags: ['Pack: Clearline', 'bass', 'house', 'usdc'],
+        grant: {
+          ...baseGrant,
+          asset: TESTNET_USDC.contractId,
+          minPrice: '1500000',
+          source: '2'.repeat(64),
+        },
+      }),
+      listing('u3', {
+        title: 'Prism Chords',
+        artistName: 'Linh',
+        seeded: true,
+        tags: ['Pack: Clearline', 'keys', 'house', 'usdc'],
+        grant: {
+          ...baseGrant,
+          asset: TESTNET_USDC.contractId,
+          minPrice: '2000000',
+          source: '3'.repeat(64),
+        },
+      }),
+    ]
+    const usdcOption = { rows: usdcRows, clips: projectSession.clips, price: 4500000n, score: 1 }
+    mocks.shortlist.mockReturnValueOnce([usdcOption])
+    mocks.ask.mockResolvedValueOnce({
+      intent: 'search',
+      reply: 'Found Clearline stems.',
+      constraints: { ...specs, asset: 'USDC' },
+    })
+    mocks.quoteMix.mockReturnValue({
+      due: usdcRows,
+      reused: [],
+      single: [],
+      total: 4500000n,
+      assetSymbol: 'USDC',
+      blocked: 'Quartz Pulse is priced in USDC, but this agent account uses XLM. Use Build and review licenses instead.',
+      clips: projectSession.clips,
+    })
+
+    const authedFetch = vi.fn(async (url: string) => {
+      if (url.includes('/budget/')) {
+        return new Response(JSON.stringify({
+          smartAccount: saId, delegateId: delId, asset: TESTNET.nativeSac, assetSymbol: 'XLM',
+          spentUnits: '0', remainingCapUnits: '150000000', effectiveCapUnits: '150000000',
+          effectiveMaxPerOrderUnits: '100000000', requiredRightsMask: 1,
+          humanApprovalRequiredForPrivate: true, paused: false, pausedAt: null, active: true,
+        }), { status: 200 })
+      }
+      if (url.includes('/library')) {
+        return new Response(JSON.stringify({ stems: [] }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ procurements: [] }), { status: 200 })
+    })
+
+    const UsdcHost = () => {
+      const [state, setState] = useState({
+        open: true, prompt: '', guest: '', date: '',
+        options: [] as import('./selection').Option[],
+        position: 0,
+      })
+      return (
+        <Context.Provider value={{ state, patch: (p) => setState((s) => ({ ...s, ...p })), send: vi.fn(async () => ({ ok: true })) as never, agentPay: authedFetch }}>
+          <Supervisor project={makeProject() as never} />
+        </Context.Provider>
+      )
+    }
+
+    render(<UsdcHost />)
+    fireEvent.change(screen.getByLabelText('Message Supervisor'), { target: { value: 'Find a cheap USDC stem' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }))
+
+    await screen.findByRole('button', { name: 'Mix 1 · 0.45 USDC' })
+    expect(screen.getByText(/First preview · Quartz Pulse, Copper Sub, Prism Chords · 0\.45 test USDC/)).toBeTruthy()
+    expect(screen.getByText(/0\.45 test USDC · fees separate/)).toBeTruthy()
+    await screen.findByText(/Quartz Pulse is priced in USDC, but this agent account uses XLM/)
+    expect(screen.queryByRole('button', { name: /Buy with agent budget/i })).toBeNull()
+    expect(screen.queryByText(/0\.45 test XLM|0\.45 XLM/)).toBeNull()
+    expect(mocks.quoteMix).toHaveBeenCalledWith(
+      usdcRows,
+      projectSession,
+      [],
+      saId,
+      expect.objectContaining({ account: 'GACCOUNT', accountAssetSymbol: 'XLM' }),
+    )
+
+    await db.agentSessions.clear()
+    await db.smartAccounts.clear()
   })
 })

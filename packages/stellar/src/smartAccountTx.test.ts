@@ -395,7 +395,7 @@ describe('smartAccountTx', () => {
       }),
     ).toEqual({ ok: true, kind: 'checkout_v4' })
 
-    // Matching multi-item checkout_v4
+    // Matching single-item list checkout_v4
     getTxSpy.mockResolvedValueOnce({
       status: rpc.Api.GetTransactionStatus.SUCCESS,
       returnValue: xdr.ScVal.scvBytes(Buffer.alloc(32, 0xaa)),
@@ -412,6 +412,154 @@ describe('smartAccountTx', () => {
         items: [{ source: item.sourceHex, payee, price: '20000000' }],
       }),
     ).toEqual({ ok: true, kind: 'checkout_v4' })
+
+    // Multi-stem checkout_v4 paying distinct musicians (mirrors 2.5 + 3.0 = 5.5 XLM)
+    const payeeB = Keypair.random().publicKey()
+    const multiItems: DelegatedCheckoutV4Item[] = [
+      { ...makeItem(payee), slot: 0, sourceHex: '22'.repeat(32), minPrice: 25_000_000n, price: 25_000_000n },
+      { ...makeItem(payeeB), slot: 1, sourceHex: '66'.repeat(32), minPrice: 30_000_000n, price: 30_000_000n },
+    ]
+    const multiExpectedItems = multiItems.map((i) => ({
+      source: i.sourceHex,
+      payee: i.payee,
+      price: String(i.price),
+    }))
+    const multiCheckoutTx = new TransactionBuilder(new Account(kp.publicKey(), '1'), {
+      fee: '100',
+      networkPassphrase: ARRANGEMENT_V4_SA.networkPassphrase,
+    })
+      .addOperation(
+        new Contract(checkout).call(
+          'checkout_v4',
+          new Address(saId).toScVal(),
+          xdr.ScVal.scvBytes(Buffer.alloc(32, 2)),
+          new Address(asset).toScVal(),
+          nativeToScVal(0, { type: 'u32' }),
+          xdr.ScVal.scvVec(multiItems.map(encodeStandingItemV4ScVal)),
+          xdr.ScVal.scvVec([]),
+          xdr.ScVal.scvVoid(),
+          xdr.ScVal.scvVoid(),
+        ),
+      )
+      .setTimeout(60)
+      .build()
+    const multiRes = {
+      status: rpc.Api.GetTransactionStatus.SUCCESS,
+      returnValue: xdr.ScVal.scvBytes(Buffer.alloc(32, 0xbb)),
+      envelopeXdr: multiCheckoutTx.toEnvelope(),
+    } as never
+
+    // Exact multi-payee match succeeds
+    getTxSpy.mockResolvedValueOnce(multiRes)
+    expect(
+      await verifyOnChainDelegatedSettlement(txHash, {
+        smartAccount: saId,
+        asset,
+        payee,
+        amountUnits: '55000000',
+        checkout,
+        orderDigest: 'bb'.repeat(32),
+        items: multiExpectedItems,
+      }),
+    ).toEqual({ ok: true, kind: 'checkout_v4' })
+
+    // Wrong payee on second item fails
+    getTxSpy.mockResolvedValueOnce(multiRes)
+    expect(
+      (
+        await verifyOnChainDelegatedSettlement(txHash, {
+          smartAccount: saId,
+          asset,
+          payee,
+          amountUnits: '55000000',
+          checkout,
+          orderDigest: 'bb'.repeat(32),
+          items: [multiExpectedItems[0]!, { ...multiExpectedItems[1]!, payee }],
+        })
+      ).ok,
+    ).toBe(false)
+
+    // Mismatched top-level payee vs first item fails
+    getTxSpy.mockResolvedValueOnce(multiRes)
+    expect(
+      (
+        await verifyOnChainDelegatedSettlement(txHash, {
+          smartAccount: saId,
+          asset,
+          payee: payeeB,
+          amountUnits: '55000000',
+          checkout,
+          orderDigest: 'bb'.repeat(32),
+          items: multiExpectedItems,
+        })
+      ).ok,
+    ).toBe(false)
+
+    // Swapped order fails
+    getTxSpy.mockResolvedValueOnce(multiRes)
+    expect(
+      (
+        await verifyOnChainDelegatedSettlement(txHash, {
+          smartAccount: saId,
+          asset,
+          payee: payeeB,
+          amountUnits: '55000000',
+          checkout,
+          orderDigest: 'bb'.repeat(32),
+          items: [...multiExpectedItems].reverse(),
+        })
+      ).ok,
+    ).toBe(false)
+
+    // Same total sum with altered per-item prices fails
+    getTxSpy.mockResolvedValueOnce(multiRes)
+    expect(
+      (
+        await verifyOnChainDelegatedSettlement(txHash, {
+          smartAccount: saId,
+          asset,
+          payee,
+          amountUnits: '55000000',
+          checkout,
+          orderDigest: 'bb'.repeat(32),
+          items: [
+            { ...multiExpectedItems[0]!, price: '20000000' },
+            { ...multiExpectedItems[1]!, price: '35000000' },
+          ],
+        })
+      ).ok,
+    ).toBe(false)
+
+    // Empty expected.items with zero total fails
+    getTxSpy.mockResolvedValueOnce(multiRes)
+    expect(
+      (
+        await verifyOnChainDelegatedSettlement(txHash, {
+          smartAccount: saId,
+          asset,
+          payee,
+          amountUnits: '0',
+          checkout,
+          orderDigest: 'bb'.repeat(32),
+          items: [],
+        })
+      ).ok,
+    ).toBe(false)
+
+    // Omitting expected.items on a multi-item tx fails
+    getTxSpy.mockResolvedValueOnce(multiRes)
+    expect(
+      (
+        await verifyOnChainDelegatedSettlement(txHash, {
+          smartAccount: saId,
+          asset,
+          payee,
+          amountUnits: '55000000',
+          checkout,
+          orderDigest: 'bb'.repeat(32),
+        })
+      ).ok,
+    ).toBe(false)
 
     // Matching SAC transfer
     const transferTx = new TransactionBuilder(new Account(kp.publicKey(), '1'), {

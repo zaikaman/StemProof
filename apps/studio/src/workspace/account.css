@@ -192,6 +192,57 @@
   background: var(--audio-surface);
 }
 
+/* Override .sg [role='alert'] margin in catalog.css:92 */
+.sg > .sg-sync-status[role='alert'] {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  min-width: 0;
+}
+
+.sg > .sg-sync-status.is-conflict {
+  background: var(--unknown-bg);
+  border-bottom-color: var(--unknown-border);
+  color: var(--unknown);
+}
+
+.sg > .sg-sync-status.is-failed {
+  background: var(--fail-bg);
+  border-bottom-color: var(--fail-border);
+  color: var(--fail);
+}
+
+.sg-sync-status-copy {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-width: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.sg-sync-status-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sg-conflict-dialog {
+  width: min(560px, calc(100vw - 24px));
+  display: grid;
+  gap: 12px;
+}
+
+.sg-conflict-dialog .sg-account-choices {
+  padding-top: 2px;
+}
+
 @media (max-width: 740px) {
   .sg-account-card {
     grid-template-columns: minmax(0, 1fr);
@@ -230,6 +281,10 @@
     flex: 1 1 100%;
     min-height: 44px;
     justify-content: center;
+  }
+
+  .sg-sync-status-actions .fc-btn {
+    min-height: 40px;
   }
 }
 

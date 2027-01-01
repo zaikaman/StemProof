@@ -11,13 +11,14 @@ import type { AgentSessionRecord } from '../../../../packages/stellar/src/smartA
 import type { PayoutWallet } from '../../../../packages/stellar/src/wallet'
 import type { Session } from '../audio/arrange'
 import { db } from '../orders/db'
+import { assetSymbolFor } from '../orders/money'
 import {
   fetchV4SaOfferings,
   procureStemWithX402,
   VerifyingProcurementError,
   type AgentFetch,
 } from './agentClient'
-import { loadStems, quoteMix } from './agentMix'
+import { loadStems, quoteMix, x402BlockReason } from './agentMix'
 import { assertDelegateActive, finishPayment, reservePayment } from './paymentRecovery'
 import type { Option } from './selection'
 
@@ -43,7 +44,12 @@ export async function executeSupervisorAgentPurchase({
   onRefresh: () => void
 }): Promise<void> {
   const rows = selected.option.rows
-  const checked = quoteMix(rows, selected.session, await loadStems(agentPay, signal), activeSession.smartAccount)
+  const campaign = await db.smartAccounts.get(activeSession.smartAccount)
+  const accountAssetSymbol = campaign ? (campaign.assetSymbol ?? assetSymbolFor({ asset: campaign.asset })) : undefined
+  const checked = quoteMix(rows, selected.session, await loadStems(agentPay, signal), activeSession.smartAccount, {
+    account,
+    accountAssetSymbol,
+  })
   if (
     checked.blocked ||
     checked.total !== quote.total ||
@@ -51,7 +57,7 @@ export async function executeSupervisorAgentPurchase({
     checked.due.some((row, i) => row !== quote.due[i])
   ) {
     onRefresh()
-    throw Error('Purchases changed. Check the new total before continuing.')
+    throw Error(checked.blocked || 'Purchases changed. Check the new total before continuing.')
   }
   const plan = {
     wallet: wallet.account,
@@ -71,16 +77,19 @@ export async function executeSupervisorAgentPurchase({
     location.hash = 'library'
     return
   }
-  if (checked.due.some(row => !row.seeded || row.grant.payee === account))
-    throw Error('Agent checkout requires public Testnet demo recordings.')
+  const ineligible = checked.due.map(row => x402BlockReason(row, account, accountAssetSymbol)).find(Boolean)
+  if (ineligible) throw Error(ineligible)
+  if (!campaign) throw Error('Open the campaign passkey account before purchasing.')
   if (!await hasDelegateKey(activeSession.delegatePubkey))
     throw Error('No browser signing key found for this delegate. Open Campaigns and add a delegate to the passkey account.')
   if (!await isContractAllowed(activeSession.smartAccount, CATALOG.checkout, CATALOG))
     throw Error('This smart account uses an older checkout allowlist. Deploy a new campaign passkey smart account in Campaigns to run verified agent purchases.')
   const { offerings } = await fetchV4SaOfferings(signal, agentPay)
   const chosen = checked.due.map(target => {
+    const targetAsset = target.grant.asset ?? target.grant.nativeSac
     const offering = offerings.find(o => o.grant.source === target.grant.source &&
-      o.grant.minPrice === target.grant.minPrice && o.grant.asset === target.grant.nativeSac &&
+      o.grant.minPrice === target.grant.minPrice && o.grant.asset === targetAsset &&
+      o.grant.asset === campaign.asset &&
       o.title === target.title && o.artistName === target.artistName)
     if (!offering) throw Error('No matching x402 license for ' + target.title + '. No payment was sent.')
     return offering
@@ -88,8 +97,6 @@ export async function executeSupervisorAgentPurchase({
   const first = chosen[0]!
   await assertDelegateActive(activeSession.smartAccount, activeSession.delegatePubkey)
   const orderIdHex = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, '0')).join('')
-  const campaign = await db.smartAccounts.get(activeSession.smartAccount)
-  if (!campaign) throw Error('Open the campaign passkey account before purchasing.')
   const items = chosen.map(({ grant, grantSignature }, slot) => ({
     slot, musicianHex: grant.musician, payee: grant.payee, sourceHex: grant.source,
     minPrice: BigInt(grant.minPrice), allowedFlags: grant.allowedFlags, useCode: 1,

@@ -3,6 +3,7 @@ import { AccountProvider } from './workspace/AccountPanel'
 import { hex } from './catalog/api'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { AppShell, PageSkeleton, StudioHeading, navigation } from '@stemproof/ui'
+import { viewFromHash } from './routes'
 import { WalletBar, WalletProvider, WalletStatusStrip, useWallet } from './wallet/WalletContext'
 import './catalog/catalog.css'
 import './workspace/workspace.css'
@@ -15,25 +16,9 @@ const Marketplace = lazy(() => import('./marketplace/Marketplace').then((m) => (
 
 const Campaigns = lazy(() => import('./workspace/Campaigns'))
 
-type AppView = 'supervisor' | 'campaigns' | 'projects' | 'library' | 'marketplace' | 'studio' | 'publish' | 'dashboard' | 'orders' | 'editor'
-
-function viewFromHash(hash: string): AppView {
-  const clean = (hash.split('?')[0] ?? hash).toLowerCase()
-  if (clean === '#supervisor') return 'supervisor'
-  if (clean === '#campaigns') return 'campaigns'
-  if (clean === '#projects') return 'projects'
-  if (clean === '#library') return 'library'
-  if (clean === '#marketplace') return 'marketplace'
-  if (clean === '#publish') return 'publish'
-  if (clean === '#dashboard') return 'dashboard'
-  if (clean === '#orders') return 'orders'
-  if (clean === '#editor') return 'editor'
-  return 'studio'
-}
-
 const MusicianDashboard = lazy(() => import('./dashboard/MusicianDashboard').then(m => ({ default: m.MusicianDashboard })))
 
-function StudioAppShell({ scope, status, compact }: { scope: string; status: React.ReactNode; compact: boolean }) {
+function StudioAppShell({ scope, status, compact, syncPending }: { scope: string; status: React.ReactNode; compact: boolean; syncPending: boolean }) {
   const [wide, setWide] = useState(() => window.matchMedia('(min-width: 901px)').matches)
   useEffect(() => {
     const query = window.matchMedia('(min-width: 901px)')
@@ -75,7 +60,7 @@ function StudioAppShell({ scope, status, compact }: { scope: string; status: Rea
         {(mounted || inStudio || browsing) && <div hidden={!inStudio}>
           <Suspense fallback={<PageSkeleton variant="workspace" label="Opening mix…" />}>
             <Arrangement onProject={setProject} onSelection={setRecordings}
-              supervising={view === 'supervisor'} active={inStudio || browsing} browsing={browsing} publish={view === 'publish'} showOrders={view === 'orders'} />
+              supervising={view === 'supervisor'} active={inStudio || browsing} browsing={browsing} publish={view === 'publish'} showOrders={view === 'orders'} syncPending={syncPending} />
           </Suspense>
         </div>}
         {view === 'editor' ? (
@@ -139,7 +124,7 @@ function StudioAppShell({ scope, status, compact }: { scope: string; status: Rea
 export function App() {
   return (
     <WalletProvider>
-      <AccountProvider>{(scope, status, compact, send, agentPay) => <SupervisorProvider key={scope} scope={scope} send={send} agentPay={agentPay}><StudioAppShell scope={scope} key={scope} status={status} compact={!!compact} /></SupervisorProvider>}</AccountProvider>
+      <AccountProvider>{(scope, status, compact, send, agentPay, syncPending) => <SupervisorProvider key={scope} scope={scope} send={send} agentPay={agentPay}><StudioAppShell scope={scope} key={scope} status={status} compact={!!compact} syncPending={!!syncPending} /></SupervisorProvider>}</AccountProvider>
     </WalletProvider>
   )
 }

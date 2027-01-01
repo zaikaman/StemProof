@@ -46,6 +46,7 @@ import {
   ensureDelegateSynced,
   ensureSmartAccountSynced,
   reconcileSmartAccountWithBackend,
+  type SyncResult,
 } from './smartAccountSync'
 import { defaultExpiryInput, formatUtc, sha256Hex } from './smartAccountFormat'
 import { SmartAccountSetup } from './SmartAccountSetup'
@@ -75,8 +76,8 @@ export function CampaignSmartAccountDialog({
 
   const [delegatePubkey, setDelegatePubkey] = useState('')
   const [delegateRole, setDelegateRole] = useState<SmartAccountRole>('supervisor_agent')
-  const [delCapInput, setDelCapInput] = useState('15')
-  const [delMaxInput, setDelMaxInput] = useState('10')
+  const [delCapInput, setDelCapInput] = useState('')
+  const [delMaxInput, setDelMaxInput] = useState('')
   const [delExpiryInput, setDelExpiryInput] = useState(() => defaultExpiryInput(72))
   const [rightsMask, setRightsMask] = useState(1)
   const [requireHumanForPrivate, setRequireHumanForPrivate] = useState(true)
@@ -101,6 +102,21 @@ export function CampaignSmartAccountDialog({
   }, [campaignId])
 
   const autoSyncKeyRef = useRef<string>('')
+  const seededDelegateLimitsRef = useRef<string>('')
+
+  useEffect(() => {
+    if (!account) {
+      seededDelegateLimitsRef.current = ''
+      return
+    }
+    if (seededDelegateLimitsRef.current === account.contractId) return
+    seededDelegateLimitsRef.current = account.contractId
+    const remaining = available(account.budgetCap, account.spent)
+    const accountMax = BigInt(account.maxPerOrder)
+    const defaultMax = accountMax < remaining ? accountMax : remaining
+    setDelCapInput(formatAssetAmount(remaining, account.assetSymbol))
+    setDelMaxInput(formatAssetAmount(defaultMax, account.assetSymbol))
+  }, [account])
 
   useEffect(() => {
     if (!account) {
@@ -252,8 +268,19 @@ export function CampaignSmartAccountDialog({
         deployTxHash: deployed.txHash,
         createdAt: new Date().toISOString(),
       }
-      await db.smartAccounts.put(record)
-      const synced = await ensureSmartAccountSynced(wallet, record)
+      const syncKey = `${record.contractId}:${wallet.account}:`
+      autoSyncKeyRef.current = syncKey
+      let synced: SyncResult
+      try {
+        await db.smartAccounts.put(record)
+        synced = await ensureSmartAccountSynced(wallet, record)
+      } catch (err) {
+        if (autoSyncKeyRef.current === syncKey) autoSyncKeyRef.current = ''
+        throw err
+      }
+      if (!synced.ok && autoSyncKeyRef.current === syncKey) {
+        autoSyncKeyRef.current = ''
+      }
       setAccount(record)
       setActiveSmartAccount({
         contractId: record.contractId,
@@ -330,17 +357,28 @@ export function CampaignSmartAccountDialog({
         delegates: [],
         createdAt: new Date().toISOString(),
       }
-      await db.smartAccounts.put(record)
-
       if (wallet && navigator.onLine) {
-        setStatus('Syncing smart account metadata with workspace service…')
-        const synced = await ensureSmartAccountSynced(wallet, record)
+        const syncKey = `${record.contractId}:${wallet.account}:`
+        autoSyncKeyRef.current = syncKey
+        let synced: SyncResult
+        try {
+          await db.smartAccounts.put(record)
+          setStatus('Syncing smart account metadata with workspace service…')
+          synced = await ensureSmartAccountSynced(wallet, record)
+        } catch (err) {
+          if (autoSyncKeyRef.current === syncKey) autoSyncKeyRef.current = ''
+          throw err
+        }
+        if (!synced.ok && autoSyncKeyRef.current === syncKey) {
+          autoSyncKeyRef.current = ''
+        }
         setStatus(
           synced.ok
             ? 'Campaign smart account enrolled and verified on-chain.'
             : `Saved locally. Backend sync returned ${synced.status}: ${synced.error ?? 'check service logs'}.`,
         )
       } else {
+        await db.smartAccounts.put(record)
         setStatus('Campaign smart account saved locally.')
       }
       setAccount(record)

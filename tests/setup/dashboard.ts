@@ -18,7 +18,9 @@ export function makeAdapter(db: PGlite, connection: Pick<PGlite, 'query' | 'exec
   }
   query.unsafe = (statement: string) => connection.exec(statement)
   query.file = (path: string) => db.exec(readFileSync(path, 'utf8'))
-  query.begin = (fn: (tx: Sql) => Promise<unknown>) => db.transaction(tx => fn(makeAdapter(db, tx)))
+  if (connection === db) {
+    query.begin = (fn: (tx: Sql) => Promise<unknown>) => db.transaction(tx => fn(makeAdapter(db, tx)))
+  }
   return query as unknown as Sql
 }
 

@@ -294,6 +294,126 @@ describe('smartAccountRoutes (/api/v4/smart-accounts)', () => {
     })
     expect(createRes.status).toBe(201)
 
+    // Concurrent duplicate POSTs for the same contract settle as [201, 200] with zero 409s.
+    const raceContractId = StrKey.encodeContract(Buffer.alloc(32, 0x55))
+    const raceDigest = createHash('sha256')
+      .update(`${raceContractId}:${campaignId}:${rootPubkeyHex}:${asset}:15000000:10000000:${expiresAt}`)
+      .digest('hex')
+    const [raceAuth1, raceAuth2] = await Promise.all([
+      signAction(owner, 'register_smart_account', raceContractId, raceDigest),
+      signAction(owner, 'register_smart_account', raceContractId, raceDigest),
+    ])
+    const racePayload = {
+      contractId: raceContractId, ownerWallet: owner.publicKey(), campaignId,
+      ownerPasskeyId: 'cred-race', rootPubkeyHex, asset,
+      budgetCap: '15000000', maxPerOrder: '10000000', expiresAt,
+    }
+    const [raceRes1, raceRes2] = await Promise.all([
+      app.request('/api/v4/smart-accounts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...racePayload, ...raceAuth1 }),
+      }),
+      app.request('/api/v4/smart-accounts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...racePayload, ...raceAuth2 }),
+      }),
+    ])
+    expect([raceRes1.status, raceRes2.status].sort()).toEqual([200, 201])
+    accounts.delete(raceContractId)
+
+    // Idempotent retry with equivalent UTC ISO offset returns 200 with canonical account.
+    const equivExpiresAt = expiresAt.replace(/Z$/, '+00:00')
+    const retryDigest = createHash('sha256')
+      .update(`${contractId}:${campaignId}:${rootPubkeyHex}:${asset}:15000000:10000000:${equivExpiresAt}`)
+      .digest('hex')
+    const retryAuth = await signAction(owner, 'register_smart_account', contractId, retryDigest)
+    const retryRes = await app.request('/api/v4/smart-accounts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contractId, ownerWallet: owner.publicKey(), campaignId,
+        ownerPasskeyId: 'cred-1', rootPubkeyHex, asset,
+        budgetCap: '15000000', maxPerOrder: '10000000', expiresAt: equivExpiresAt, ...retryAuth,
+      }),
+    })
+    expect(retryRes.status).toBe(200)
+    expect(((await retryRes.json()) as { contractId: string; delegates: unknown[] })).toMatchObject({
+      contractId,
+      delegates: [],
+    })
+
+    // Conflicting retries (different owner, null owner_wallet, mismatched field, wrong network) still return 409.
+    const strangerRetryAuth = await signAction(stranger, 'register_smart_account', contractId, createDigest)
+    expect((await app.request('/api/v4/smart-accounts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contractId, ownerWallet: stranger.publicKey(), campaignId,
+        ownerPasskeyId: 'cred-1', rootPubkeyHex, asset,
+        budgetCap: '15000000', maxPerOrder: '10000000', expiresAt, ...strangerRetryAuth,
+      }),
+    })).status).toBe(409)
+
+    const mismatchDigest = createHash('sha256')
+      .update(`${contractId}:${campaignId}:${rootPubkeyHex}:${asset}:16000000:10000000:${expiresAt}`)
+      .digest('hex')
+    const mismatchAuth = await signAction(owner, 'register_smart_account', contractId, mismatchDigest)
+    expect((await app.request('/api/v4/smart-accounts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contractId, ownerWallet: owner.publicKey(), campaignId,
+        ownerPasskeyId: 'cred-1', rootPubkeyHex, asset,
+        budgetCap: '16000000', maxPerOrder: '10000000', expiresAt, ...mismatchAuth,
+      }),
+    })).status).toBe(409)
+
+    const orphanRetryDigest = createHash('sha256')
+      .update(`${orphanContractId}:${campaignId}:${'04' + 'c'.repeat(128)}:${asset}:20000000:10000000:${expiresAt}`)
+      .digest('hex')
+    const orphanRetryAuth = await signAction(owner, 'register_smart_account', orphanContractId, orphanRetryDigest)
+    expect((await app.request('/api/v4/smart-accounts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contractId: orphanContractId, ownerWallet: owner.publicKey(), campaignId,
+        ownerPasskeyId: 'cred-orphan', rootPubkeyHex: '04' + 'c'.repeat(128), asset,
+        budgetCap: '20000000', maxPerOrder: '10000000', expiresAt, ...orphanRetryAuth,
+      }),
+    })).status).toBe(409)
+
+    const otherNetContractId = StrKey.encodeContract(Buffer.alloc(32, 0x66))
+    accounts.set(otherNetContractId, {
+      contract_id: otherNetContractId,
+      network_id: 'f'.repeat(64),
+      owner_wallet: owner.publicKey(),
+      campaign_id: campaignId,
+      owner_passkey_id: 'cred-other',
+      root_pubkey_hex: rootPubkeyHex,
+      asset,
+      budget_cap: '15000000',
+      max_per_order: '10000000',
+      expires_at: expiresAt,
+      status: 'active',
+      created_at: new Date(),
+    })
+    const otherNetDigest = createHash('sha256')
+      .update(`${otherNetContractId}:${campaignId}:${rootPubkeyHex}:${asset}:15000000:10000000:${expiresAt}`)
+      .digest('hex')
+    const otherNetAuth = await signAction(owner, 'register_smart_account', otherNetContractId, otherNetDigest)
+    expect((await app.request('/api/v4/smart-accounts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contractId: otherNetContractId, ownerWallet: owner.publicKey(), campaignId,
+        ownerPasskeyId: 'cred-other', rootPubkeyHex, asset,
+        budgetCap: '15000000', maxPerOrder: '10000000', expiresAt, ...otherNetAuth,
+      }),
+    })).status).toBe(409)
+    accounts.delete(otherNetContractId)
+
     // GET list returns only the authenticated owner's accounts (excludes stranger and null owner_wallet).
     const ownerList = await app.request(`/api/v4/smart-accounts?campaignId=${campaignId}`, { headers: ownerHeaders })
     expect(ownerList.status).toBe(200)

@@ -21,13 +21,36 @@ export interface SyncResult {
   serverDelegateId?: string
 }
 
-export async function ensureSmartAccountSynced(
+interface InFlightAccountSync {
+  payloadKey: string
+  promise: Promise<SyncResult>
+}
+
+const inFlightAccountSyncs = new Map<string, InFlightAccountSync>()
+
+function accountSyncKey(networkId: string, contractId: string, walletAccount: string): string {
+  return `${networkId}:${contractId}:${walletAccount}`
+}
+
+function accountPayloadKey(record: SmartAccountRecord): string {
+  return `${record.campaignId}:${record.credentialId}:${record.rootPubkeyHex}:${record.asset}:${record.budgetCap}:${record.maxPerOrder}:${record.expiresAt}`
+}
+
+async function waitForInFlightAccountSync(
+  networkId: string,
+  contractId: string,
+  walletAccount: string,
+): Promise<{ result: SyncResult | null } | null> {
+  const existing = inFlightAccountSyncs.get(accountSyncKey(networkId, contractId, walletAccount))
+  if (!existing) return null
+  const result = await existing.promise.catch(() => null)
+  return { result }
+}
+
+async function syncSmartAccountOnce(
   wallet: PayoutWallet,
   record: SmartAccountRecord,
 ): Promise<SyncResult> {
-  if (typeof wallet.signApproval !== 'function') {
-    return { ok: false, status: 0, error: 'Wallet cannot sign sync challenges.' }
-  }
   const syncCampaignId = /^[a-f0-9]{64}$/.test(record.campaignId)
     ? record.campaignId
     : await sha256Hex(record.campaignId)
@@ -58,10 +81,31 @@ export async function ensureSmartAccountSynced(
   })
   if (res.ok) return { ok: true, status: res.status }
   const body = (await res.json().catch(() => null)) as { error?: string } | null
-  if (res.status === 409 && body?.error && /already registered/i.test(body.error)) {
-    return { ok: true, status: res.status }
-  }
   return { ok: false, status: res.status, ...(body?.error ? { error: body.error } : {}) }
+}
+
+export async function ensureSmartAccountSynced(
+  wallet: PayoutWallet,
+  record: SmartAccountRecord,
+): Promise<SyncResult> {
+  if (typeof wallet.signApproval !== 'function') {
+    return { ok: false, status: 0, error: 'Wallet cannot sign sync challenges.' }
+  }
+  const key = accountSyncKey(record.networkId, record.contractId, wallet.account)
+  const payloadKey = accountPayloadKey(record)
+  const existing = inFlightAccountSyncs.get(key)
+  if (existing) {
+    if (existing.payloadKey === payloadKey) return existing.promise
+    await existing.promise.catch(() => null)
+    return ensureSmartAccountSynced(wallet, record)
+  }
+  const promise = syncSmartAccountOnce(wallet, record).finally(() => {
+    if (inFlightAccountSyncs.get(key)?.promise === promise) {
+      inFlightAccountSyncs.delete(key)
+    }
+  })
+  inFlightAccountSyncs.set(key, { payloadKey, promise })
+  return promise
 }
 
 type ServerAccountFetchResult =
@@ -135,6 +179,10 @@ export async function ensureDelegateSynced(
   if (typeof wallet.signApproval !== 'function') {
     return { ok: false, status: 0, error: 'Wallet cannot sign sync challenges.' }
   }
+  const inFlight = await waitForInFlightAccountSync(account.networkId, account.contractId, wallet.account)
+  if (inFlight && !inFlight.result?.ok) {
+    return inFlight.result ?? { ok: false, status: 0, error: 'Smart account sync failed.' }
+  }
   const existing = await fetchServerAccount(account.contractId, wallet, agentFetch)
   if (existing.status === 'error') {
     return { ok: false, status: existing.httpStatus }
@@ -193,6 +241,13 @@ export async function reconcileSmartAccountWithBackend(
   account: SmartAccountRecord,
   agentFetch?: AgentFetch,
 ): Promise<{ account: SmartAccountRecord; sessionUpdated: boolean }> {
+  const activeLocalDelegates = account.delegates.filter((d) => !d.revokedAt && d.active)
+  const inFlight = await waitForInFlightAccountSync(account.networkId, account.contractId, wallet.account)
+  if (inFlight) {
+    if (!inFlight.result?.ok || activeLocalDelegates.length === 0) {
+      return { account, sessionUpdated: false }
+    }
+  }
   const fetched = await fetchServerAccount(account.contractId, wallet, agentFetch).catch(() => null)
   if (!fetched || fetched.status === 'error') {
     return { account, sessionUpdated: false }
@@ -286,6 +341,10 @@ export async function autoSyncAgentSession(
   session: AgentSessionRecord,
   agentFetch?: AgentFetch,
 ): Promise<AgentSessionRecord | null> {
+  const inFlight = await waitForInFlightAccountSync(session.networkId, session.smartAccount, wallet.account)
+  if (inFlight && !inFlight.result?.ok) {
+    return null
+  }
   // Fast path: check if server already has this delegate pubkey under a canonical UUID.
   const fetched = await fetchServerAccount(session.smartAccount, wallet, agentFetch).catch(() => null)
   if (fetched?.status === 'error' && (fetched.httpStatus === 401 || fetched.httpStatus === 403)) {

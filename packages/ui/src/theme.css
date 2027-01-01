@@ -2307,8 +2307,48 @@ html.dark .inspector {
 .sp-order-summary {
   display: grid;
   gap: 10px;
-  justify-items: start;
+  justify-items: stretch;
   min-width: 0;
+}
+.sp-order-decision {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.sp-order-decision-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-width: 0;
+}
+.sp-order-decision-detail {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: var(--radius-8);
+  border: 1px solid var(--border-faint);
+  background: var(--bg-subtle);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.sp-order-decision-detail[data-tone='info'] {
+  background: var(--audio-surface);
+  border-color: var(--audio-border);
+}
+.sp-order-decision-detail[data-tone='pass'] {
+  background: var(--pass-bg);
+  border-color: var(--pass-border);
+}
+.sp-order-decision-detail[data-tone='warn'],
+.sp-order-decision-detail[data-tone='unknown'] {
+  background: var(--unknown-bg);
+  border-color: var(--unknown-border);
+}
+.sp-order-decision-detail[data-tone='fail'] {
+  background: var(--fail-bg);
+  border-color: var(--fail-border);
 }
 .sp-order-summary > .sp-evidence {
   width: 100%;

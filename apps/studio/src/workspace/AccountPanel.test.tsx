@@ -15,23 +15,28 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@stemproof/ui', () => {
   const Dialog = {
-    Root: ({ children, onOpenChange }: { children: React.ReactNode; onOpenChange?: (open: boolean) => void }) => (
-      <>
-        {children}
-        {onOpenChange && (
-          <button type="button" onClick={() => onOpenChange(false)}>
-            Dismiss dialog
-          </button>
-        )}
-      </>
+    Root: ({ children, open = true, onOpenChange }: { children: React.ReactNode; open?: boolean; onOpenChange?: (open: boolean) => void }) => (
+      open ? (
+        <>
+          {children}
+          {onOpenChange && (
+            <button type="button" onClick={() => onOpenChange(false)}>
+              Dismiss dialog
+            </button>
+          )}
+        </>
+      ) : null
     ),
     Portal: ({ children }: { children: React.ReactNode }) => <>{children}</>,
     Overlay: () => null,
-    Content: ({ children, ...props }: { children: React.ReactNode } & Record<string, unknown>) => (
+    Content: ({ children, onCloseAutoFocus: _onCloseAutoFocus, ...props }: { children: React.ReactNode; onCloseAutoFocus?: unknown } & Record<string, unknown>) => (
       <div {...(props as object)}>{children}</div>
     ),
     Title: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,
     Description: ({ children }: { children: React.ReactNode }) => <p>{children}</p>,
+    Close: ({ children, ...props }: { children: React.ReactNode } & Record<string, unknown>) => (
+      <button type="button" {...(props as object)}>{children}</button>
+    ),
   }
   return {
     AppShell: ({ children, groups, headerLeft, headerRight }: { children: React.ReactNode; groups: { id: string }[]; headerLeft?: React.ReactNode; headerRight?: React.ReactNode }) => (
@@ -62,24 +67,26 @@ vi.mock('./accountSync', () => ({
   message: mocks.message,
 }))
 
+import { routeMetaFromHash } from '../routes'
 import { AccountProvider } from './AccountPanel'
 
-const locationStub = { hash: '#editor', protocol: 'http:' }
+const locationStub = { hash: '#studio', protocol: 'http:' }
 
-function Probe({ scope, status, compact, supervisor }: { scope: string; status: React.ReactNode; compact?: boolean; supervisor?: { name?: string } }) {
+function Probe({ scope, status, compact, supervisor, syncPending }: { scope: string; status: React.ReactNode; compact?: boolean; supervisor?: { name?: string }; syncPending?: boolean }) {
   return (
     <div>
       <span data-testid="scope">{scope}</span>
       <div data-testid="status">{status}</div>
       <span data-testid="compact">{String(Boolean(compact))}</span>
       <span data-testid="supervisor">{supervisor?.name ?? ''}</span>
+      <span data-testid="sync-pending">{String(Boolean(syncPending))}</span>
     </div>
   )
 }
 
 function renderAccount() {
   return render(
-    <AccountProvider>{(scope, status, compact, supervisor) => <Probe scope={scope} status={status} compact={compact as never} supervisor={supervisor as never} />}</AccountProvider>,
+    <AccountProvider>{(scope, status, compact, supervisor, _agentPay, syncPending) => <Probe scope={scope} status={status} compact={compact as never} supervisor={supervisor as never} syncPending={syncPending as never} />}</AccountProvider>,
   )
 }
 
@@ -100,7 +107,7 @@ beforeEach(() => {
   mocks.flushWorkspace.mockResolvedValue(undefined)
   mocks.openAccount.mockResolvedValue({ owner: mocks.wallet.account, save: vi.fn(), stop: vi.fn() })
   Object.defineProperty(navigator, 'onLine', { value: true, configurable: true })
-  locationStub.hash = '#editor'
+  locationStub.hash = '#studio'
   locationStub.protocol = 'http:'
   vi.stubGlobal('location', locationStub)
 })
@@ -177,12 +184,10 @@ describe('AccountProvider', () => {
     expect(screen.getByTestId('shell').getAttribute('data-nav')).toBe('projects')
 
     const routeChecks: [string, string, string][] = [
+      ['#supervisor', 'supervisor', 'workspace'],
       ['#campaigns', 'campaigns', 'projects'],
-      ['#library', 'library', 'panel'],
-      ['#marketplace?x=1', 'marketplace', 'projects'],
-      ['#publish', 'publish', 'workspace'],
-      ['#dashboard', 'dashboard', 'panel'],
-      ['#editor', 'studio', 'workspace'],
+      ['#marketplace?browse=1', 'marketplace', 'projects'],
+      ['#studio', 'studio', 'workspace'],
       ['#unknown', 'studio', 'workspace'],
     ]
     for (const [hash, nav, variant] of routeChecks) {
@@ -192,6 +197,17 @@ describe('AccountProvider', () => {
       })
       expect(screen.getByTestId('shell').getAttribute('data-nav')).toBe(nav)
       expect(screen.getByTestId('skeleton').getAttribute('data-variant')).toBe(variant)
+    }
+
+    // Routes unrelated to synced local projects stay unlocked while account sync is pending.
+    for (const hash of ['#marketplace', '#dashboard', '#publish', '#library', '#orders', '#editor']) {
+      locationStub.hash = hash
+      await act(async () => {
+        window.dispatchEvent(new Event('hashchange'))
+      })
+      expect(screen.queryByTestId('shell')).toBeNull()
+      expect(screen.getByTestId('scope').textContent).toBe('guest')
+      expect(screen.getByTestId('sync-pending').textContent).toBe('true')
     }
 
     let answer: Promise<boolean> | undefined
@@ -362,5 +378,85 @@ describe('AccountProvider', () => {
     await screen.findByRole('region', { name: 'Workspace sync paused' })
     expect(screen.getByRole('alert').textContent).toBe('Unable to open this account.')
     expect(screen.getByTestId('shell').getAttribute('data-nav')).toBe('studio')
+  })
+
+  it('keeps non-project routes unlocked during sync conflicts and failures with inline resolution', async () => {
+    locationStub.hash = '#marketplace'
+    mocks.openAccount.mockRejectedValueOnce(new Error('Conflict copy message'))
+    mocks.message.mockReturnValueOnce(mocks.chooseCopy)
+    renderAccount()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Resolve conflict' })).toBeTruthy())
+    expect(screen.queryByTestId('shell')).toBeNull()
+    expect(screen.getByTestId('scope').textContent).toBe('guest')
+    expect(screen.getByTestId('sync-pending').textContent).toBe('true')
+    expect(screen.getByTestId('compact').textContent).toBe('false')
+
+    // Navigating across #dashboard, #publish, #library, #orders, #editor stays unlocked.
+    for (const hash of ['#dashboard', '#publish', '#library', '#orders', '#editor']) {
+      locationStub.hash = hash
+      await act(async () => {
+        window.dispatchEvent(new Event('hashchange'))
+      })
+      expect(screen.queryByTestId('shell')).toBeNull()
+      expect(screen.getByRole('button', { name: 'Resolve conflict' })).toBeTruthy()
+    }
+
+    // Open the inline resolution dialog and resolve without leaving #marketplace.
+    locationStub.hash = '#marketplace'
+    await act(async () => {
+      window.dispatchEvent(new Event('hashchange'))
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Resolve conflict' }))
+    expect(screen.getByText('Choose which copy to keep')).toBeTruthy()
+    mocks.openAccount.mockImplementationOnce(async (_wallet, options) => {
+      expect(options.resolve).toBe('local')
+      return { owner: mocks.wallet.account, save: vi.fn(), stop: vi.fn() }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Replace account copy' }))
+    await waitFor(() => expect(screen.getByTestId('scope').textContent).toBe(mocks.wallet.account))
+    expect(screen.getByTestId('sync-pending').textContent).toBe('false')
+    cleanup()
+
+    expect(routeMetaFromHash('#supervisor')).toEqual({
+      view: 'supervisor',
+      nav: 'supervisor',
+      skeleton: 'workspace',
+      requiresSync: true,
+    })
+    expect(routeMetaFromHash('#orders?tx=1')).toEqual({
+      view: 'orders',
+      nav: 'studio',
+      skeleton: 'panel',
+      requiresSync: false,
+    })
+    expect(routeMetaFromHash('#marketplace?browse=1')).toEqual({
+      view: 'marketplace',
+      nav: 'marketplace',
+      skeleton: 'projects',
+      requiresSync: true,
+    })
+    expect(routeMetaFromHash('#marketplace')).toEqual({
+      view: 'marketplace',
+      nav: 'marketplace',
+      skeleton: 'projects',
+      requiresSync: false,
+    })
+    expect(routeMetaFromHash('#editor')).toEqual({
+      view: 'editor',
+      nav: 'studio',
+      skeleton: 'workspace',
+      requiresSync: false,
+    })
+
+    // Non-conflict sync failure also stays non-blocking with Retry.
+    locationStub.hash = '#dashboard'
+    mocks.openAccount.mockRejectedValueOnce(new Error('Storage down'))
+    mocks.message.mockReturnValueOnce('other')
+    renderAccount()
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Storage down'))
+    expect(screen.queryByTestId('shell')).toBeNull()
+    mocks.openAccount.mockResolvedValueOnce({ owner: mocks.wallet.account, save: vi.fn(), stop: vi.fn() })
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(screen.getByTestId('scope').textContent).toBe(mocks.wallet.account))
   })
 })

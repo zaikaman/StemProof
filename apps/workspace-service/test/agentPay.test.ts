@@ -2,7 +2,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'
-import { Account, FeeBumpTransaction, Keypair, Operation, StrKey, Transaction, TransactionBuilder } from '@stellar/stellar-sdk'
+import { Account, FeeBumpTransaction, Keypair, Operation, rpc, StrKey, Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk'
 import { Hono } from 'hono'
 import type postgres from 'postgres'
 import { describe, expect, it, vi } from 'vitest'
@@ -1156,6 +1156,30 @@ it.each(['x402-testnet', 'x402-mix-testnet'])('replays %s through the receipt co
   const profile = ARRANGEMENT_V4_SA
   expect(invocationEvidence(capture, profile.networkPassphrase).checkout).toBe(profile.checkout)
   expect(() => invocationEvidence(capture, 'wrong network')).toThrow()
+  const getTxSpy = vi.spyOn(rpc.Server.prototype, 'getTransaction').mockResolvedValueOnce({
+    status: rpc.Api.GetTransactionStatus.SUCCESS,
+    returnValue: xdr.ScVal.fromXDR(bundle.claims[0].return_value, 'base64'),
+    envelopeXdr: xdr.TransactionEnvelope.fromXDR(capture.envelopeXdr, 'base64'),
+  } as never)
+  try {
+    expect(
+      await smartAccountTx.verifyOnChainDelegatedSettlement(
+        capture.txHash,
+        {
+          smartAccount: fixture.account,
+          asset: challenge.asset,
+          payee: challenge.payee,
+          amountUnits: challenge.amountUnits,
+          checkout: challenge.checkout,
+          orderDigest: challenge.orderDigest,
+          ...(challenge.items && { items: challenge.items }),
+        },
+        profile,
+      ),
+    ).toEqual({ ok: true, kind: 'checkout_v4' })
+  } finally {
+    getTxSpy.mockRestore()
+  }
   const { pg, sql } = await setupDb()
   try {
     const { ownerToken, smartAccount, delegateId } = await seedAccountAndDelegate(sql, fixture)

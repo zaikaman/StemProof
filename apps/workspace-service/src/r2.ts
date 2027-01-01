@@ -72,33 +72,166 @@ export const backupLimit = limits.backup
 export const deliveryLimit = limits.wav
 export const reviewLimit = 240 * MiB
 const partSize = 8 * MiB
+const singlePutLimit = 16 * MiB
+const maxPartConcurrency = 4
 const limitFor = (key: string) => {
   if (key.startsWith('zk/')) return limits.zkpf
   if (key.endsWith('/licensed.stpf')) return backupLimit
   return key.endsWith('/licensed.wav') ? deliveryLimit : previewLimit
 }
 
-// At most one part is in flight. Do not reuse its buffer until the SDK has
-// finished sending it (including retries). Only the final part may be short.
-async function* parts(source: AsyncIterable<Uint8Array>, limit: number) {
-  const buffer = Buffer.allocUnsafe(partSize)
-  let used = 0, total = 0
-  for await (const chunk of source) {
-    total += chunk.byteLength
-    if (total > limit) throw Error('Audio object exceeds size limit')
-    for (let pos = 0; pos < chunk.length;) {
-      const count = Math.min(chunk.length - pos, partSize - used)
-      buffer.set(chunk.subarray(pos, pos + count), used)
-      pos += count
-      used += count
-      if (used === partSize) {
-        yield buffer
-        used = 0
+function md5Base64(body: Uint8Array) {
+  return createHash('md5').update(body).digest('base64')
+}
+
+async function abortMultipart(client: S3Client, Bucket: string, Key: string, UploadId: string) {
+  await client.send(new AbortMultipartUploadCommand({ Key, Bucket, UploadId }))
+    .catch(() => console.error('R2 multipart abort failed. Check incomplete upload lifecycle.'))
+}
+
+async function uploadMultipartBuffer(
+  client: S3Client,
+  Bucket: string,
+  Key: string,
+  target: { Key: string; Bucket: string; ContentType: string },
+  source: Uint8Array,
+) {
+  const partCount = Math.ceil(source.length / partSize)
+  const UploadId = (await client.send(new CreateMultipartUploadCommand(target))).UploadId
+  if (!UploadId) throw Error('Missing multipart upload ID')
+  const controller = new AbortController()
+  const completed: { PartNumber: number; ETag: string }[] = []
+  let nextIndex = 0
+  let firstError: unknown
+  async function worker() {
+    while (!firstError) {
+      const idx = nextIndex++
+      if (idx >= partCount) return
+      const start = idx * partSize
+      const Body = source.subarray(start, Math.min(source.length, start + partSize))
+      const PartNumber = idx + 1
+      try {
+        const { ETag } = await client.send(
+          new UploadPartCommand({ Key, Bucket, UploadId, PartNumber, Body, ContentMD5: md5Base64(Body) }),
+          { abortSignal: controller.signal },
+        )
+        if (!ETag) throw Error('Missing part receipt')
+        completed.push({ PartNumber, ETag })
+      } catch (error) {
+        if (!firstError) {
+          firstError = error
+          controller.abort()
+        }
+        return
       }
     }
   }
-  if (!total) throw Error('Empty audio object')
-  if (used) yield buffer.subarray(0, used)
+  try {
+    await Promise.all(Array.from({ length: Math.min(maxPartConcurrency, partCount) }, worker))
+    if (firstError) throw firstError
+    completed.sort((a, b) => a.PartNumber - b.PartNumber)
+    await client.send(new CompleteMultipartUploadCommand({
+      Key, Bucket, UploadId, MultipartUpload: { Parts: completed }, IfNoneMatch: '*',
+    }))
+  } catch (error) {
+    await abortMultipart(client, Bucket, Key, UploadId)
+    throw error
+  }
+}
+
+// Pipeline up to maxPartConcurrency independent 8 MiB buffers so client ingress
+// overlaps with R2 uploads without ever reusing a buffer while a retry may run.
+async function uploadMultipartStream(
+  client: S3Client,
+  Bucket: string,
+  Key: string,
+  target: { Key: string; Bucket: string; ContentType: string },
+  source: AsyncIterable<Uint8Array>,
+  limit: number,
+) {
+  let UploadId: string | undefined
+  const completed: { PartNumber: number; ETag: string }[] = []
+  const inFlight = new Map<number, Promise<void>>()
+  const controller = new AbortController()
+  let firstError: unknown
+  let partNumber = 0
+  let buffer = Buffer.allocUnsafe(partSize)
+  let used = 0
+  let total = 0
+
+  function launchPart(Body: Uint8Array, PartNumber: number) {
+    const task = (async () => {
+      try {
+        const { ETag } = await client.send(
+          new UploadPartCommand({ Key, Bucket, UploadId, PartNumber, Body, ContentMD5: md5Base64(Body) }),
+          { abortSignal: controller.signal },
+        )
+        if (!ETag) throw Error('Missing part receipt')
+        completed.push({ PartNumber, ETag })
+      } catch (error) {
+        if (!firstError) {
+          firstError = error
+          controller.abort()
+        }
+      } finally {
+        inFlight.delete(PartNumber)
+      }
+    })()
+    inFlight.set(PartNumber, task)
+  }
+
+  async function ensureUploadId() {
+    if (!UploadId) {
+      UploadId = (await client.send(new CreateMultipartUploadCommand(target))).UploadId
+      if (!UploadId) throw Error('Missing multipart upload ID')
+    }
+  }
+
+  try {
+    for await (const chunk of source) {
+      if (firstError) throw firstError
+      total += chunk.byteLength
+      if (total > limit) throw Error('Audio object exceeds size limit')
+      for (let pos = 0; pos < chunk.length;) {
+        const count = Math.min(chunk.length - pos, partSize - used)
+        buffer.set(chunk.subarray(pos, pos + count), used)
+        pos += count
+        used += count
+        if (used === partSize) {
+          await ensureUploadId()
+          if (inFlight.size >= maxPartConcurrency) await Promise.race(inFlight.values())
+          if (firstError) throw firstError
+          const part = buffer
+          buffer = Buffer.allocUnsafe(partSize)
+          used = 0
+          launchPart(part, ++partNumber)
+        }
+      }
+    }
+    if (!total) throw Error('Empty audio object')
+    if (firstError) throw firstError
+    if (!UploadId) {
+      const Body = buffer.subarray(0, used)
+      await client.send(new PutObjectCommand({ ...target, Body, ContentMD5: md5Base64(Body), IfNoneMatch: '*' }))
+      return
+    }
+    if (used) {
+      if (inFlight.size >= maxPartConcurrency) await Promise.race(inFlight.values())
+      if (firstError) throw firstError
+      launchPart(buffer.subarray(0, used), ++partNumber)
+    }
+    await Promise.all(inFlight.values())
+    if (firstError) throw firstError
+    completed.sort((a, b) => a.PartNumber - b.PartNumber)
+    await client.send(new CompleteMultipartUploadCommand({
+      Key, Bucket, UploadId, MultipartUpload: { Parts: completed }, IfNoneMatch: '*',
+    }))
+  } catch (error) {
+    controller.abort()
+    if (inFlight.size) await Promise.allSettled(inFlight.values())
+    if (UploadId) await abortMultipart(client, Bucket, Key, UploadId)
+    throw error
+  }
 }
 
 export function r2Storage(
@@ -129,42 +262,18 @@ export function r2Storage(
       if (Key === BUCKET_IDENTITY_KEY) throw Error('Cannot overwrite bucket identity marker')
       const target = { Key, Bucket, ContentType: Key.startsWith('zk/') || Key.endsWith('.stpf') ? 'application/octet-stream' : 'audio/wav' }
       const limit = limitFor(Key)
-      if (source instanceof Uint8Array && source.length > 0 && source.length < partSize) {
-        await client.send(new PutObjectCommand({ ...target, Body: source, IfNoneMatch: '*',
-          ContentMD5: createHash('md5').update(source).digest('base64') }))
+      if (source instanceof Uint8Array) {
+        if (!source.length) throw Error('Empty audio object')
+        if (source.length > limit) throw Error('Audio object exceeds size limit')
+        if (source.length <= singlePutLimit) {
+          await client.send(new PutObjectCommand({ ...target, Body: source, IfNoneMatch: '*',
+            ContentMD5: md5Base64(source) }))
+          return
+        }
+        await uploadMultipartBuffer(client, Bucket, Key, target, source)
         return
       }
-      const input = source instanceof Uint8Array ? (async function* () { yield source })() : source
-      let UploadId: string | undefined
-      const completed: { PartNumber: number; ETag: string }[] = []
-      try {
-        for await (const Body of parts(input, limit)) {
-          const ContentMD5 = createHash('md5').update(Body).digest('base64')
-          if (!UploadId && Body.length < partSize) {
-            await client.send(new PutObjectCommand({ ...target, Body, ContentMD5, IfNoneMatch: '*' }))
-            return
-          }
-          if (!UploadId) {
-            UploadId = (await client.send(new CreateMultipartUploadCommand(target))).UploadId
-            if (!UploadId) throw Error('Missing multipart upload ID')
-          }
-          const PartNumber = completed.length + 1
-          const { ETag } = await client.send(new UploadPartCommand({
-            Key, Bucket, UploadId, PartNumber, Body, ContentMD5,
-          }))
-          if (!ETag) throw Error('Missing part receipt')
-          completed.push({ PartNumber, ETag })
-        }
-        await client.send(new CompleteMultipartUploadCommand({
-          Key, Bucket, UploadId, MultipartUpload: { Parts: completed }, IfNoneMatch: '*',
-        }))
-      } catch (error) {
-        if (UploadId) {
-          await client.send(new AbortMultipartUploadCommand({ Key, Bucket, UploadId }))
-            .catch(() => console.error('R2 multipart abort failed. Check incomplete upload lifecycle.'))
-        }
-        throw error
-      }
+      await uploadMultipartStream(client, Bucket, Key, target, source, limit)
     },
     async remove(Key) {
       await ensureIdentity()

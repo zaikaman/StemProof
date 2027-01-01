@@ -27,7 +27,7 @@ while (args.length) {
   } else throw Error('Usage: node demo.mjs [-NoOpen] [-Check | -BrowserCheck] [-Port 5307]')
 }
 
-const DEMO_RELEASE_TAG = 'v1.2.4'
+const DEMO_RELEASE_TAG = 'v1.2.5'
 const DEFAULT_CAPSULE_URL = `https://github.com/zaikaman/StemProof/releases/download/${DEMO_RELEASE_TAG}/browser.json.gz`
 const MAX_CAPSULE_BYTES = 256 * 1024 * 1024
 

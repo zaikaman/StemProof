@@ -26,7 +26,11 @@ export async function details(sql: postgres.Sql, id: string, producer = false) {
 
 export type StagedVersion = Metadata['versions'][number] & { id: string; key: string; checksum: string }
 
+export type VerifiedDelivery = { index: number; editionDigest: string }
+
 // Called after wallet authorization and streaming into private staging storage.
+// When called directly without pre-verified delivery metadata, reads back the
+// staged objects concurrently, checks their digests and verifies the license.
 export async function publishStagedReview(
   sql: postgres.Sql,
   storage: Storage,
@@ -35,21 +39,36 @@ export async function publishStagedReview(
   m: Omit<Metadata, 'nonceId' | 'signature'>,
   items: StagedVersion[],
   deliveryHash?: string,
+  verifiedDelivery?: VerifiedDelivery,
 ) {
   const deliveryKey = 'reviews/' + id + (m.multitrack ? '/licensed.stpf' : '/licensed.wav')
-  // WASM requires contiguous input. Read back just the staged delivery, verify
-  // its digest and license, then atomically publish the private link.
   const key = deliveryHash ? deliveryKey : null
-  let delivery: { index: number; editionDigest: string } | undefined
-  if (key) {
-    const bytes = await storage.get(key)
+  let delivery: VerifiedDelivery | undefined = key ? verifiedDelivery : undefined
+  if (key && !delivery) {
+    const [bytes, master] = await Promise.all([
+      storage.get(key),
+      m.multitrack ? storage.get(items[0]!.key) : Promise.resolve(undefined),
+    ])
     if (hash(bytes) !== deliveryHash) throw Error('Stored delivery mismatch')
-    const master = m.multitrack ? await storage.get(items[0]!.key) : undefined
     if (master && hash(master) !== items[0]!.checksum) throw Error('Stored master mismatch')
     delivery = await licensed(sql, m, bytes, master)
     if (!delivery) throw new UploadError('Invalid licensed delivery', 403)
   }
   const expiresAt = new Date(Date.now() + m.expiresInHours * 3600000).toISOString()
+  const versionRows = items.map((v) => ({
+    id: v.id,
+    review_id: id,
+    version_number: v.versionNumber,
+    label: v.label,
+    notes: v.notes,
+    recipe_hex: v.recipeHex,
+    preview_object_key: v.key,
+    duration_seconds: v.durationSeconds,
+    preview_sha256: v.checksum,
+    source_project: v.sourceProject ?? null,
+    source_version: v.sourceVersion ?? null,
+    draft_digest: v.draftDigest ?? null,
+  }))
   await sql.begin(async (tx) => {
     const claimed = await tx`delete from review_uploads where id=${id} and expires_at>now() returning id`
     if (!claimed.length) throw new UploadError('Review upload expired')
@@ -59,11 +78,13 @@ export async function publishStagedReview(
           ${delivery?.editionDigest ?? null},${delivery ? (JSON.parse(m.briefJson!).campaignId ?? null) : null},${!!m.previewAllowed},${!!delivery},${key},${delivery ? m.orderId! : null},${delivery ? m.orderDigest! : null},
           ${delivery ? m.txHash! : null},${delivery ? m.briefJson! : null},${delivery ? m.reviewKitJson! : null},
           ${delivery ? items[delivery.index]!.id : null},${deliveryHash ?? null})`
-    for (const v of items) {
-      await tx`insert into review_versions(id,review_id,version_number,label,notes,recipe_hex,preview_object_key,duration_seconds,preview_sha256,source_project,source_version,draft_digest)
-            values(${v.id},${id},${v.versionNumber},${v.label},${v.notes},${v.recipeHex},${v.key},${v.durationSeconds},${v.checksum},
-              ${v.sourceProject ?? null},${v.sourceVersion ?? null},${v.draftDigest ?? null})`
-    }
+    await tx`insert into review_versions(id,review_id,version_number,label,notes,recipe_hex,preview_object_key,duration_seconds,preview_sha256,source_project,source_version,draft_digest)
+      select id,review_id,version_number,label,notes,recipe_hex,preview_object_key,duration_seconds,preview_sha256,source_project,source_version,draft_digest
+      from jsonb_to_recordset(${JSON.stringify(versionRows)}::text::jsonb) as v(
+        id uuid, review_id uuid, version_number integer, label text, notes text,
+        recipe_hex text, preview_object_key text, duration_seconds real,
+        preview_sha256 text, source_project uuid, source_version uuid, draft_digest text
+      )`
   })
 
   return expiresAt

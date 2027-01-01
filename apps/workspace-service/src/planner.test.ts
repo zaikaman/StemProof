@@ -101,14 +101,17 @@ describe('planner gateway and generation', () => {
   test('validates provider proposals and token usage', async () => {
     const signal = new AbortController().signal
     const input = turn.parse({ id: crypto.randomUUID(), prompt: 'Find music', action: 'search' })
-    const proposal = JSON.stringify({ seconds: null, reveal: null, cueInstrument: null, instruments: [], preferences: ['jazz'], minBpm: null, maxBpm: null, key: null, maxXlm: null, edits: [] })
+    const proposal = JSON.stringify({ seconds: null, reveal: null, cueInstrument: null, instruments: [], preferences: ['jazz'], minBpm: null, maxBpm: null, key: null, asset: null, maxXlm: null, edits: [] })
     fetchReturning(json({
       choices: [{ finish_reason: 'stop', message: { content: proposal } }],
       usage: { total_tokens: 12 },
     }))
     const result = await generate(config, input, signal)
     expect(result.tokens).toBe(12)
-    expect(result.proposal).toMatchObject({ preferences: ['jazz'] })
+    expect(result.proposal).toMatchObject({ preferences: ['jazz'], asset: null })
+    expect(search.safeParse({ ...JSON.parse(proposal), asset: 'XLM', maxXlm: '5' }).success).toBe(true)
+    expect(search.safeParse({ ...JSON.parse(proposal), asset: 'USDC', maxXlm: '0.5' }).success).toBe(true)
+    expect(search.safeParse({ ...JSON.parse(proposal), asset: 'EUR' }).success).toBe(false)
 
     fetchReturning(json({
       choices: [{ finish_reason: 'stop', message: { content: proposal } }],

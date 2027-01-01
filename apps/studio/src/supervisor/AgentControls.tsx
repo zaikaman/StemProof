@@ -38,7 +38,7 @@ import type { ManualReviewHandoff } from './manualReview'
 
 export interface AgentControlsProps {
   onActiveSessionChange?: ((session: AgentSessionRecord | undefined) => void) | undefined
-  onAssetSymbolChange?: ((symbol: 'XLM' | 'USDC') => void) | undefined
+  onAssetSymbolChange?: ((symbol: 'XLM' | 'USDC', smartAccount?: string) => void) | undefined
   onReviewManual?: ((handoff: ManualReviewHandoff) => void) | undefined
   agentFetch?: AgentFetch | undefined
   escalation?: HumanApprovalRequiredError | null | undefined
@@ -121,7 +121,7 @@ export function AgentControls({
         const sym = acct ? (acct.assetSymbol ?? resolveAssetSymbol(acct.asset)) : undefined
         if (sym) {
           setDetectedSymbol(sym)
-          onAssetSymbolChange?.(sym)
+          onAssetSymbolChange?.(sym, preferred.smartAccount)
         }
         setMaxOrderInput(formatAssetAmount(preferred.maxPerOrder, sym ?? 'XLM'))
         setRightsMask(preferred.requiredRightsMask)
@@ -159,13 +159,23 @@ export function AgentControls({
       .catch(() => {
         if (!cancelled) setSignerReady(false)
       })
+    void db.smartAccounts
+      .get(activeSession.smartAccount)
+      .then((acct) => {
+        if (cancelled || !acct) return
+        const sym = acct.assetSymbol ?? resolveAssetSymbol(acct.asset)
+        setDetectedSymbol(sym)
+        onAssetSymbolChange?.(sym, activeSession.smartAccount)
+        setMaxOrderInput(formatAssetAmount(activeSession.maxPerOrder, sym))
+      })
+      .catch(() => {})
     setMaxOrderInput(formatAssetAmount(activeSession.maxPerOrder, assetSymbol))
     setRightsMask(activeSession.requiredRightsMask)
     onActiveSessionChange?.(activeSession)
     return () => {
       cancelled = true
     }
-  }, [activeSession, assetSymbol, onActiveSessionChange])
+  }, [activeSession, assetSymbol, onActiveSessionChange, onAssetSymbolChange])
 
   const applyLiveState = useCallback(
     async (
@@ -176,7 +186,7 @@ export function AgentControls({
     ) => {
       const sym = budget.assetSymbol ?? resolveAssetSymbol(budget.asset)
       setDetectedSymbol(sym)
-      onAssetSymbolChange?.(sym)
+      onAssetSymbolChange?.(sym, session.smartAccount)
       // Never overwrite a tighter local maxPerOrder limit with a looser server cap.
       const localMax = BigInt(session.maxPerOrder)
       const serverMax = BigInt(budget.effectiveMaxPerOrderUnits)

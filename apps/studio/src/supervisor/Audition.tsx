@@ -3,7 +3,7 @@ import { duration, type Session } from '../audio/arrange'
 import { RATE } from '../timeline/units'
 import { licenseWindow, editRights } from '../catalog/arrangement'
 import { scoreKey, scoreTempo } from '../catalog/compatibility'
-import { formatXlm } from '../orders/money'
+import { assetSymbolFor, formatAssetWithSymbol } from '../orders/money'
 import { IconClock } from '@stemproof/ui'
 import { cost, operations, previewSeconds, type Specs } from './selection'
 
@@ -29,6 +29,9 @@ export function Constraints({
   retry: () => void
   busy: boolean
 }) {
+  const asset = s.asset ?? null
+  const maxLabel = asset ? 'Max test ' + asset : 'Max price'
+  const maxSummary = s.maxXlm === null ? 'No maximum' : s.maxXlm + (asset ? ' ' + asset : '') + ' max'
   return (
     <details
       className="sv-details"
@@ -42,7 +45,7 @@ export function Constraints({
           <span className="sv-summary-meta">
             {s.seconds === null ? previewSeconds + ' s preview' : s.seconds + ' s'} ·{' '}
             {s.minBpm === null && s.maxBpm === null ? 'Any tempo' : (s.minBpm ?? 'Any') + '–' + (s.maxBpm ?? 'any') + ' BPM'} ·{' '}
-            {s.maxXlm === null ? 'No maximum' : s.maxXlm + ' XLM max'}
+            {maxSummary}
             {s.reveal !== null ? ' · ' + (s.cueInstrument ?? 'Reveal') + ' at ' + s.reveal + ' s' : ''}
           </span>
         </span>
@@ -57,14 +60,13 @@ export function Constraints({
               ['minBpm', 'Min BPM'],
               ['maxBpm', 'Max BPM'],
               ['key', 'Required key'],
-              ['maxXlm', 'Max test XLM'],
             ] as const
           ).map(([field, label]) => (
             <label key={field} className="sp-field">
               <span>{label}</span>
               <input
                 className="sp-input"
-                type={['key', 'cueInstrument', 'maxXlm'].includes(field) ? 'text' : 'number'}
+                type={['key', 'cueInstrument'].includes(field) ? 'text' : 'number'}
                 placeholder={field === 'seconds' ? String(previewSeconds) : undefined}
                 value={s[field] ?? ''}
                 onChange={(e) =>
@@ -81,6 +83,37 @@ export function Constraints({
               />
             </label>
           ))}
+          <label className="sp-field">
+            <span>Currency</span>
+            <select
+              className="sp-input"
+              value={asset ?? ''}
+              onChange={(e) =>
+                set({
+                  ...s,
+                  asset: e.target.value === 'XLM' || e.target.value === 'USDC' ? e.target.value : null,
+                })
+              }
+            >
+              <option value="">Any currency</option>
+              <option value="XLM">XLM</option>
+              <option value="USDC">USDC</option>
+            </select>
+          </label>
+          <label className="sp-field">
+            <span>{maxLabel}</span>
+            <input
+              className="sp-input"
+              type="text"
+              value={s.maxXlm ?? ''}
+              onChange={(e) =>
+                set({
+                  ...s,
+                  maxXlm: e.target.value === '' ? null : e.target.value,
+                })
+              }
+            />
+          </label>
           <label className="sp-field">
             <span>Intended use (UTC)</span>
             <input
@@ -171,7 +204,7 @@ export function Lanes({
                   <span>{clips[0]!.start / RATE}–{end / RATE} s</span>
                   <span>{r.bpm ?? 'Unknown'} BPM</span>
                   <span>{r.musicalKey || 'Unknown key'}</span>
-                  <span>{formatXlm(cost(r, account))} XLM</span>
+                  <span>{formatAssetWithSymbol(cost(r, account), assetSymbolFor(r.grant))}</span>
                 </div>
               </div>
               <button className={button} disabled={busy} onClick={() => replace(i)}>

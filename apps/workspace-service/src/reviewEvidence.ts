@@ -24,10 +24,13 @@ export async function licensed(
   m: Omit<Metadata, 'nonceId' | 'signature'>,
   bytes: Uint8Array,
   master?: Uint8Array,
+  prefetchedOrder?: { ledger: number } | null,
 ) {
   if (!m.orderId || !m.orderDigest || !m.txHash || !m.briefJson || !m.reviewKitJson) return
-  const [order] = await sql`select ledger from license_orders where payer_wallet=${m.wallet}
-    and order_id=${m.orderId} and order_digest=${m.orderDigest} and tx_hash=${m.txHash}`
+  const order = prefetchedOrder === undefined
+    ? (await sql`select ledger from license_orders where payer_wallet=${m.wallet}
+        and order_id=${m.orderId} and order_digest=${m.orderDigest} and tx_hash=${m.txHash}`)[0]
+    : prefetchedOrder
   if (!order) return
   try {
     const kit = JSON.parse(m.reviewKitJson)

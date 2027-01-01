@@ -7,11 +7,16 @@ import { z } from 'zod'
 import { listeningWav } from '../../../generated/stemproof.js'
 import type { Storage } from './catalog.ts'
 import { consumeVerifiedNonce, type ChallengeScope } from './authNonce.ts'
+import { licensed } from './reviewEvidence.ts'
 import { auth, comment, decision, digest, metadata, type Metadata } from './reviewInput.ts'
-import { details, hash, publishStagedReview, type StagedVersion } from './reviewRepository.ts'
-import { storeReviewFile } from './reviewStorage.ts'
+import { details, hash, publishStagedReview, type StagedVersion, type VerifiedDelivery } from './reviewRepository.ts'
+import { storeAndReadReviewFile, storeReviewFile } from './reviewStorage.ts'
 export { publishStagedReview } from './reviewRepository.ts'
 export { pruneReviews } from './reviewStorage.ts'
+
+function hasLicenseMetadata(m: Metadata) {
+  return Boolean(m.deliverableAllowed && m.orderId && m.orderDigest && m.txHash && m.briefJson && m.reviewKitJson)
+}
 
 function signingKey() {
   const seed = process.env.REVIEW_SIGNING_SEED
@@ -37,7 +42,21 @@ export function reviews(sql: postgres.Sql, storage: Storage, scope: ChallengeSco
     const items: StagedVersion[] = []
     let m!: Metadata
     let deliveryHash: string | undefined
+    let deliveryBytes: Buffer | undefined
+    let masterBytes: Buffer | undefined
     let deliveryKey = 'reviews/' + id + '/licensed.wav'
+    type OrderLookup = { ok: true; row: { ledger: number } | null } | { ok: false; error: unknown }
+    let orderPromise: Promise<OrderLookup> | undefined
+    let orderResult: OrderLookup | undefined
+    const pendingUploads: Promise<void>[] = []
+    let uploadFailure: { error: unknown } | undefined
+    const trackUpload = (promise: Promise<void>) => {
+      pendingUploads.push(
+        promise.catch((error: unknown) => {
+          uploadFailure ??= { error }
+        }),
+      )
+    }
     try {
       await receiveReview(
         c.req.raw,
@@ -50,11 +69,23 @@ export function reviews(sql: postgres.Sql, storage: Storage, scope: ChallengeSco
           }
           m = metadata.parse(raw)
           if (m.multitrack) deliveryKey = 'reviews/' + id + '/licensed.stpf'
-          if (!(await consumeVerifiedNonce(sql, { ...auth.parse(m), action: 'create_review', resourceId: m.wallet }, scope)))
-            throw new UploadError('Unauthorized', 403)
-          await sql`insert into review_uploads(id,preview_count,has_delivery)
-          values(${id},${m.versions.length},${m.deliverableAllowed})`
+          const authorized = await sql.begin(async (tx) => {
+            if (!(await consumeVerifiedNonce(tx, { ...auth.parse(m), action: 'create_review', resourceId: m.wallet }, scope)))
+              return false
+            await tx`insert into review_uploads(id,preview_count,has_delivery)
+              values(${id},${m.versions.length},${m.deliverableAllowed})`
+            return true
+          })
+          if (!authorized) throw new UploadError('Unauthorized', 403)
           staged = true
+          if (hasLicenseMetadata(m)) {
+            orderPromise = sql<{ ledger: number }[]>`select ledger from license_orders where payer_wallet=${m.wallet}
+              and order_id=${m.orderId!} and order_digest=${m.orderDigest!} and tx_hash=${m.txHash!}`
+              .then(
+                (rows) => (orderResult = { ok: true, row: rows[0] ?? null }),
+                (error: unknown) => (orderResult = { ok: false, error }),
+              )
+          }
         },
         async (name, file) => {
           const i = items.length
@@ -63,17 +94,48 @@ export function reviews(sql: postgres.Sql, storage: Storage, scope: ChallengeSco
           if (isDelivery ? !m.deliverableAllowed || version || deliveryHash : !version || name !== 'v' + i)
             throw new UploadError('Unexpected review file')
           const key = isDelivery ? deliveryKey : 'reviews/' + id + '/' + i + '.wav'
-          uploaded.push(key)
-          const digest = await storeReviewFile(storage, key, file, m.multitrack, isDelivery ? undefined : version)
-          if (isDelivery) deliveryHash = digest
-          else items.push({ ...version!, id: randomUUID(), key, checksum: digest })
+          if (isDelivery) {
+            const shouldUpload = hasLicenseMetadata(m) && !(orderResult?.ok && orderResult.row === null)
+            if (shouldUpload) uploaded.push(key)
+            const stored = await storeAndReadReviewFile(storage, key, file, m.multitrack, undefined, shouldUpload)
+            deliveryHash = stored.checksum
+            deliveryBytes = stored.bytes
+          } else if (m.multitrack && m.deliverableAllowed) {
+            const stored = await storeAndReadReviewFile(storage, key, file, m.multitrack, version, false)
+            masterBytes = stored.bytes
+            items.push({ ...version!, id: randomUUID(), key, checksum: stored.checksum })
+            uploaded.push(key)
+            trackUpload(storage.put(key, stored.bytes))
+          } else {
+            uploaded.push(key)
+            const digest = await storeReviewFile(storage, key, file, m.multitrack, version)
+            items.push({ ...version!, id: randomUUID(), key, checksum: digest })
+          }
         },
       )
       if (items.length !== m.versions.length || m.deliverableAllowed !== !!deliveryHash)
         throw new UploadError('Missing review file')
-      const expiresAt = await publishStagedReview(sql, storage, id, token, m, items, deliveryHash)
+      let verified: VerifiedDelivery | undefined
+      if (m.deliverableAllowed) {
+        let prefetchedOrder: { ledger: number } | null | undefined
+        if (orderPromise) {
+          const lookup = await orderPromise
+          if (!lookup.ok) throw lookup.error
+          prefetchedOrder = lookup.row
+        }
+        verified = await licensed(sql, m, deliveryBytes!, masterBytes, prefetchedOrder)
+        deliveryBytes = undefined
+        masterBytes = undefined
+        if (!verified) throw new UploadError('Invalid licensed delivery', 403)
+      }
+      if (pendingUploads.length) await Promise.all(pendingUploads)
+      if (uploadFailure) throw uploadFailure.error
+      const expiresAt = await publishStagedReview(sql, storage, id, token, m, items, deliveryHash, verified)
       return c.json({ id, token, expiresAt, previewAllowed:!!m.previewAllowed }, 201)
     } catch (error) {
+      deliveryBytes = undefined
+      masterBytes = undefined
+      if (pendingUploads.length) await Promise.allSettled(pendingUploads)
       if (staged) {
         // A lost commit acknowledgement must never remove a published object.
         const pending = await sql`update review_uploads set expires_at=now() where id=${id} returning id`

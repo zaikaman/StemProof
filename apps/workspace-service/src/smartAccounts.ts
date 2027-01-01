@@ -151,6 +151,24 @@ function isSmartAccountOwner(ownerWallet: string | null, callerWallet: string): 
   return typeof ownerWallet === 'string' && ownerWallet.length > 0 && ownerWallet === callerWallet
 }
 
+function matchesRegistration(
+  existing: SmartAccountRow,
+  networkId: string,
+  data: z.infer<typeof createAccountSchema>,
+): boolean {
+  return (
+    existing.network_id === networkId &&
+    isSmartAccountOwner(existing.owner_wallet, data.ownerWallet) &&
+    existing.campaign_id === data.campaignId &&
+    existing.owner_passkey_id === data.ownerPasskeyId &&
+    existing.root_pubkey_hex === data.rootPubkeyHex &&
+    existing.asset === data.asset &&
+    BigInt(existing.budget_cap) === BigInt(data.budgetCap) &&
+    BigInt(existing.max_per_order) === BigInt(data.maxPerOrder) &&
+    Date.parse(toIso(existing.expires_at)!) === Date.parse(data.expiresAt)
+  )
+}
+
 export function smartAccountRoutes(sql: postgres.Sql, options: SmartAccountRouteOptions): Hono {
   const app = new Hono()
   const { scope } = options
@@ -305,7 +323,24 @@ export function smartAccountRoutes(sql: postgres.Sql, options: SmartAccountRoute
       returning contract_id
     `
     if (inserted.length === 0) {
-      return c.json({ error: 'Smart account contract ID is already registered' }, 409)
+      const existingRows = await sql<SmartAccountRow[]>`
+        select contract_id, network_id, owner_wallet, campaign_id, owner_passkey_id, root_pubkey_hex,
+               asset, budget_cap, max_per_order, expires_at, status, created_at
+        from campaign_smart_accounts
+        where network_id = ${scope.networkId} and contract_id = ${data.contractId}
+      `
+      const existing = existingRows[0]
+      if (!existing || !matchesRegistration(existing, scope.networkId, data)) {
+        return c.json({ error: 'Smart account contract ID is already registered' }, 409)
+      }
+      const delegates = await sql<DelegateRow[]>`
+        select id, smart_account, delegate_pubkey, role, max_per_order, budget_cap,
+               required_rights_mask, human_approval_required_for_private, expires_at, revoked_at, paused_at, created_at
+        from smart_account_delegates
+        where smart_account = ${data.contractId}
+        order by created_at desc
+      `
+      return c.json(mapAccount(existing, delegates), 200)
     }
     return c.json({
       contractId: data.contractId,

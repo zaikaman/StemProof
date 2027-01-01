@@ -67,12 +67,13 @@ const panels = {
 }
 type Panel = keyof typeof panels | 'publish' | 'review' | 'preparing' | 'delivery' | 'published'
 
-export default function LicensedMix({ supervising, active, publish, browsing, showOrders, onProject, onSelection }: {
+export default function LicensedMix({ supervising, active, publish, browsing, showOrders, syncPending, onProject, onSelection }: {
   active: boolean
   supervising?: boolean
   browsing: boolean
   publish: boolean
   showOrders?: boolean
+  syncPending?: boolean
   onProject: (project: { id: string; name: string }) => void
   onSelection: (ids: string[]) => void
 }) {
@@ -114,6 +115,9 @@ export default function LicensedMix({ supervising, active, publish, browsing, sh
   const renewRequested = params.get('renew') === '1' ? requested : null
   const renewRef = useRef<((order: Saved) => void) | undefined>(undefined)
   const handledRenew = useRef<string | null>(null)
+  const openRequested = params.get('open') === '1' && !renewRequested ? requested : null
+  const openRef = useRef<((order: Saved) => void) | undefined>(undefined)
+  const handledOpen = useRef<string | null>(null)
   const sorted = orders.slice().sort((a, b) => Number(b.txHash === requested) - Number(a.txHash === requested))
   const pending = orders.some((s) => s.state === 'pending')
 
@@ -128,6 +132,19 @@ export default function LicensedMix({ supervising, active, publish, browsing, sh
     handledRenew.current = renewRequested
     renewRef.current(order)
   }, [active, account, busy, orders, renewRequested])
+
+  useEffect(() => {
+    if (!openRequested) {
+      handledOpen.current = null
+      return
+    }
+    if (!active || !account || busy || handledOpen.current === openRequested) return
+    const order = orders.find((o) => o.txHash === openRequested && o.state !== 'failed')
+    if (!order || !openRef.current) return
+    handledOpen.current = openRequested
+    window.history.replaceState(window.history.state, '', '#studio?orders=' + order.txHash)
+    openRef.current(order)
+  }, [active, account, busy, orders, openRequested])
 
   useEffect(() => {
     return () => deliveryTask.current?.abort()
@@ -304,7 +321,7 @@ export default function LicensedMix({ supervising, active, publish, browsing, sh
       {...(supervising ? { Supervisor } : {})}
       onSelection={onSelection}
       onProject={onProject}
-      active={active}
+      active={active && !syncPending}
       versionInfo={{
         status: row => wallet ? versionStatus(row, orders, reviews) : 'Connect the paying wallet to check approval and licenses',
         refresh: wallet ? async () => {
@@ -348,7 +365,11 @@ export default function LicensedMix({ supervising, active, publish, browsing, sh
           dateError, dateReason, issue, wallets,
         } = check
 
-        const startRenew = (order: Saved) =>
+        const startRenew = (order: Saved) => {
+          if (syncPending) {
+            report('Resolve workspace sync in Studio before renewing a mix into a project.')
+            return
+          }
           void run(async () => {
             try {
               await newProject(await renewMix(order), order.brief.label + ' · New campaign')
@@ -359,7 +380,11 @@ export default function LicensedMix({ supervising, active, publish, browsing, sh
               throw err
             }
           }, 'Checking current terms and loading previews…')
+        }
         renewRef.current = startRenew
+        openRef.current = (order: Saved) => {
+          void run(() => exportOrder(order), 'Checking saved order…', true)
+        }
         const purchased = orders.filter(o => o.state === 'settled' && o.projectId === projectId).sort((a, b) => b.created - a.created)[0]
         const ready = brief || (campaign.trim() && client.trim())
         const activity = wallet && (
@@ -414,7 +439,11 @@ export default function LicensedMix({ supervising, active, publish, browsing, sh
         const modal = !showPublishPage && panel && panel in panels ? panel as keyof typeof panels : undefined
         const currentOrder = orders.find(item => item.txHash === processing?.txHash) ?? processing
 
-        const addCandidate = (row: Listing) =>
+        const addCandidate = (row: Listing) => {
+          if (syncPending) {
+            report('Resolve workspace sync in Studio before adding recordings to a project.')
+            return
+          }
           void run(async () => {
             const recording = await preview(row)
             if (target === undefined) await add(recording)
@@ -431,6 +460,7 @@ export default function LicensedMix({ supervising, active, publish, browsing, sh
               location.replace('#studio')
             }
           }, 'Adding ' + row.title + '…')
+        }
 
         return {
           busy,
@@ -574,7 +604,7 @@ export default function LicensedMix({ supervising, active, publish, browsing, sh
               candidates={candidates}
               account={account}
               selected={selected}
-              loadingCatalog={busy || !project.ready}
+              loadingCatalog={busy || (!syncPending && !project.ready)}
               local={local}
               required={required}
               walletAccount={wallet?.account}

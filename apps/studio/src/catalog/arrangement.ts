@@ -560,6 +560,8 @@ export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: 
   if (saved.state === 'failed') throw Error('This checkout failed.')
 
   const collector = new ReceiptClient(location.origin)
+  const paidCount = purchase.items.filter((i) => BigInt(i.price) > 0n).length
+  const paidSummary = `${paidCount} paid ${paidCount === 1 ? 'recording' : 'recordings'}`
   let proof: Uint8Array | undefined = saved.proof
   let settledLedger: number | undefined = saved.ledger
   let confirmed = saved.state === 'settled'
@@ -730,8 +732,8 @@ export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: 
     progress(
       (confirmed || catalogRecorded ? 'Payment confirmed' : 'Checking payment') +
         ' · ' +
-        purchase.items.filter((i) => BigInt(i.price) > 0n).length +
-        ' paid recordings. ' +
+        paidSummary +
+        '. ' +
         label +
         ' Delivery will continue automatically.',
       'receipt',
@@ -744,10 +746,7 @@ export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: 
   const verifiedProof = proof
   const payment = 'Payment confirmed'
   progress(
-    payment +
-      ' · ' +
-      purchase.items.filter((i) => BigInt(i.price) > 0n).length +
-      ' paid recordings. Checking ledger evidence…',
+    payment + ' · ' + paidSummary + '. Checking ledger evidence…',
     'receipt',
   )
 

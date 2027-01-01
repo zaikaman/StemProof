@@ -1,10 +1,10 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ActionDialog, Spinner, StatusBadge, utcInputToUnixSeconds } from '@stemproof/ui'
 import type { AgentSessionRecord } from '../../../../packages/stellar/src/smartAccountWallet'
 import { duration, getLimits, type Session } from '../audio/arrange'
 import { applyPermission, listings } from '../catalog/arrangement'
 import { arrangeEdition, decodeMix, editionBlockers } from '../catalog/editions'
-import { formatXlm } from '../orders/money'
+import { formatAssetWithSymbol, type AssetSymbol } from '../orders/money'
 import type { usePicture } from '../timeline/Picture'
 import type { useProject } from '../timeline/ProjectShelf'
 import { duck } from '../timeline/score'
@@ -22,7 +22,7 @@ import { Constraints, Lanes } from './Audition'
 import { ask, capabilities } from './client'
 import { compile, type Edit } from './compile'
 import { recent, useConversations } from './conversations'
-import { available, materialize, recheck, shortlist, type Option, type Specs } from './selection'
+import { available, formatOptionPrice, materialize, optionAsset, recheck, shortlist, type Option, type Specs } from './selection'
 import { Signal } from './Signal'
 import { Context } from './state'
 import { executeSupervisorAgentPurchase } from './supervisorAgentCheckout'
@@ -82,11 +82,17 @@ function Panel({ project, disabled, stop, controls, offers, review, initialEscal
   const [editing, edit] = useState(false)
   const [agent, direct] = useState(false)
   const [activeSession, setActiveSession] = useState<AgentSessionRecord>()
-  const [agentAssetSymbol, setAgentAssetSymbol] = useState<'XLM' | 'USDC'>('XLM')
+  const [agentAsset, setAgentAsset] = useState<{ smartAccount: string; symbol: AssetSymbol }>()
+  const handleAssetSymbolChange = useCallback((symbol: AssetSymbol, smartAccount?: string) => {
+    if (smartAccount) setAgentAsset({ smartAccount, symbol })
+  }, [])
   const [agentRefresh, setAgentRefresh] = useState(0)
   const [purchases, setPurchases] = useState<AgentStem[]>()
   const [libraryError, setLibraryError] = useState('')
   const activeSmartAccount = activeSession?.smartAccount
+  const activeAgentAsset = activeSmartAccount && agentAsset?.smartAccount === activeSmartAccount
+    ? agentAsset.symbol
+    : undefined
   useEffect(() => {
     setPurchases(undefined)
     setLibraryError('')
@@ -99,8 +105,12 @@ function Panel({ project, disabled, stop, controls, offers, review, initialEscal
     })
     return () => controller.abort()
   }, [selected, agentPay, activeSmartAccount, agentRefresh])
-  const quote = selected && purchases && activeSession
-    ? quoteMix(selected.option.rows, selected.session, purchases, activeSession.smartAccount) : undefined
+  const quote = selected && purchases && activeSession && activeAgentAsset
+    ? quoteMix(selected.option.rows, selected.session, purchases, activeSession.smartAccount, {
+        account,
+        accountAssetSymbol: activeAgentAsset,
+      })
+    : undefined
   const [escalation, setEscalation] = useState<HumanApprovalRequiredError | null>(initialEscalation ?? null)
   const [quarantine, setQuarantine] = useState<QuarantinedDeliverableError | null>(initialQuarantine ?? null)
   const [instruction, write] = useState('')
@@ -453,7 +463,10 @@ function Panel({ project, disabled, stop, controls, offers, review, initialEscal
   }
 
   function describeOption(option: Option) {
-    return (option.rows.map(row => row.title).join(', ') + ' · ' + formatXlm(option.price) + ' test XLM').slice(0, 600)
+    const priceLabel = optionAsset(option.rows) === 'MIXED'
+      ? 'Mixed currencies (XLM and USDC)'
+      : formatOptionPrice(option.price, option.rows, true)
+    return (option.rows.map(row => row.title).join(', ') + ' · ' + priceLabel).slice(0, 600)
   }
 
   function licenseReply() {
@@ -584,8 +597,8 @@ function Panel({ project, disabled, stop, controls, offers, review, initialEscal
             <div hidden={!payments && !escalation && !quarantine}>
               <AgentControls
                 onActiveSessionChange={setActiveSession}
-                onAssetSymbolChange={setAgentAssetSymbol}
-                assetSymbol={agentAssetSymbol}
+                onAssetSymbolChange={handleAssetSymbolChange}
+                assetSymbol={activeAgentAsset}
                 agentFetch={agentPay}
                 refreshSignal={agentRefresh}
                 onReviewManual={(handoff) => {
@@ -677,7 +690,7 @@ function Panel({ project, disabled, stop, controls, offers, review, initialEscal
                     {options.map((o, i) => (
                       <button key={i} className={button} aria-pressed={o === selected?.option} disabled={busy}
                         onClick={() => run('Preparing audio…', (s) => listen(o, s))}>
-                        Mix {i + 1} · {formatXlm(o.price)} XLM
+                        Mix {i + 1} · {formatOptionPrice(o.price, o.rows)}
                       </button>
                     ))}
                   </div>
@@ -743,7 +756,11 @@ function Panel({ project, disabled, stop, controls, offers, review, initialEscal
           {!editing && selected && (
             <div className="sv-foot">
               <div className="sv-foot-meta">
-                <strong>{quote?.reused.length ? 'Catalog price · ' : ''}{formatXlm(selected.option.price)} test XLM · fees separate</strong>
+                <strong>
+                  {optionAsset(selected.option.rows) === 'MIXED'
+                    ? 'Mixed currencies (XLM and USDC) · swap recordings to match'
+                    : <>{quote?.reused.length ? 'Catalog price · ' : ''}{formatOptionPrice(selected.option.price, selected.option.rows, true)} · fees separate</>}
+                </strong>
                 <span>
                   {date ? 'Intended use checked · UTC' : 'Use date unresolved'} ·{' '}
                   {project ? 'Build saves a new project' : 'No draft changes'}
@@ -753,15 +770,19 @@ function Panel({ project, disabled, stop, controls, offers, review, initialEscal
                 {activeSession && libraryError && <span role="alert">{libraryError}</span>}
                 {activeSession && quote && (
                   <>
-                    {!!quote.reused.length && <span>Already purchased · {quote.reused.join(', ')} · 0 XLM due</span>}
+                    {!!quote.reused.length && (
+                      <span>
+                        Already purchased · {quote.reused.join(', ')} · {quote.assetSymbol ? `0 ${quote.assetSymbol} due` : 'already paid'}
+                      </span>
+                    )}
                     {!!quote.single.length && <span>Single placement only · {quote.single.join(', ')}</span>}
                     {quote.blocked && <span role="status">{quote.blocked}</span>}
                     {!!quote.reused.length && <a href="#library" className={button}>View Library</a>}
-                    {!quote.blocked && <button type="button" className={button} disabled={busy || !activeSession.active}
+                    {!quote.blocked && quote.assetSymbol && <button type="button" className={button} disabled={busy || !activeSession.active}
                       onClick={() => run('Checking mix and prior payments…', purchase)}>
                       {busy ? <><Spinner size={12} />Checking…</> : quote.due.length
-                        ? <>Buy with agent budget · {quote.due.length} {quote.due.length === 1 ? 'stem' : 'stems'} · {formatXlm(quote.total)} XLM</>
-                        : 'Save mix to Library · 0 XLM'}
+                        ? <>Buy with agent budget · {quote.due.length} {quote.due.length === 1 ? 'stem' : 'stems'} · {formatAssetWithSymbol(quote.total, quote.assetSymbol)}</>
+                        : <>Save mix to Library · 0 {quote.assetSymbol}</>}
                     </button>}
                   </>
                 )}

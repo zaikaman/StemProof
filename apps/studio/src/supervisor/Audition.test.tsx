@@ -7,6 +7,7 @@ vi.mock('../timeline/ArrangementLane', () => ({
   Waveform: ({ source }: { source: { name: string } }) => <span data-testid="wave">{source.name}</span>,
 }))
 
+import { TESTNET_USDC } from '@stemproof/stellar'
 import { Constraints, Lanes } from './Audition'
 import { editRights } from '../catalog/arrangement'
 import { RATE } from '../timeline/units'
@@ -59,10 +60,17 @@ describe('Supervisor constraints and lanes', () => {
       ['Min BPM', 90],
       ['Max BPM', 130],
       ['Required key', 'C major'],
-      ['Max test XLM', '12.5'],
+      ['Max price', '12.5'],
     ]
     for (const [label, value] of fields) fireEvent.change(screen.getByLabelText(label), { target: { value } })
+    expect(screen.getByText(/42 s · 90–130 BPM · 12.5 max · Drums at 5 s/)).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Currency'), { target: { value: 'XLM' } })
+    expect(screen.getByLabelText('Max test XLM')).toBeTruthy()
     expect(screen.getByText(/42 s · 90–130 BPM · 12.5 XLM max · Drums at 5 s/)).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Currency'), { target: { value: 'USDC' } })
+    fireEvent.change(screen.getByLabelText('Max test USDC'), { target: { value: '0.5' } })
+    expect(screen.getByText(/42 s · 90–130 BPM · 0.5 USDC max · Drums at 5 s/)).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Currency'), { target: { value: '' } })
     expect(screen.getByLabelText('Intended use (UTC)')).toBeTruthy()
     fireEvent.change(screen.getByLabelText('Required instruments'), { target: { value: 'drums,bass' } })
     fireEvent.change(screen.getByLabelText('Required instruments'), { target: { value: '' } })
@@ -188,5 +196,30 @@ describe('Supervisor Lanes', () => {
     expect(screen.getByText('Unknown key')).toBeTruthy()
     expect(screen.getByText(/Unknown until Unknown/)).toBeTruthy()
     expect((screen.getByRole('button', { name: /Replace recording Drums/ }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('displays USDC prices with USDC units instead of XLM', () => {
+    const usdcSession = {
+      ...session,
+      sources: [
+        {
+          ...session.sources[0],
+          listing: listing('a', {
+            title: 'Quartz Pulse',
+            artistName: 'Tessa',
+            grant: {
+              ...listing('a').grant,
+              asset: TESTNET_USDC.contractId,
+              minPrice: '1000000',
+            },
+          }),
+        },
+      ],
+      tracks: [session.tracks[0]],
+      clips: [{ source: 0, track: 0, start: 0, from: 0, to: 4 * RATE }],
+    } as unknown as Session
+    render(<Lanes session={usdcSession} account={undefined} replace={() => {}} busy={false} />)
+    expect(screen.getByText('0.1 USDC')).toBeTruthy()
+    expect(screen.queryByText(/XLM/)).toBeNull()
   })
 })

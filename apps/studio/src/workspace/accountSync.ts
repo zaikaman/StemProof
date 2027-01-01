@@ -14,7 +14,8 @@ type Manifest = {
   audio: Record<string, RemoteFile>
   orders: Backups
 }
-type Pointer = { scope: string; revision: number; original: string }
+type Pending = { revision: number; hash: string }
+type Pointer = { scope: string; revision: number; original: string; pending?: Pending }
 type Options = { ask: (summary: string) => Promise<boolean>; resolve?: 'local' | 'remote' }
 export type Session = {
   supervisor: import('./cloudFiles').Cloud['supervisor']
@@ -78,15 +79,35 @@ export async function openAccount(wallet: PayoutWallet, options: Options,
     if (prior && !/^:[a-f0-9-]{36}$/.test(prior.scope))
       throw Error('Account revision unavailable. Keep your local backup.')
     const ahead = Boolean(prior && prior.revision > revision)
+    const validPending = prior?.pending &&
+      Number.isSafeInteger(prior.pending.revision) &&
+      typeof prior.pending.hash === 'string' &&
+      /^[a-f0-9]{64}$/.test(prior.pending.hash)
+      ? prior.pending
+      : undefined
     let data: Snapshot
+    let baseOriginal = prior?.original ?? ''
     if (prior && await cachesExist(prior.scope)) {
       target = await cache(prior.scope)
       data = await snapshot(target)
-      const localChanged = await projectHash(data) !== prior.original
-      if (prior.revision !== revision && (ahead || localChanged) && !options.resolve) throw Error(chooseCopy)
-      if (prior.revision !== revision && (options.resolve === 'remote' || (!ahead && !localChanged))) {
+      const localHash = await projectHash(data)
+      const remoteHash = manifest ? await projectHash(manifest.data) : undefined
+      const localChanged = localHash !== prior.original
+      // Closing the tab while a save finishes on the server leaves localStorage behind remote.revision.
+      const matchedRemote = !ahead && remoteHash !== undefined && localHash === remoteHash
+      const pendingMatches = Boolean(
+        !ahead && validPending && validPending.revision === revision && remoteHash !== undefined && validPending.hash === remoteHash,
+      )
+      const selfCommitted = !ahead && localChanged && (matchedRemote || pendingMatches)
+      if (prior.revision !== revision && (ahead || (localChanged && !selfCommitted)) && !options.resolve) {
+        throw Error(chooseCopy)
+      }
+      if (prior.revision !== revision && (options.resolve === 'remote' || (!ahead && !localChanged && !matchedRemote))) {
         await dispose(target)
         target = undefined
+        baseOriginal = ''
+      } else if (selfCommitted && remoteHash !== undefined) {
+        baseOriginal = remoteHash
       }
     } else if (ahead && options.resolve !== 'remote') {
       throw Error('Account revision unavailable. Keep your local backup.')
@@ -116,6 +137,7 @@ export async function openAccount(wallet: PayoutWallet, options: Options,
       const rows = await purchases(owner)
       const orders = await savePurchases(cloud, password, manifest?.orders ?? {}, rows)
       const hash = await fingerprint(data)
+      let committedHash: string | undefined
       if (hash !== previous || Object.keys(orders).some(key => orders[key] !== manifest?.orders[key])) {
         report('Saving…')
         const audio: Manifest['audio'] = {}
@@ -137,15 +159,29 @@ export async function openAccount(wallet: PayoutWallet, options: Options,
         )
         const next = { revision: revision + 1, data, audio, orders }
         const envelope = await encryptBackup(owner, password, next, format)
+        const nextHash = await projectHash(data)
+        if (!staged && !stopped && !signal.aborted) {
+          const pendingPointer: Pointer = {
+            scope: local.scope,
+            revision,
+            original: baseOriginal,
+            pending: { revision: next.revision, hash: nextHash },
+          }
+          localStorage.setItem(pointerKey, JSON.stringify(pendingPointer))
+        }
         await cloud.write(revision, await envelope.text(), [...Object.values(audio), ...Object.values(orders)])
         manifest = next
         revision++
         previous = hash
+        baseOriginal = nextHash
+        committedHash = nextHash
       }
-      if (stopped) return
-      const pointer: Pointer = { scope: local.scope, revision, original: await projectHash(data) }
-      if (stopped) return
+      if (stopped || signal.aborted) return
+      const original = committedHash ?? await projectHash(data)
+      const pointer: Pointer = { scope: local.scope, revision, original }
+      if (stopped || signal.aborted) return
       localStorage.setItem(pointerKey, JSON.stringify(pointer))
+      baseOriginal = original
       staged = false
     }
     await commit(true)

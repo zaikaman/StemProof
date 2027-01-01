@@ -846,4 +846,86 @@ describe('catalog arrangement helpers', () => {
     mocks.request.mockResolvedValueOnce([listing()])
     expect(await listings()).toHaveLength(1)
   })
+
+  it('uses singular "1 paid recording" and plural "2 paid recordings" during archive polling and verification', async () => {
+    vi.useFakeTimers()
+    try {
+      const progress = vi.fn()
+      const single = savedOrder({
+        state: 'pending',
+        proof: undefined,
+        ids: ['stem-1'],
+        order: {
+          ...savedOrder().order,
+          purchase: {
+            ...savedOrder().order.purchase,
+            items: [
+              { slot: 0, payee: 'payee1', price: '10000000', source: 'hash1' },
+              { slot: 1, payee: 'GPAYER', price: '0', source: 'hash2' },
+            ],
+          },
+        },
+      })
+      mocks.lookup.mockResolvedValueOnce({ txHash: 'txhash', sequence: '1', stage: 'confirmed', ledger: 42 })
+      mocks.request.mockResolvedValueOnce([])
+      mocks.receiptStatus
+        .mockResolvedValueOnce({ profile: 'profile', txHash: 'txhash', state: 'waiting_archive', ledger: 42, reason: null, retryAfterSeconds: 5 })
+        .mockResolvedValueOnce({ profile: 'profile', txHash: 'txhash', state: 'available', ledger: 42, reason: null, retryAfterSeconds: null })
+      mocks.receiptBundle.mockResolvedValueOnce(new Uint8Array([8, 8]))
+      mocks.fetch.mockResolvedValue({ ok: true, headers: { get: () => null }, blob: async () => new Blob([new Uint8Array([1])]) })
+      mocks.importRecording.mockResolvedValueOnce({ id: 'hash1', name: 'stem-1', frames: 96000, channels: 2, pcm: new Uint8Array(32) })
+
+      const task = collect(single as never, wallet, progress)
+      await vi.runAllTimersAsync()
+      await task
+      expect(progress).toHaveBeenCalledWith(
+        expect.stringContaining('1 paid recording. Waiting for the Stellar archive.'),
+        'receipt',
+        expect.any(Number),
+      )
+      expect(progress).toHaveBeenCalledWith(
+        expect.stringContaining('1 paid recording. Checking ledger evidence…'),
+        'receipt',
+      )
+
+      const pluralProgress = vi.fn()
+      const plural = savedOrder({
+        state: 'pending',
+        proof: undefined,
+        ids: ['stem-1'],
+        order: {
+          ...savedOrder().order,
+          purchase: {
+            ...savedOrder().order.purchase,
+            items: [
+              { slot: 0, payee: 'payee1', price: '10000000', source: 'hash1' },
+              { slot: 1, payee: 'payee2', price: '20000000', source: 'hash2' },
+            ],
+          },
+        },
+      })
+      mocks.lookup.mockResolvedValueOnce({ txHash: 'txhash', sequence: '1', stage: 'confirmed', ledger: 42 })
+      mocks.request.mockResolvedValueOnce([])
+      mocks.receiptStatus
+        .mockResolvedValueOnce({ profile: 'profile', txHash: 'txhash', state: 'waiting_archive', ledger: 42, reason: null, retryAfterSeconds: 5 })
+        .mockResolvedValueOnce({ profile: 'profile', txHash: 'txhash', state: 'available', ledger: 42, reason: null, retryAfterSeconds: null })
+      mocks.receiptBundle.mockResolvedValueOnce(new Uint8Array([8, 8]))
+      mocks.importRecording.mockResolvedValueOnce({ id: 'hash1', name: 'stem-1', frames: 96000, channels: 2, pcm: new Uint8Array(32) })
+
+      const pluralTask = collect(plural as never, wallet, pluralProgress)
+      await vi.runAllTimersAsync()
+      await pluralTask
+      expect(pluralProgress).toHaveBeenCalledWith(
+        expect.stringContaining('2 paid recordings. Waiting for the Stellar archive.'),
+        'receipt',
+        expect.any(Number),
+      )
+      expect(pluralProgress).toHaveBeenCalledWith(
+        expect.stringContaining('2 paid recordings. Checking ledger evidence…'),
+        'receipt',
+      )
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

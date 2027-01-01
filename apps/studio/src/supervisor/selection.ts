@@ -2,12 +2,13 @@ import { channel, getLimits, pack, type Session, type Placement } from '../audio
 import { arrangementInputs } from '@stemproof/generated/stemproof.js'
 import { editRights, licenseWindow, listings, preview, requiredEdits, type Listing } from '../catalog/arrangement'
 import { scoreTempo, scoreKey } from '../catalog/compatibility'
-import { parseXlm, formatXlm } from '../orders/money'
+import { assetSymbolFor, formatAssetAmount, parseAssetAmount, type AssetSymbol } from '../orders/money'
 import { RATE } from '../timeline/units'
 
 export const previewSeconds = 30
 export const operations = ['trim', 'offset', 'gain', 'mute', 'recut', 'repeat', 'pan'] as const
 export type Specs = {
+  asset?: AssetSymbol | null
   seconds: number | null
   reveal: number | null
   cueInstrument: string | null
@@ -22,6 +23,20 @@ export type Specs = {
 export type Option = { rows: Listing[]; clips: Placement[]; price: bigint; score: number }
 export const cost = (row: Listing, account?: string) =>
   row.grant.payee === account ? 0n : BigInt(row.grant.minPrice)
+export function optionAsset(rows: readonly Pick<Listing, 'grant'>[]): AssetSymbol | 'MIXED' {
+  const symbols = new Set(rows.map((row) => assetSymbolFor(row.grant)))
+  if (symbols.size > 1) return 'MIXED'
+  return symbols.values().next().value ?? 'XLM'
+}
+export function formatOptionPrice(
+  price: bigint,
+  rows: readonly Pick<Listing, 'grant'>[],
+  testPrefix = false,
+): string {
+  const symbol = optionAsset(rows)
+  if (symbol === 'MIXED') return 'Mixed currencies'
+  return `${formatAssetAmount(price, symbol)} ${testPrefix ? 'test ' : ''}${symbol}`
+}
 const words = (r: Listing) => [r.title, r.genre, ...(r.tags ?? [])].join(' ').toLowerCase()
 const family = (name: string) => {
   const text = name.trim().toLowerCase()
@@ -84,10 +99,12 @@ export function shortlist(
   if (spec.reveal !== null && (spec.reveal < 0 || spec.reveal >= spec.seconds || !spec.cueInstrument))
     throw Error('Choose a reveal instrument and a time before the end.')
   if ((spec.minBpm ?? 0) > (spec.maxBpm ?? Infinity)) throw Error('Minimum tempo exceeds the maximum.')
-  const budget = spec.maxXlm === null ? null : parseXlm(spec.maxXlm)
+  const requestedAsset = spec.asset ?? null
+  const budget = spec.maxXlm === null ? null : parseAssetAmount(spec.maxXlm, requestedAsset ?? 'XLM')
   const candidates = rows.filter(
     (r) =>
       available(r, useAt) &&
+      (!requestedAsset || assetSymbolFor(r.grant) === requestedAsset) &&
       (!spec.key || scoreKey(spec.key, r.musicalKey).distance === 0) &&
       (!(spec.minBpm || spec.maxBpm) ||
         (r.bpm && r.bpm >= (spec.minBpm ?? 0) && r.bpm <= (spec.maxBpm ?? Infinity))),
@@ -111,11 +128,15 @@ export function shortlist(
   if (roles.length > 6 || roles.includes('')) throw Error('Choose up to six named instruments.')
   const minimum = Math.max(roles.length, spec.reveal ? 2 : 1)
   const target = replace?.option.rows.length ?? Math.max(3, minimum)
+  const keptReplaceRow = replace
+    ? replace.option.rows.find((_, idx) => idx !== replace.index)
+    : undefined
+  const requiredReplaceCurrency = keptReplaceRow ? assetSymbolFor(keptReplaceRow.grant) : undefined
   let pool: Option[] = [{ rows: [], price: 0n, clips: [], score: 0 }]
   const alternatives: Option[] = []
 
   for (let i = 0; i < target; i++) {
-    let cheapest: bigint | undefined
+    let cheapest: { price: bigint; symbol: AssetSymbol } | undefined
     const next: Option[] = []
     const fixed = replace?.option.rows[i]
     const required = roles[i]
@@ -123,7 +144,9 @@ export function shortlist(
       .filter((r) =>
         fixed
           ? replace.index === i
-            ? role(r) === role(fixed) && r.grant.source !== fixed.grant.source
+            ? role(r) === role(fixed) &&
+              r.grant.source !== fixed.grant.source &&
+              (!requiredReplaceCurrency || assetSymbolFor(r.grant) === requiredReplaceCurrency)
             : r.id === fixed.id && r.grantSignature === fixed.grantSignature
           : required
             ? matches(r, required)
@@ -139,12 +162,15 @@ export function shortlist(
       .filter(({ row, clips }) => allowed(row, spec, clips, i))
       .slice(0, 80)
     const seen = new Set<string>()
-    for (const option of pool)
+    for (const option of pool) {
+      const optionCurrency = option.rows.length ? assetSymbolFor(option.rows[0]!.grant) : undefined
       for (const { row, clips } of choices) {
+        const rowCurrency = assetSymbolFor(row.grant)
+        if (optionCurrency && rowCurrency !== optionCurrency) continue
         if (option.rows.some((r) => r.grant.source === row.grant.source || role(r) === role(row))) continue
         const price = option.price + cost(row, account)
         if (budget !== null && price > budget) {
-          if (cheapest === undefined || price < cheapest) cheapest = price
+          if (cheapest === undefined || price < cheapest.price) cheapest = { price, symbol: rowCurrency }
           continue
         }
         const selected = [...option.rows, row]
@@ -166,17 +192,21 @@ export function shortlist(
         )
         next.push({ rows: selected, clips: timeline, price, score: option.score + rank(row) + fit })
       }
+    }
     if (!next.length) {
       if (i >= minimum && !replace) break
       if (cheapest !== undefined)
         throw Error(
           'Over budget. The next selection needs at least ' +
-            formatXlm(cheapest) +
-            ' test XLM. Adjust the maximum to retry.',
+            formatAssetAmount(cheapest.price, cheapest.symbol) +
+            ' test ' +
+            cheapest.symbol +
+            '. Adjust the maximum to retry.',
         )
       throw Error(
         'No compatible ' +
           (fixed?.title ? 'replacement for ' + fixed.title : required || 'recording') +
+          (requestedAsset ? ' priced in ' + requestedAsset : '') +
           ' within the tempo, key, date and signed edit limits. Check trim, offset and repeat for this duration.',
       )
     }

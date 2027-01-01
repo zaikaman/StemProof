@@ -4,9 +4,10 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { initSync, importRecording } from '@stemproof/generated/stemproof.js'
 import { validateListing, type Listing } from '../catalog/arrangement'
 import { channel } from '../audio/arrange'
-import { shortlist, available, cost, type Specs } from './selection'
+import { TESTNET_USDC } from '@stemproof/stellar'
+import { shortlist, available, cost, optionAsset, formatOptionPrice, type Specs } from './selection'
 import { compile } from './compile'
-import { quoteMix } from './agentMix'
+import { quoteMix, x402BlockReason } from './agentMix'
 import { features, similarity, valid } from './clap'
 
 initSync({ module: readFileSync('generated/stemproof_bg.wasm') })
@@ -23,7 +24,7 @@ const recordings = base
       digest.slice(16, 20),
       digest.slice(20, 32),
     ].join('-')
-    const listing = { ...row, id, frames, channels, bpm: 120, musicalKey: 'D minor' }
+    const listing = { ...row, seeded: true, id, frames, channels, bpm: 120, musicalKey: 'D minor' }
     validateListing(listing)
     return { listing, frames, channels, id: digest, pcm: wav.slice(offset), name: row.title }
   }) as import('../audio/arrange').Recording[]
@@ -61,6 +62,83 @@ test('only unpaid recordings are quoted and a single placement grant is respecte
   expect(quoteMix(mix.rows, session, purchases, 'budget').total).toBe(0n)
   expect(quoteMix(mix.rows, session, purchases, 'other').total).toBe(60000000n)
   expect(quoteMix(mix.rows, session, [{ ...first, state: 'verifying' }], 'budget').blocked).toBeTruthy()
+})
+test('shortlist keeps mixes single-currency, honors asset filter, and labels USDC budgets accurately', () => {
+  const usdcRows = rows.map((row, i) => ({
+    ...row,
+    id: `usdc-${i}`,
+    title: ['Quartz Pulse', 'Copper Sub', 'Prism Chords'][i]!,
+    grant: {
+      ...row.grant,
+      asset: TESTNET_USDC.contractId,
+      minPrice: ['1000000', '1500000', '2000000'][i]!,
+      source: `${i + 1}`.repeat(64),
+    },
+  }))
+  const mixed = [...usdcRows, ...rows]
+  const anyMix = shortlist(mixed, { ...request, reveal: null, cueInstrument: null, maxXlm: '5' })
+  expect(anyMix.length).toBeGreaterThan(0)
+  for (const opt of anyMix) {
+    expect(optionAsset(opt.rows)).not.toBe('MIXED')
+  }
+  const firstUsdc = anyMix[0]!
+  expect(optionAsset(firstUsdc.rows)).toBe('USDC')
+  expect(firstUsdc.price).toBe(4500000n)
+  expect(formatOptionPrice(firstUsdc.price, firstUsdc.rows, true)).toBe('0.45 test USDC')
+  expect(formatOptionPrice(firstUsdc.price, firstUsdc.rows)).toBe('0.45 USDC')
+
+  const xlmOnly = shortlist(mixed, { ...request, asset: 'XLM', reveal: null, cueInstrument: null, maxXlm: '5' })
+  expect(xlmOnly.length).toBeGreaterThan(0)
+  for (const opt of xlmOnly) {
+    expect(optionAsset(opt.rows)).toBe('XLM')
+  }
+
+  expect(() =>
+    shortlist(usdcRows, { ...request, asset: 'USDC', reveal: null, cueInstrument: null, maxXlm: '0.05' }),
+  ).toThrow(/test USDC/)
+
+  // Replacing one lane in a 3-stem mix must keep the remaining lanes' currency.
+  const usdcWithAltXlm = [
+    ...usdcRows,
+    { ...rows[0]!, id: 'xlm-alt', grant: { ...rows[0]!.grant, minPrice: '100000', source: '9'.repeat(64) } },
+  ]
+  expect(() =>
+    shortlist(usdcWithAltXlm, { ...request, reveal: null, cueInstrument: null, maxXlm: '5' }, undefined, undefined, {
+      option: firstUsdc,
+      index: 0,
+    }),
+  ).toThrow(/No compatible replacement/)
+
+  // quoteMix blocks USDC stems on both XLM and USDC smart accounts, mixed currencies, W-addresses, PQ grants, and unseeded stems.
+  const usdcSession = {
+    sources: usdcRows.map((listing, i) => ({ ...recordings[i]!, listing })),
+    tracks: usdcRows.map(channel),
+    clips: firstUsdc.clips,
+  }
+  const onXlm = quoteMix(usdcRows, usdcSession, [], 'budget', { account: 'GPAYER', accountAssetSymbol: 'XLM' })
+  expect(onXlm.assetSymbol).toBe('USDC')
+  expect(onXlm.total).toBe(4500000n)
+  expect(onXlm.blocked).toMatch(/priced in USDC, but this agent account uses XLM/)
+
+  const onUsdc = quoteMix(usdcRows, usdcSession, [], 'budget', { account: 'GPAYER', accountAssetSymbol: 'USDC' })
+  expect(onUsdc.blocked).toMatch(/classic XLM demo recordings only/)
+
+  const mixedRows = [usdcRows[0]!, rows[1]!]
+  const mixedSession = {
+    sources: mixedRows.map((listing, i) => ({ ...recordings[i]!, listing })),
+    tracks: mixedRows.map(channel),
+    clips: firstUsdc.clips.filter((c) => c.source < 2),
+  }
+  const mixedQuote = quoteMix(mixedRows, mixedSession, [], 'budget', { account: 'GPAYER', accountAssetSymbol: 'XLM' })
+  expect(mixedQuote.assetSymbol).toBeUndefined()
+  expect(mixedQuote.total).toBe(0n)
+  expect(mixedQuote.blocked).toMatch(/Mixed currencies/)
+
+  expect(x402BlockReason({ ...rows[0]!, seeded: false }, 'GPAYER', 'XLM')).toMatch(/public Testnet demo/)
+  expect(x402BlockReason({ ...rows[0]!, grant: { ...rows[0]!.grant, payee: 'GPAYER' } }, 'GPAYER', 'XLM')).toMatch(/public Testnet demo/)
+  expect(x402BlockReason({ ...rows[0]!, grant: { ...rows[0]!.grant, payeeMuxId: '1' } }, 'GPAYER', 'XLM')).toMatch(/W-address/)
+  expect(x402BlockReason({ ...rows[0]!, grant: { ...rows[0]!.grant, pqKeyId: 'k1' } }, 'GPAYER', 'XLM')).toMatch(/post-quantum/)
+  expect(x402BlockReason({ ...rows[0]!, grant: { ...rows[0]!.grant, allowedFlags: 128 } }, 'GPAYER', 'XLM')).toMatch(/manual approval/)
 })
 test('three signed recordings, one price per source and an exact reveal', () => {
   const mix = shortlist([...rows, ...rows], request)[0]!
