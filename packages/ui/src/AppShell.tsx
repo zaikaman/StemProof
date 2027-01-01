@@ -1,4 +1,6 @@
 import { Help } from './Journey'
+import { Tutorial, TutorialLink, useTutorial } from './Tutorial'
+import type { TutorialScope } from './lessons'
 import { createContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Mark } from './site'
 import { useSidebarCollapsed, useTheme } from './theme'
@@ -24,6 +26,7 @@ interface AppShellProps {
   homeLabel?: string | undefined
   groups: NavGroup[]
   hideHelp?: boolean | undefined
+  tutorialScope?: TutorialScope
   sidebarFooter?: ReactNode | undefined
   sidebarFooterCollapsed?: ReactNode | undefined
   headerLeft?: ReactNode | undefined
@@ -47,6 +50,7 @@ export function AppShell({
   homeLabel = 'StemProof home',
   groups,
   hideHelp = false,
+  tutorialScope = 'site',
   sidebarFooter,
   sidebarFooterCollapsed,
   headerLeft,
@@ -62,6 +66,7 @@ export function AppShell({
     }
   }, [])
   const appearance = useTheme()
+  const tutorial = useTutorial(tutorialScope, groups.flatMap(group => group.items).find(item => item.id === tutorialScope))
   const { theme, toggle } = appearance
   const { collapsed, setCollapsed } = useSidebarCollapsed()
   const hasSidebar = groups.length > 0
@@ -191,6 +196,7 @@ export function AppShell({
               </div>
             )
           })}
+          {!hideHelp && tutorialScope === 'site' && <TutorialLink tutorial={tutorial} compact={rail} closeMenu={() => setDrawerOpen(false)} />}
           {!rail && railPrint}
         </nav>
 
@@ -267,7 +273,8 @@ export function AppShell({
           </div>
           <div className="fc-topbar-right">
             {headerRight}
-            {!hideHelp && <Help />}
+            {!hideHelp && <Help onTutorial={tutorial.open} />}
+            {hideHelp && tutorialScope !== 'site' && <button type="button" className="fc-btn fc-btn-secondary" data-help onClick={tutorial.open}>Tutorial</button>}
             <button
               type="button"
               className="fc-btn fc-btn-secondary fc-btn-icon"
@@ -280,6 +287,7 @@ export function AppShell({
           </div>
         </header>
 
+        <Tutorial tutorial={tutorial} appearance={appearance} />
         <div className="fc-scroll-area">
           <StudioTheme.Provider value={appearance}>{children}</StudioTheme.Provider>
         </div>

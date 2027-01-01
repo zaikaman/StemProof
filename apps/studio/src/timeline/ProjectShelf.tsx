@@ -270,6 +270,7 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
   const controls = (
     <>
       <button
+        data-tutorial="projects"
         ref={trigger}
         className={button}
         disabled={busy || working || !ready}

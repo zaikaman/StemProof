@@ -106,7 +106,7 @@ const topics: [string, string][] = [
     'Use the private licensed WAV or listening WAV with its matching private evidence backup (.stpf). Get the brief and trust inputs independently. A pass confirms the evidence for that use. It cannot establish copyright ownership.',
   ],
 ]
-export function Help() {
+export function Help({ onTutorial }: { onTutorial?: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [query, set] = useState('')
   const [openTopic, setOpenTopic] = useState<string | null>(null)
@@ -115,6 +115,7 @@ export function Help() {
   return (
     <>
       <button
+        data-help
         className="fc-btn fc-btn-secondary"
         onClick={() => {
           set('')
@@ -155,6 +156,10 @@ export function Help() {
           value={query}
           onChange={(e) => { set(e.target.value); setCollapsed([]) }}
         />
+        {onTutorial && !query.trim() && <button type="button" className="tu-help" onClick={() => {
+          dialog.current?.close()
+          onTutorial()
+        }}>Open tutorials <SymbolIcon name="arrow" /></button>}
         {hits.map(([title, body]) => {
           const open = query.trim() ? !collapsed.includes(title) : openTopic === title
           return (

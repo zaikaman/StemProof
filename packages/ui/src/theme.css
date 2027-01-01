@@ -1,4 +1,5 @@
 @import './type.css';
+@import './tutorial.css';
 @layer theme, base, components, utilities;
 
 .delivery-status {

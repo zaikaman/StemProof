@@ -209,6 +209,7 @@ export function MobileLanding({
             </button>
             {import.meta.env.STEMPROOF_SITE ? (
               <>
+                <a className="m-text-btn" href="#listen?tutorial">Tutorials</a>
                 <a className="m-text-btn" href="#studio">Studio</a>
                 <a className="m-pill m-pill-primary" href="#verify">Verify a WAV</a>
               </>

@@ -244,6 +244,7 @@ export function Review({ brief = false }: { brief?: boolean }) {
       homeHref={isSite ? '#home' : undefined}
       groups={isSite ? navigation('verify') : []}
       hideHelp={!isSite}
+      tutorialScope={isSite ? 'site' : 'verify'}
       headerLeft={
         isSite ? (
           <div className="flex items-center gap-2">

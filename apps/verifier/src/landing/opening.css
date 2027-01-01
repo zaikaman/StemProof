@@ -357,3 +357,8 @@
 @media (max-width: 900px) {
   .landing .stage .session-options button { font-size: 14px; padding-inline: .39em; }
 }
+
+@media (max-width: 460px) {
+  .m-landing .m-bar .signature span { display: none; }
+  .m-landing .m-bar-links { gap: 4px; }
+}

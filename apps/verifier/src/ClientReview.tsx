@@ -436,7 +436,7 @@ export default function ClientReview({ token }: { token: string }) {
       </div>
     </section>
   })()
-  return <AppShell className="viewer" groups={[]} hideHelp headerLeft={
+  return <AppShell className="viewer" groups={[]} hideHelp tutorialScope="review" headerLeft={
     <div className="offline-brand-bar">
       <span className="fc-brand-link"><Mark /><span className="fc-brand-name">StemProof</span></span>
       <span className="offline-brand-sep" /><span className="fc-topbar-title">Client review</span>

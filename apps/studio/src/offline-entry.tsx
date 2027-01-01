@@ -14,6 +14,7 @@ function OfflineStudio() {
   return (
     <AppShell
       className="studio-app"
+      tutorialScope="recut"
       headerLeft={<h1 className="fc-topbar-title">Offline studio</h1>}
       headerRight={<span className="mode-pill">Local files only</span>}
       groups={[

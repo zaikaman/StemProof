@@ -1,0 +1,175 @@
+/* The lesson stage uses the workspace surface and the record sleeve palette. */
+html:has(.tu-dialog[open]) { overflow: hidden; }
+dialog.tu-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: linear-gradient(170deg, var(--accent-12), transparent 84%), var(--audio-surface);
+  color: var(--ink);
+  font: 400 16px/1.45 var(--font-sans);
+  overscroll-behavior: contain;
+  overflow-y: auto;
+}
+.tu-dialog::backdrop { background: var(--bg-base); }
+.tu-stage {
+  min-height: 100%;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  padding: 20px 28px 48px;
+  gap: 28px;
+}
+.tu-stage > header {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  justify-items: center;
+  gap: 14px;
+}
+.tu-stage > header .fc-btn {
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 50%;
+  width: 44px;
+  height: 44px;
+  box-shadow: var(--shadow-sm);
+}
+.tu-brand { display: flex; align-items: center; gap: 7px; font-weight: 620; font-size: 19px; letter-spacing: -.035em; }
+.tu-brand svg { width: 30px; height: auto; color: var(--accent-solid); }
+.tu-progress { display: flex; width: min(100%, 300px); gap: 6px; }
+.tu-progress i { flex: 1; height: 5px; background: var(--alpha-16); border-radius: 3px; }
+.tu-progress i[data-filled=true] { background: var(--accent-solid); }
+.tu-card {
+  align-self: center;
+  justify-self: center;
+  width: min(100%, 588px);
+  min-width: 0;
+  padding: 26px 34px 30px;
+  box-shadow: 0 16px 50px -14px var(--alpha-16), 0 1px 3px var(--alpha-4);
+  background: var(--surface);
+  border-radius: 24px;
+  border: 1px solid var(--alpha-6);
+  overflow-wrap: anywhere;
+}
+.tu-row, .tu-card footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.tu-card .tu-row .fc-btn { margin-right: -7px; flex: none; }
+.tu-caption, .tu-card small { font-size: 14px; color: var(--muted); }
+.tu-caption { font-weight: 540; }
+.tu-card h2 { font-size: clamp(23px, 3.5vw, 29px); font-weight: 580; line-height: 1.14; letter-spacing: -.03em; margin: 0 0 21px; text-wrap: balance; }
+.tu-card h2:focus { outline: none; }
+.tu-card p { margin: 0; color: var(--muted); }
+.tu-card .tu-lead { font-size: 18px; color: var(--ink); }
+.tu-options, .tu-notes { display: grid; gap: 10px; }
+.tu-notes, .tu-lead + .tu-options { margin-top: 20px; }
+.tu-notes { gap: 14px; }
+.tu-audio { padding: 14px; margin-top: 20px; background: var(--audio-surface); border: 1px solid var(--audio-border); border-radius: var(--radius-12); }
+.tu-audio input { width: 100%; min-width: 0; accent-color: var(--accent-solid); height: 32px; }
+.tu-audio .tu-row { font: 12px var(--font-mono); white-space: nowrap; padding-bottom: 10px; }
+.tu-audio .tu-row button { flex: none; }
+.tu-part {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 24px 44px minmax(0,1fr) 52px;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-inline: 6px;
+  font-size: 14px;
+  text-align: right;
+  border-radius: var(--radius-8);
+}
+.tu-part strong { text-align: left; font-weight: 540; }
+.tu-part[aria-pressed=true] { background: var(--accent-12); color: var(--accent-solid); }
+.tu-part:hover { background: var(--accent-8); }
+.tu-part svg { width: 100%; height: 26px; }
+.tu-part span { color: var(--audio-wave); --played: var(--accent-solid); border-bottom: 1px solid var(--audio-border); }
+.tu-part span:not(:empty) { border: none; }
+.tu-audio p { margin-top: 10px; font-size: 14px; }
+.tu-card .tu-try { margin-top: 20px; }
+.tu-option {
+  display: flex;
+  align-items: center;
+  padding: 13px 16px;
+  min-height: 52px;
+  gap: 14px;
+  border: 1px solid var(--alpha-12);
+  border-radius: 13px;
+  background: var(--bg-subtle);
+  cursor: pointer;
+  text-align: left;
+}
+.tu-option:hover { border-color: var(--accent-48); }
+.tu-option:has(:checked), .tu-option[aria-pressed=true] { border-color: var(--accent-solid); background: var(--accent-8); }
+.tu-option > input { width: 18px; height: 18px; accent-color: var(--accent-solid); flex: none; margin: 0; }
+.tu-option > span { display: grid; gap: 2px; }
+.tu-option strong { font-weight: 590; font-size: 16.5px; letter-spacing: -.012em; }
+.tu-option .sleeve-print { width: 44px; height: 44px; margin-left: auto; flex: none; border-radius: 3px; box-shadow: 0 2px 5px var(--alpha-12); }
+.tu-card .tu-state, .tu-finished, .tu-card .tu-answer[data-correct=true] { color: var(--pass); font-weight: 550; }
+.tu-card .tu-answer:not(:empty) { margin-top: 18px; color: var(--unknown); }
+.tu-finished { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.tu-card footer { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--alpha-8); flex-wrap: wrap; }
+.tu-text { color: var(--accent-solid); font-weight: 560; text-decoration: underline; text-underline-offset: 3px; min-height: 44px; }
+.tu-card footer .fc-btn, .tu-start .fc-btn { min-height: 46px; padding-inline: 22px; font-size: 16px; gap: 10px; }
+.tu-start { flex-wrap: wrap; margin-top: 20px; }
+.tu-index { list-style: none; padding: 14px 0 0; margin: 20px 0 0; border-top: 1px solid var(--alpha-8); }
+.tu-index button { display: flex; align-items: center; width: 100%; text-align: left; gap: 12px; padding: 8px; min-height: 43px; border-radius: var(--radius-8); font-size: 15px; }
+.tu-index button span { width: 2ch; text-align: right; font: 13px var(--font-mono); color: var(--muted); }
+.tu-index button:is(:hover,[aria-current]) { background: var(--accent-8); color: var(--accent-solid); }
+.tu-index small { margin-left: auto; }
+.tu-help, .tu-invite, .tu-invite button { display: flex; align-items: center; gap: 10px; min-height: 40px; }
+.tu-help, .tu-invite { border-radius: var(--radius-10); font-size: 14px; font-weight: 540; color: var(--accent-solid); }
+.tu-help { justify-content: space-between; width: 100%; margin-bottom: 10px; padding: 12px; background: var(--accent-8); }
+.tu-invite { flex: none; gap: 0; }
+.tu-invite button { padding: 8px 10px; text-align: left; justify-content: center; }
+.tu-invite button:first-child { flex: 1; justify-content: flex-start; }
+.tu-invite small { display: block; color: var(--muted); font-size: 13px; font-weight: 450; }
+.tu-invite:has(small), .tu-invite:hover { background: var(--accent-8); }
+.tu-invite button:hover, .tu-help:hover { color: var(--ink); }
+.tu-practice {
+  z-index: 14;
+  position: sticky;
+  top: 64px;
+  background: var(--surface-raised);
+  color: var(--ink);
+  border-bottom: 2px solid var(--accent-24);
+  box-shadow: 0 8px 20px -12px var(--alpha-16);
+  max-height: 42dvh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.tu-practice > div { max-width: 1130px; margin-inline: auto; padding: 5px 28px; }
+.tu-practice p { font-size: 15px; line-height: 1.45; margin: 0 0 10px; }
+.tu-fold { display: flex; align-items: center; gap: 6px; min-height: 40px; text-align: left; color: var(--accent-solid); font-weight: 580; font-size: 16px; }
+.tu-fold[aria-expanded=true] svg { transform: rotate(180deg); }
+.tu-tools { flex-wrap: wrap; justify-content: flex-end; margin-bottom: 7px; }
+.tu-tools span { margin-right: auto; font-size: 14px; color: var(--muted); }
+.tu-tools span:empty { display: none; }
+.fc-shell [data-guided] { outline: 2px solid var(--accent-solid); outline-offset: 3px; box-shadow: 0 0 0 7px var(--accent-12); }
+.fc-shell [data-guided]:focus-visible { outline-offset: 5px; }
+.fc-workspace:has(.tu-practice) .fc-scroll-area :focus-visible { scroll-margin-top: min(50dvh, 300px); }
+@media (max-width: 640px) {
+  .tu-stage { padding: 12px 12px 24px; gap: 14px; }
+  .tu-card { padding: 14px 18px 20px; border-radius: 18px; }
+  .tu-option { padding: 11px; gap: 10px; }
+  .tu-option strong { font-size: 16px; }
+  .tu-option .sleeve-print { width: 35px; height: 35px; }
+  .tu-card footer { margin-top: 16px; padding-top: 14px; }
+  .tu-card footer .fc-btn, .tu-start .fc-btn { font-size: 15px; padding-inline: 14px; }
+  .tu-practice > div { padding-inline: 14px; }
+  .tu-tools { gap: 6px; }
+  .tu-tools .fc-btn { padding-inline: 9px; }
+  .tu-tools span { flex-basis: 100%; }
+}
+@media (max-width: 365px) {
+  .tu-option .sleeve-print { display: none; }
+  .tu-card { padding-inline: 14px; }
+  .tu-tools .fc-btn { font-size: 12.5px; }
+}
+@media (max-height: 540px) {
+  .tu-practice { position: static; max-height: none; }
+}

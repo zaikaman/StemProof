@@ -205,6 +205,7 @@ function DesktopLanding({
             </button>
             {import.meta.env.STEMPROOF_SITE && (
               <>
+                <a className="land-link" href="#listen?tutorial">Tutorials</a>
                 <a className="land-link" href="#studio">Studio</a>
                 <a className="land-link" href="#publish">Publish</a>
               </>

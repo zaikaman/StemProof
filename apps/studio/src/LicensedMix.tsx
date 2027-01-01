@@ -690,7 +690,7 @@ export default function LicensedMix({ supervising, active, publish, browsing, on
           ),
           checkout:
             selected.length > 0 ? (
-              <button className={primary} onClick={() => open('review')}>
+              <button data-tutorial="checkout" className={primary} onClick={() => open('review')}>
                 Review licenses · {mixedAssets ? 'Mixed currencies' : `${formatAssetAmount(total, orderAssetSymbol)}\u00a0${orderAssetSymbol}`}
               </button>
             ) : null,

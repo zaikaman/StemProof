@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { previewAudioUrls } from '@stemproof/preview-audio'
 
 // These previews come from the three synthesized fixtures. They never enter a review.
-export function usePreview() {
+export function usePreview(onDecoded?: (buffers: AudioBuffer[]) => void) {
   const [playing, setPlaying] = useState(false)
   const [solo, setSolo] = useState(-1)
   const [duration, setDuration] = useState(15)
@@ -52,6 +52,7 @@ export function usePreview() {
       }),
     )
     if (ctx.state === 'closed') return
+    onDecoded?.(buffers)
     const meter = ctx.createAnalyser()
     analyser.current = meter
     meter.fftSize = 256

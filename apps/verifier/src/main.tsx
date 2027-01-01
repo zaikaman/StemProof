@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './style.css'
 
-import { applyStoredTheme, WorkspaceShellSkeleton } from '@stemproof/ui'
+import { applyStoredTheme, welcomeFromHome, WorkspaceShellSkeleton } from '@stemproof/ui'
 
 import { COMPACT_QUERY, Landing } from './landing/Landing'
 import { RecordSplit } from './landing/RecordSplit'
@@ -73,6 +73,7 @@ function Site() {
   useEffect(() => {
     function onHashChange() {
       const next = routeFromHash()
+      if (route === 'landing') welcomeFromHome(location.hash)
       setHash(baseHash(location.hash))
       setToken(location.hash.slice(8))
       if (next !== 'landing') {
