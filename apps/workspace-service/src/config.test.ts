@@ -1,7 +1,9 @@
+import { GetObjectCommand, PutObjectCommand, type S3Client } from '@aws-sdk/client-s3'
 import { randomUUID, X509Certificate } from 'node:crypto'
 import { describe, expect, test } from 'vitest'
 import { TESTNET } from '../../receipt-service/src/config.ts'
-import { capabilities, loadConfig, supervisorConfig } from './config.ts'
+import { capabilities, loadConfig, supervisorConfig, type EnvironmentIdentity } from './config.ts'
+import { BUCKET_IDENTITY_KEY, verifyBucketIdentity } from './r2.ts'
 
 function valid(overrides: Record<string, string> = {}) {
   return {
@@ -168,5 +170,58 @@ describe('workspace service configuration', () => {
       expect(supervisorConfig({ ...env, AI_VIDEO_MODEL }), AI_VIDEO_MODEL).toBeUndefined()
     }
     expect(supervisorConfig({})).toBeUndefined()
+  })
+})
+
+describe('verifyBucketIdentity', () => {
+  const identity: EnvironmentIdentity = {
+    network: TESTNET.network,
+    networkId: '0'.repeat(64),
+    databaseLabel: 'workspace',
+    bucketLabel: 'private-workspace',
+  }
+
+  function fakeClient(store: Map<string, string>, failGet?: unknown) {
+    return {
+      async send(command: unknown) {
+        if (command instanceof GetObjectCommand) {
+          if (failGet !== undefined) throw failGet
+          const value = store.get(command.input.Key!)
+          if (value === undefined) {
+            const err = new Error('NoSuchKey')
+            err.name = 'NoSuchKey'
+            throw err
+          }
+          return { Body: { transformToString: async () => value } }
+        }
+        if (command instanceof PutObjectCommand) {
+          store.set(command.input.Key!, Buffer.from(command.input.Body as Uint8Array).toString('utf8'))
+          return {}
+        }
+        throw Error('Unexpected command')
+      },
+    } as unknown as S3Client
+  }
+
+  test('rejects mismatched bucket names, missing markers, oversized markers, and non-404 errors', async () => {
+    const store = new Map<string, string>()
+    await expect(verifyBucketIdentity(fakeClient(store), 'wrong-bucket', identity)).rejects.toThrow(/mismatch/i)
+    await expect(verifyBucketIdentity(fakeClient(store), identity.bucketLabel, identity)).rejects.toThrow(/missing/i)
+    await expect(
+      verifyBucketIdentity(fakeClient(store, Object.assign(new Error('Forbidden'), { $metadata: { httpStatusCode: 403 } })), identity.bucketLabel, identity),
+    ).rejects.toThrow('Forbidden')
+    store.set(BUCKET_IDENTITY_KEY, 'x'.repeat(4097))
+    await expect(verifyBucketIdentity(fakeClient(store), identity.bucketLabel, identity)).rejects.toThrow(/Oversized/)
+  })
+
+  test('initializes missing marker when requested and verifies existing marker', async () => {
+    const store = new Map<string, string>()
+    const client = fakeClient(store)
+    await expect(verifyBucketIdentity(client, identity.bucketLabel, identity, { initialize: true })).resolves.toEqual(identity)
+    expect(JSON.parse(store.get(BUCKET_IDENTITY_KEY)!)).toEqual(identity)
+    await expect(verifyBucketIdentity(client, identity.bucketLabel, identity)).resolves.toEqual(identity)
+    await expect(
+      verifyBucketIdentity(client, identity.bucketLabel, { ...identity, databaseLabel: 'other' }),
+    ).rejects.toThrow(/mismatch/i)
   })
 })

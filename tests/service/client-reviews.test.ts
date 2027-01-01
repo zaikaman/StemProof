@@ -609,6 +609,228 @@ test('staged parallel review uploads support single-PUT, multipart, validation, 
       expect((await app.request(`${base}/${delSession.uploadId}`, { method: 'DELETE', headers: delAuth })).status).toBe(204)
       expect(multiparts.size).toBe(0)
       expect(await sql`select id from review_uploads`).toHaveLength(0)
+
+      // 6. Body size limits on init (2 MiB) and control (4 KiB) routes
+      expect((await app.request(base, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...await auth('create_review'), projectTitle: 'x'.repeat(2 * 1024 * 1024 + 64) }),
+      })).status).toBe(413)
+
+      const makeSession = async () => {
+        const res = await app.request(base, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...await auth('create_review'),
+            projectTitle: 'Edge cases',
+            campaignLabel: '',
+            expiresInHours: 1,
+            deliverableAllowed: false,
+            versions: [{
+              versionNumber: 1, label: 'Long', notes: '', recipeHex: mpRecipe.toString('hex'), durationSeconds: mpDur,
+            }],
+          }),
+        })
+        expect(res.status).toBe(201)
+        const s = await res.json()
+        return { id: s.uploadId as string, headers: { Authorization: 'Bearer ' + s.uploadToken } }
+      }
+
+      const oversizedCtrl = await makeSession()
+      expect((await app.request(`${base}/${oversizedCtrl.id}/commit`, {
+        method: 'POST',
+        headers: { ...oversizedCtrl.headers, 'Content-Type': 'application/json' },
+        body: 'a'.repeat(4097),
+      })).status).toBe(413)
+      await app.request(`${base}/${oversizedCtrl.id}`, { method: 'DELETE', headers: oversizedCtrl.headers })
+
+      // 7. Streaming multipart part exceeding 8 MiB is rejected with 413 and cancels reader
+      const overPart = await makeSession()
+      expect((await app.request(`${base}/${overPart.id}/files/v0/multipart`, {
+        method: 'POST', headers: overPart.headers,
+      })).status).toBe(201)
+      let readerCanceled = false
+      const oversizedStream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new Uint8Array(8 * 1024 * 1024 + 1))
+        },
+        cancel() {
+          readerCanceled = true
+        },
+      })
+      const overPartRes = await app.request(`${base}/${overPart.id}/files/v0/parts/1`, {
+        method: 'PUT',
+        headers: { ...overPart.headers, 'Content-Type': 'application/octet-stream' },
+        body: oversizedStream,
+        duplex: 'half',
+      } as RequestInit)
+      expect(overPartRes.status).toBe(413)
+      expect(readerCanceled).toBe(true)
+      await app.request(`${base}/${overPart.id}`, { method: 'DELETE', headers: overPart.headers })
+
+      // 8. Expiry races and cleanup failures across single PUT, multipart init/complete, and commit
+      const origPut = storage.put.bind(storage)
+      const origRemove = storage.remove.bind(storage)
+      const origCreateMp = storage.createMultipart!
+      const origAbortMp = storage.abortMultipart!
+      const origCompleteMp = storage.completeMultipart!
+      const origGet = storage.get.bind(storage)
+
+      const racePut = await makeSession()
+      storage.put = async () => {
+        await sql`update review_uploads set expires_at=now() where id=${racePut.id}`
+      }
+      storage.remove = async () => { throw Error('remove down') }
+      expect((await app.request(`${base}/${racePut.id}/files/v0`, {
+        method: 'PUT', headers: { ...racePut.headers, 'Content-Type': 'application/octet-stream' }, body: mpWav,
+      })).status).toBe(410)
+      storage.put = async () => { throw Error('put boom') }
+      const errPut = await makeSession()
+      expect((await app.request(`${base}/${errPut.id}/files/v0`, {
+        method: 'PUT', headers: { ...errPut.headers, 'Content-Type': 'application/octet-stream' }, body: mpWav,
+      })).status).toBe(503)
+      storage.put = origPut
+      storage.remove = origRemove
+      // Swallow catch-branch error on SQL cleanup failure inside PUT catch
+      const sqlRejectProxy = new Proxy(sql, {
+        apply(target, thisArg, argArray) {
+          const text = Array.isArray(argArray[0]) ? argArray[0].join('?') : ''
+          if (text.includes("coalesce(staged_files, '{}'::jsonb) -")) {
+            return Promise.reject(Error('cleanup sql down'))
+          }
+          return Reflect.apply(target, thisArg, argArray)
+        },
+      })
+      const { reviewStaging } = await import('../../apps/workspace-service/src/reviewStaging.ts')
+      const proxyApp = reviewStaging(sqlRejectProxy as typeof sql, {
+        ...storage,
+        put: async () => { throw Error('put boom 2') },
+        remove: async () => { throw Error('remove boom 2') },
+        createMultipart: async () => { throw Error('create mp boom') },
+        abortMultipart: async () => { throw Error('abort boom') },
+        completeMultipart: async () => { throw Error('complete boom') },
+      }, { network: 'testnet', profile: 'test', checkout: 'C' } as never)
+
+      const errPutSql = await makeSession()
+      expect((await proxyApp.request(`/${errPutSql.id}/files/v0`, {
+        method: 'PUT', headers: { ...errPutSql.headers, 'Content-Type': 'application/octet-stream' }, body: mpWav,
+      })).status).toBe(500)
+
+      // Multipart init expiry race with abort failure
+      const raceInitMp = await makeSession()
+      storage.createMultipart = async (key) => {
+        const id = await origCreateMp(key)
+        await sql`update review_uploads set expires_at=now() where id=${raceInitMp.id}`
+        return id
+      }
+      storage.abortMultipart = async () => { throw Error('abort down') }
+      expect((await app.request(`${base}/${raceInitMp.id}/files/v0/multipart`, {
+        method: 'POST', headers: raceInitMp.headers,
+      })).status).toBe(410)
+
+      // Multipart init failure with abort + SQL cleanup failure
+      const errInitMp = await makeSession()
+      const initFailProxy = new Proxy(sql, {
+        apply(target, thisArg, argArray) {
+          const text = Array.isArray(argArray[0]) ? argArray[0].join('?') : ''
+          if (text.includes("= 'initializing'")) {
+            return Promise.reject(Error('init cleanup sql down'))
+          }
+          return Reflect.apply(target, thisArg, argArray)
+        },
+      })
+      const initFailApp = reviewStaging(initFailProxy as typeof sql, {
+        ...storage,
+        createMultipart: async () => 'mp-fail',
+        abortMultipart: async () => { throw Error('abort down 2') },
+      }, { network: 'testnet', profile: 'test', checkout: 'C' } as never)
+      expect((await initFailApp.request(`/${errInitMp.id}/files/v0/multipart`, {
+        method: 'POST', headers: errInitMp.headers,
+      })).status).toBe(500)
+      storage.createMultipart = origCreateMp
+      storage.abortMultipart = origAbortMp
+
+      // Multipart complete failure with SQL revert failure + expiry race with remove failure
+      const raceComp = await makeSession()
+      expect((await app.request(`${base}/${raceComp.id}/files/v0/multipart`, {
+        method: 'POST', headers: raceComp.headers,
+      })).status).toBe(201)
+      expect((await app.request(`${base}/${raceComp.id}/files/v0/parts/1`, {
+        method: 'PUT', headers: { ...raceComp.headers, 'Content-Type': 'application/octet-stream' }, body: part1,
+      })).status).toBe(200)
+      expect((await app.request(`${base}/${raceComp.id}/files/v0/parts/2`, {
+        method: 'PUT', headers: { ...raceComp.headers, 'Content-Type': 'application/octet-stream' }, body: part2,
+      })).status).toBe(200)
+      const compFailProxy = new Proxy(sql, {
+        apply(target, thisArg, argArray) {
+          const text = Array.isArray(argArray[0]) ? argArray[0].join('?') : ''
+          if (text.includes("'\"uploading\"'")) {
+            return Promise.reject(Error('revert sql down'))
+          }
+          return Reflect.apply(target, thisArg, argArray)
+        },
+      })
+      const compFailApp = reviewStaging(compFailProxy as typeof sql, {
+        ...storage,
+        completeMultipart: async () => { throw Error('complete boom') },
+      }, { network: 'testnet', profile: 'test', checkout: 'C' } as never)
+      expect((await compFailApp.request(`/${raceComp.id}/files/v0/complete`, {
+        method: 'POST', headers: raceComp.headers,
+      })).status).toBe(500)
+
+      const raceComp2 = await makeSession()
+      expect((await app.request(`${base}/${raceComp2.id}/files/v0/multipart`, {
+        method: 'POST', headers: raceComp2.headers,
+      })).status).toBe(201)
+      expect((await app.request(`${base}/${raceComp2.id}/files/v0/parts/1`, {
+        method: 'PUT', headers: { ...raceComp2.headers, 'Content-Type': 'application/octet-stream' }, body: part1,
+      })).status).toBe(200)
+      expect((await app.request(`${base}/${raceComp2.id}/files/v0/parts/2`, {
+        method: 'PUT', headers: { ...raceComp2.headers, 'Content-Type': 'application/octet-stream' }, body: part2,
+      })).status).toBe(200)
+      storage.completeMultipart = async (key, uploadId, parts) => {
+        await origCompleteMp(key, uploadId, parts)
+        await sql`update review_uploads set expires_at=now() where id=${raceComp2.id}`
+      }
+      storage.remove = async () => { throw Error('remove down 3') }
+      expect((await app.request(`${base}/${raceComp2.id}/files/v0/complete`, {
+        method: 'POST', headers: raceComp2.headers,
+      })).status).toBe(410)
+      storage.completeMultipart = origCompleteMp
+      storage.remove = origRemove
+
+      // Commit failure with discardUpload throwing
+      const failCommit = await makeSession()
+      expect((await app.request(`${base}/${failCommit.id}/files/v0/multipart`, {
+        method: 'POST', headers: failCommit.headers,
+      })).status).toBe(201)
+      expect((await app.request(`${base}/${failCommit.id}/files/v0/parts/1`, {
+        method: 'PUT', headers: { ...failCommit.headers, 'Content-Type': 'application/octet-stream' }, body: part1,
+      })).status).toBe(200)
+      expect((await app.request(`${base}/${failCommit.id}/files/v0/parts/2`, {
+        method: 'PUT', headers: { ...failCommit.headers, 'Content-Type': 'application/octet-stream' }, body: part2,
+      })).status).toBe(200)
+      expect((await app.request(`${base}/${failCommit.id}/files/v0/complete`, {
+        method: 'POST', headers: failCommit.headers,
+      })).status).toBe(200)
+      const failCommitProxy = new Proxy(sql, {
+        apply(target, thisArg, argArray) {
+          const text = Array.isArray(argArray[0]) ? argArray[0].join('?') : ''
+          if (text.includes('update review_uploads set expires_at=now()')) {
+            return Promise.reject(Error('discard sql down'))
+          }
+          return Reflect.apply(target, thisArg, argArray)
+        },
+      })
+      const failCommitApp = reviewStaging(failCommitProxy as typeof sql, {
+        ...storage,
+        get: async () => { throw Error('get boom') },
+      }, { network: 'testnet', profile: 'test', checkout: 'C' } as never)
+      expect((await failCommitApp.request(`/${failCommit.id}/commit`, {
+        method: 'POST', headers: failCommit.headers,
+      })).status).toBe(500)
+      storage.get = origGet
     } finally {
       authSpy.mockRestore()
     }
