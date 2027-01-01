@@ -79,8 +79,8 @@ Eleven additional original cues in [arrangement-catalog-v4.json](../arrangement-
 | Lattice Bell | Sora | XLM | 4 XLM | `895`, inline `ML-DSA-44` | Hybrid PQ grant |
 | Cipher Pad | Kofi | USDC | 0.20 USDC | `895`, inline `ML-DSA-44` | Hybrid PQ + USDC |
 | Holdback Motif | Elena | XLM | 5 XLM | `128` (approval required) | Preview-only / not for sale |
-| Dryline Loop | Harbor Demo | USDC | 0.15 USDC | `895`, unfunded `G`-account | Fail-closed USDC refusal |
+| Dryline Loop | Harbor Demo | USDC | 0.15 USDC | `895`, funded `G`-account | Funded USDC trustline |
 
-Run `node scripts/fixtures/arrangement-catalog-v4.mjs --render-only` to regenerate the 11 WAV files without keys or network access. Operators can run `--setup-wallets` once to create missing Testnet keys, fund non-`unfunded` accounts via Friendbot, add Circle Testnet USDC trustlines for classic USDC payees, and generate local `ML-DSA-44` seeds before signing.
+Run `node scripts/fixtures/arrangement-catalog-v4.mjs --render-only` to regenerate the 11 WAV files without keys or network access. Operators can run `--setup-wallets` once to create missing Testnet keys, fund accounts via Friendbot, add Circle Testnet USDC trustlines for classic USDC payees, and generate local `ML-DSA-44` seeds before signing.
 
 For encrypted negotiation on Amber Snare or Velvet Bass, the musician wallet must still enable encrypted offers in the browser (`negotiation_keys`) so the buyer can encrypt requests to its device key. Keep secret keys outside the repository.

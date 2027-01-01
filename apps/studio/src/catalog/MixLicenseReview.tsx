@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import {
   IconUpload,
   IconWallet,
@@ -6,6 +6,7 @@ import {
   unixSecondsToUtcInput,
   utcInputToUnixSeconds,
 } from '@stemproof/ui'
+import { testnetUsdcStatus, type TestnetUsdcStatus } from '@stemproof/stellar'
 import type { Permission } from '../../../../packages/stellar/src/permission'
 import type { PayoutWallet } from '../../../../packages/stellar/src/wallet'
 import { duration, type Session } from '../audio/arrange'
@@ -58,6 +59,7 @@ export function MixLicenseReview({
   onOpenPicker,
   onOpenOrders,
   onCheckout,
+  onUsdcReady,
   run,
 }: {
   manual: ManualReviewHandoff | null
@@ -94,9 +96,57 @@ export function MixLicenseReview({
   onOpenPicker: () => void
   onOpenOrders: () => void
   onCheckout: () => void
+  onUsdcReady?: () => void
   run: (task: () => Promise<void>, progress: string, refreshOrders?: boolean) => Promise<void>
 }) {
   const { client, campaign, brief } = licensing
+  const [usdcStatus, setUsdcStatus] = useState<TestnetUsdcStatus | null>(null)
+  const [usdcBusy, setUsdcBusy] = useState(false)
+  const [usdcError, setUsdcError] = useState('')
+  const [usdcNote, setUsdcNote] = useState('')
+  const checkUsdc = orderAssetSymbol === 'USDC' && !mixedAssets && !!wallet?.ensureTestnetUsdc && location.protocol !== 'file:'
+
+  useEffect(() => {
+    setUsdcStatus(null)
+    setUsdcError('')
+    setUsdcNote('')
+    if (!checkUsdc || !wallet) return
+    let active = true
+    void testnetUsdcStatus(wallet.account)
+      .then((next) => {
+        if (active) setUsdcStatus(next)
+      })
+      .catch(() => {
+        if (active) setUsdcStatus(null)
+      })
+    return () => {
+      active = false
+    }
+  }, [checkUsdc, wallet, total])
+
+  const needsUsdcSetup =
+    checkUsdc &&
+    usdcStatus !== null &&
+    usdcStatus.funded &&
+    (!usdcStatus.hasTrustline || (usdcStatus.authorized && usdcStatus.balanceStroops < total))
+
+  async function setupUsdc() {
+    if (!wallet?.ensureTestnetUsdc) return
+    setUsdcBusy(true)
+    setUsdcError('')
+    setUsdcNote('')
+    try {
+      await wallet.ensureTestnetUsdc({ minStroops: total })
+      const updated = await testnetUsdcStatus(wallet.account).catch(() => null)
+      if (updated) setUsdcStatus(updated)
+      setUsdcNote('Testnet USDC is ready for checkout.')
+      onUsdcReady?.()
+    } catch (e) {
+      setUsdcError(e instanceof Error ? e.message : 'Testnet USDC setup failed. Try again.')
+    } finally {
+      setUsdcBusy(false)
+    }
+  }
   return (
     <div className="fc-console license-sheet studio-license">
       <div className="license-delivery">
@@ -284,9 +334,40 @@ export function MixLicenseReview({
           <p className="sp-field-hint" id="license-blocker">Enter a client and campaign or import a brief to enable confirmation.</p>
         )}
         {orderAssetSymbol === 'USDC' && !mixedAssets && (
-          <p className="sp-alert sp-alert-warn" role="note">
-            USDC payouts require an authorized USDC trustline and sufficient USDC balance. Unfunded classic G-accounts cannot be created with USDC; transaction fees remain in XLM.
-          </p>
+          <div className="sp-alert sp-alert-warn license-usdc-note" role="note">
+            <p>
+              USDC payouts require an authorized USDC trustline and sufficient USDC balance. Unfunded classic G-accounts cannot be created with USDC; transaction fees remain in XLM.
+            </p>
+            {checkUsdc && usdcStatus && !usdcStatus.funded && (
+              <p>Fund this wallet with Testnet XLM first.</p>
+            )}
+            {checkUsdc && usdcStatus && usdcStatus.hasTrustline && !usdcStatus.authorized && (
+              <p>This wallet’s Testnet USDC trustline is not authorized.</p>
+            )}
+            {needsUsdcSetup && (
+              <div className="license-usdc-action">
+                <span>
+                  {!usdcStatus.hasTrustline
+                    ? 'This wallet does not have a Testnet USDC trustline yet.'
+                    : `Wallet has ${formatAssetAmount(usdcStatus.balanceStroops, 'USDC')} USDC; ${formatAssetAmount(total, 'USDC')} USDC needed.`}
+                </span>
+                <button
+                  type="button"
+                  className={secondary}
+                  disabled={busy || usdcBusy}
+                  onClick={() => void setupUsdc()}
+                >
+                  {usdcBusy
+                    ? 'Setting up USDC…'
+                    : !usdcStatus.hasTrustline
+                      ? 'Set up Testnet USDC'
+                      : 'Top up Testnet USDC'}
+                </button>
+              </div>
+            )}
+            {usdcNote && <p role="status">{usdcNote}</p>}
+            {usdcError && <p role="alert">{usdcError}</p>}
+          </div>
         )}
         <label className="ar-consent">
           <input

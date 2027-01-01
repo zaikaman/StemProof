@@ -349,10 +349,10 @@
       "useCode": 1,
       "validFrom": "1797694557",
       "validUntil": "1805470857",
-      "agreementDigest": "cb19cfb53d08b6c777516ee8e24ad3d044e6b5ff3049c02db4f9dd0892c3b86b"
+      "agreementDigest": "b783a3069b7f4ed2c55f4ed1e242d9e94600b95c3c60275acc76dcd5fceedb7f"
     },
-    "agreement": "Controlled testnet demonstration v4 catalog license. Original deterministic synthesis of a synthetic chords recording created for StemProof fixtures; no samples, external performers or third-party compositions. Intentionally unfunded classic Testnet payee with no USDC trustline to demonstrate fail-closed preflight refusal. The holder of the signing musician key grants permission to publish \"Dryline Loop\" by Harbor Demo under the signed rights and UTC window.",
-    "grantSignature": "2f95d92e76fbce1dd027c08cf603a7dbacf7a4352c340543a718250150ff8ce0de2dc5f0d40e6ce4644b5ff3f921921f84acbf5b77e0b5163528ac203d8e7b01",
+    "agreement": "Controlled testnet demonstration v4 catalog license. Original deterministic synthesis of a synthetic chords recording created for StemProof fixtures; no samples, external performers or third-party compositions. Priced in Circle Testnet USDC with a funded classic payee trustline. The holder of the signing musician key grants permission to publish \"Dryline Loop\" by Harbor Demo under the signed rights and UTC window.",
+    "grantSignature": "87a11ae86f5c5276a624800437988e4701e33e9cb61317ad6770a35e33d697e410c8467092f02d0b4421b47f180e1d00e0d568203832b4c90648d2337dccc40c",
     "title": "Dryline Loop",
     "artistName": "Harbor Demo",
     "genre": "Lo-Fi",
@@ -362,8 +362,7 @@
     "tags": [
       "keys",
       "lofi",
-      "usdc",
-      "unfunded-test"
+      "usdc"
     ],
     "audio": "audio/dryline-loop.wav"
   }

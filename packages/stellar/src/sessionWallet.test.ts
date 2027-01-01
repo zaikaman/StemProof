@@ -3,7 +3,9 @@ import 'fake-indexeddb/auto'
 import { Keypair, Networks, Transaction } from '@stellar/stellar-sdk'
 import { Buffer } from 'buffer'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { USDC_ISSUER } from './assets.ts'
 import { connectSessionWallet, hasSessionWallet, resetSessionWallet } from './sessionWallet.ts'
+import { TESTNET_HORIZON_URL } from './usdcSetup.ts'
 
 const network = vi.hoisted(() => ({ balance: '0' as string | null }))
 vi.mock('./network.ts', async (importOriginal) => ({
@@ -95,21 +97,62 @@ describe('Testnet Session Wallet', () => {
     expect(fresh.account).not.toBe(first.account)
   })
 
-  test('auto-funds an empty session wallet and reports balance and funded state', async () => {
+  test('auto-funds an empty session wallet, sets up Testnet USDC, and reports balance and funded state', async () => {
     network.balance = '0'
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('ok', { status: 200 }))
+    let friendbotCalls = 0
+    let submitCalls = 0
+    let hasUsdc = false
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.startsWith('https://friendbot.stellar.org/')) {
+        friendbotCalls++
+        return new Response('ok', { status: 200 })
+      }
+      if (url.startsWith(`${TESTNET_HORIZON_URL}/accounts/`)) {
+        return new Response(
+          JSON.stringify({
+            sequence: '10',
+            balances: hasUsdc
+              ? [
+                  { asset_type: 'native', balance: '9998.0000000' },
+                  {
+                    asset_type: 'credit_alphanum4',
+                    asset_code: 'USDC',
+                    asset_issuer: USDC_ISSUER,
+                    balance: '2.0000000',
+                    is_authorized: true,
+                  },
+                ]
+              : [{ asset_type: 'native', balance: '10000.0000000' }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url === `${TESTNET_HORIZON_URL}/transactions` && init?.method === 'POST') {
+        submitCalls++
+        hasUsdc = true
+        return new Response(JSON.stringify({ hash: 'b'.repeat(64), ledger: 777 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      throw new Error(`Unexpected fetch URL: ${url}`)
+    })
     try {
       const wallet = await connectSessionWallet(vi.fn())
-      expect(fetchSpy).toHaveBeenCalled()
+      expect(friendbotCalls).toBe(1)
+      expect(submitCalls).toBe(1)
       await expect(wallet.balance()).resolves.toBe('0')
       await expect(wallet.funded()).resolves.toBe(false)
       network.balance = '2500000'
       const fundedWallet = await connectSessionWallet(vi.fn())
-      expect(fetchSpy).toHaveBeenCalledTimes(1)
+      expect(friendbotCalls).toBe(1)
+      expect(submitCalls).toBe(1)
       await expect(fundedWallet.balance()).resolves.toBe('2500000')
       await expect(fundedWallet.funded()).resolves.toBe(true)
       network.balance = null
       await expect(fundedWallet.funded()).resolves.toBe(false)
+      expect(fetchSpy).toHaveBeenCalled()
     } finally {
       fetchSpy.mockRestore()
     }

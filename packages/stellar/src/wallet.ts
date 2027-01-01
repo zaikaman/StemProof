@@ -5,6 +5,11 @@ import { TESTNET } from './deployment.ts'
 import { assertActive, resolveProfile, verifiedNetworkHead, rpcServer } from './network.ts'
 import { CheckoutError, type WalletNetworkInfo } from './errors.ts'
 import { connectSessionWallet } from './sessionWallet.ts'
+import {
+  ensureTestnetUsdcWithSigner,
+  type TestnetUsdcSetupOptions,
+  type TestnetUsdcSetupResult,
+} from './usdcSetup.ts'
 
 export type WalletId = 'session' | 'varial' | 'xbull' | 'lobstr' | 'hana' | 'albedo'
 
@@ -49,6 +54,7 @@ export interface PayoutWallet extends Wallet {
   signMessage(message: string): Promise<string>
   signApproval(action: 'sign permission' | 'publish stem' | 'sign edition' | 'manage listing', digest: string): Promise<string>
   signContractTx?(envelopeXdr: string, networkPassphrase: string): Promise<string>
+  ensureTestnetUsdc?(options?: TestnetUsdcSetupOptions): Promise<TestnetUsdcSetupResult>
   funded(): Promise<boolean>
   balance(): Promise<string | null>
 }
@@ -341,6 +347,26 @@ export async function connectWallet(
         })
       await check()
       return signed.signedTxXdr
+    },
+    async ensureTestnetUsdc(options?: TestnetUsdcSetupOptions) {
+      await check()
+      return ensureTestnetUsdcWithSigner(
+        account,
+        async (envelopeXdr) => {
+          await check()
+          const signed = await module
+            .signTransaction(envelopeXdr, { address: account, networkPassphrase: TESTNET.networkPassphrase })
+            .catch(() => {
+              throw new CheckoutError('WalletRefused')
+            })
+          await check()
+          if (signed.signerAddress && signed.signerAddress !== account) {
+            throw new CheckoutError('WalletChanged')
+          }
+          return signed.signedTxXdr
+        },
+        options,
+      )
     },
     walletId,
     walletName: meta.name,

@@ -8,6 +8,11 @@ import {
   walletMessages,
   type PayoutWallet,
 } from './wallet.ts'
+import {
+  assertUsdcSetupTransaction,
+  ensureTestnetUsdcWithSigner,
+  type TestnetUsdcSetupOptions,
+} from './usdcSetup.ts'
 
 const DB_NAME = 'stemproof.sessionWallet'
 const DB_VERSION = 1
@@ -147,17 +152,51 @@ export async function connectSessionWallet(
     }
   }
 
+  async function ensureTestnetUsdc(options?: TestnetUsdcSetupOptions) {
+    ensureActive()
+    return ensureTestnetUsdcWithSigner(
+      account,
+      async (envelopeXdr) => {
+        ensureActive()
+        const tx = assertUsdcSetupTransaction(account, envelopeXdr)
+        const txHash = tx.hash()
+        const signature = Buffer.from(
+          await crypto.subtle.sign('Ed25519', privateKey, new Uint8Array(txHash)),
+        )
+        ensureActive()
+        if (!verifier.verify(txHash, signature)) {
+          onChange()
+          throw new CheckoutError('WalletChanged')
+        }
+        tx.signatures.push(
+          new xdr.DecoratedSignature({
+            hint: verifier.signatureHint(),
+            signature,
+          }),
+        )
+        return tx.toXDR()
+      },
+      options,
+    )
+  }
+
   ensureActive()
   const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false
   if (options.autoFund !== false && !isOffline) {
     try {
       const current = await testnetBalance(account)
       ensureActive()
-      if (current === null || BigInt(current) <= 0n) {
-        await fundTestnetAccount(account).catch(() => false)
+      let funded = current !== null && BigInt(current) > 0n
+      if (!funded) {
+        funded = await fundTestnetAccount(account).catch(() => false)
+        ensureActive()
+      }
+      if (funded) {
+        await ensureTestnetUsdc().catch(() => undefined)
+        ensureActive()
       }
     } catch {
-      // Allow connecting even if RPC/Friendbot is momentarily unreachable; UI offers retry funding.
+      // Allow connecting even if RPC/Friendbot/Horizon is momentarily unreachable; UI offers retry funding/USDC setup.
     }
   }
 
@@ -200,6 +239,7 @@ export async function connectSessionWallet(
       tx.signatures.push(new xdr.DecoratedSignature({ hint, signature }))
       return tx.toXDR()
     },
+    ensureTestnetUsdc,
     balance,
     async funded() {
       const value = await balance()

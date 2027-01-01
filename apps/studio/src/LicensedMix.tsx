@@ -75,7 +75,7 @@ export default function LicensedMix({ supervising, active, publish, browsing, on
   onProject: (project: { id: string; name: string }) => void
   onSelection: (ids: string[]) => void
 }) {
-  const { wallet, setPickerOpen, busy: connecting, error: walletError } = useWallet()
+  const { wallet, setPickerOpen, busy: connecting, error: walletError, refreshBalance } = useWallet()
   const [reviews, inbox] = useState<ProducerReview[]>([])
   const [previewAllowed, permit] = useState(false)
   const [link, share] = useState<ReviewLink>()
@@ -484,6 +484,7 @@ export default function LicensedMix({ supervising, active, publish, browsing, on
                   onSetPermissions={setPermissions}
                   onOpenPicker={() => setPickerOpen(true)}
                   onOpenOrders={() => open('orders')}
+                  onUsdcReady={() => void refreshBalance()}
                   onCheckout={() =>
                     void run(
                       () => checkout(originalSession, wallet!, licensing, projectId, password, activeOffers),

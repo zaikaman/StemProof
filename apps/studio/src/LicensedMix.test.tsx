@@ -394,6 +394,7 @@ vi.mock('./wallet/WalletContext', () => ({
       signMessage: vi.fn(),
     },
     setPickerOpen: mocks.setPickerOpen,
+    refreshBalance: vi.fn(),
     busy: false,
     error: '',
   },
@@ -484,6 +485,7 @@ beforeEach(() => {
   mocks.walletState = {
     wallet: { account: 'GUSER', walletId: 'session', walletName: 'Session', sign: vi.fn(), signMessage: vi.fn() },
     setPickerOpen: mocks.setPickerOpen,
+    refreshBalance: vi.fn(),
     busy: false,
     error: '',
   }

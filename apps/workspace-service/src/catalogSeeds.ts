@@ -33,7 +33,7 @@ const demoBios = new Map([
   ['Sora', 'Ambient bells signed with hybrid Ed25519 + ML-DSA-44 post-quantum grants.'],
   ['Kofi', 'Electronic pads priced in Circle Testnet USDC with hybrid Ed25519 + ML-DSA-44 grants.'],
   ['Elena', 'Preview-only cinematic motif held for manual approval before licensing.'],
-  ['Harbor Demo', 'Intentionally unfunded Testnet USDC payee demonstrating fail-closed preflight refusal.'],
+  ['Harbor Demo', 'Priced in Circle Testnet USDC with a funded classic payee trustline.'],
 ])
 
 export function arrangementSeeds() {

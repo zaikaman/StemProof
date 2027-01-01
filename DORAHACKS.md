@@ -93,7 +93,7 @@ Checkout contract · [CC4NM2E74CT7I7IJDOL4G2AP3VG2P53AA5W5ZH55Y5GUVCQXEMKQGFUD](
 
 Run `pnpm verify:testnet --hosted` for read-only checks of the deployed code, registered key, all 13 transactions and hosted services. [Full hashes and fees](https://github.com/zaikaman/StemProof/blob/main/docs/release/transactions.md) · [Build and test instructions](https://github.com/zaikaman/StemProof/blob/main/docs/release/testing.md) · [CI](https://github.com/zaikaman/StemProof/actions/workflows/verify.yml) · [Attest Contracts](https://github.com/zaikaman/StemProof/actions/workflows/attest-contracts.yml)
 
-Verify the deployed contract bytecode against GitHub-signed build provenance ([`Attest Contracts` run `52929397139`](https://github.com/zaikaman/StemProof/actions/runs/52929397139); [SEP-55 verified build provenance](https://github.com/zaikaman/StemProof/blob/main/docs/release/deployments.md#verified-build-provenance)):
+Verify the deployed contract bytecode against GitHub-signed build provenance ([`Attest Contracts` run `52937983691`](https://github.com/zaikaman/StemProof/actions/runs/52937983691); [SEP-55 verified build provenance](https://github.com/zaikaman/StemProof/blob/main/docs/release/deployments.md#verified-build-provenance)):
 
 ```sh
 stellar contract fetch --id CC4NM2E74CT7I7IJDOL4G2AP3VG2P53AA5W5ZH55Y5GUVCQXEMKQGFUD --network testnet --out-file cc4nm2e7.wasm

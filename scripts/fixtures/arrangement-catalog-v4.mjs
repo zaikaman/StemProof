@@ -1,7 +1,6 @@
 // Generates and signs v4 Testnet marketplace cues covering negotiable XLM listings,
 // Circle Testnet USDC (including a 3-wallet pack), CAP-84 W-address treasury payouts,
-// hybrid Ed25519 + ML-DSA-44 inline proofs, a preview-only recording, and an
-// intentionally unfunded USDC payee for fail-closed preflight testing.
+// hybrid Ed25519 + ML-DSA-44 inline proofs, and a preview-only recording.
 //
 // Usage:
 //   node scripts/fixtures/arrangement-catalog-v4.mjs --render-only
@@ -246,7 +245,7 @@ const SPECS = [
     note: 'Preview-only recording (approval bit 128 set, distribution/handoff bits cleared). Cannot enter checkout directly.',
   },
   {
-    keyName: 'v4-unfunded',
+    keyName: 'v4-unfunded', // Retain existing key name so Harbor Demo's wallet stays stable.
     title: 'Dryline Loop',
     artistName: 'Harbor Demo',
     file: 'dryline-loop',
@@ -260,10 +259,10 @@ const SPECS = [
     pattern: 'x.....x...x.....',
     price: '1500000',
     asset: 'USDC',
-    fund: false,
+    needsUsdcTrustline: true,
     allowedFlags: 895,
-    tags: ['keys', 'lofi', 'usdc', 'unfunded-test'],
-    note: 'Intentionally unfunded classic Testnet payee with no USDC trustline to demonstrate fail-closed preflight refusal.',
+    tags: ['keys', 'lofi', 'usdc'],
+    note: 'Priced in Circle Testnet USDC with a funded classic payee trustline.',
   },
 ]
 
