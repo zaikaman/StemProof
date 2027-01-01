@@ -241,5 +241,17 @@ describe('Testnet USDC setup', () => {
         return tx.toXDR()
       }),
     ).rejects.toThrow(/swap liquidity/i)
+
+    // Non-JSON Horizon error response fallback
+    fetchSpy
+      .mockResolvedValueOnce(horizonAccount([{ asset_type: 'native', balance: '10000.0000000' }]))
+      .mockResolvedValueOnce(new Response('bad gateway', { status: 502 }))
+    await expect(
+      ensureTestnetUsdcWithSigner(account, async (xdr) => {
+        const tx = assertUsdcSetupTransaction(account, xdr)
+        tx.sign(kp)
+        return tx.toXDR()
+      }),
+    ).rejects.toThrow(/setup failed on Horizon/i)
   })
 })

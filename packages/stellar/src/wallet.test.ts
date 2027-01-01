@@ -32,6 +32,7 @@ vi.mock('@creit.tech/stellar-wallets-kit/modules/varial',()=>({
   VARIAL_ID:'varial',VarialModule:class {
     isAvailable = controls.isAvailable
     signMessage = controls.signMessage
+    signTransaction = controls.signTransaction
     getNetwork = controls.getNetwork
     getAddress = controls.getAddress
   },
@@ -253,8 +254,71 @@ test('wallet balance, funding, signature validation and non-varial connections',
   // Mid-session failed verification invalidates and surfaces WalletChanged.
   controls.fetchAddress.mockResolvedValue({ address: pair.publicKey() })
   controls.getAddress.mockResolvedValue({ address: pair.publicKey() })
-  controls.getNetwork.mockResolvedValueOnce({ networkPassphrase: Networks.TESTNET })
+  controls.getNetwork.mockResolvedValue({ networkPassphrase: Networks.TESTNET })
   const active = await connectWallet(changed)
+
+  // Exercise signContractTx and ensureTestnetUsdc on external wallets.
+  await expect(active.signContractTx!('xdr', Networks.PUBLIC)).rejects.toThrow(/UntrustedNetwork/)
+  controls.signTransaction.mockResolvedValueOnce({ signedTxXdr: 'contract-signed' })
+  await expect(active.signContractTx!('xdr', Networks.TESTNET)).resolves.toBe('contract-signed')
+  controls.signTransaction.mockRejectedValueOnce(new Error('rejected'))
+  await expect(active.signContractTx!('xdr', Networks.TESTNET)).rejects.toThrow(/WalletRefused/)
+
+  const fetchSpy = vi.spyOn(globalThis, 'fetch')
+  try {
+    const usdcIssuer = 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5'
+    const horizonJson = (balances: unknown[]) =>
+      new Response(JSON.stringify({ sequence: '10', balances }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    fetchSpy
+      .mockResolvedValueOnce(horizonJson([{ asset_type: 'native', balance: '10000.0000000' }]))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ hash: 'f'.repeat(64), ledger: 99 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+    controls.signTransaction.mockImplementationOnce(async (xdr: string) => ({
+      signedTxXdr: xdr,
+      signerAddress: pair.publicKey(),
+    }))
+    await expect(active.ensureTestnetUsdc!()).resolves.toEqual({
+      status: 'updated',
+      hash: 'f'.repeat(64),
+      ledger: 99,
+      addedTrustline: true,
+      toppedUp: true,
+    })
+
+    fetchSpy.mockResolvedValueOnce(horizonJson([{ asset_type: 'native', balance: '10000.0000000' }]))
+    controls.signTransaction.mockRejectedValueOnce(new Error('declined'))
+    await expect(active.ensureTestnetUsdc!()).rejects.toThrow(/WalletRefused/)
+
+    fetchSpy.mockResolvedValueOnce(horizonJson([{ asset_type: 'native', balance: '10000.0000000' }]))
+    controls.signTransaction.mockImplementationOnce(async (xdr: string) => ({
+      signedTxXdr: xdr,
+      signerAddress: Keypair.random().publicKey(),
+    }))
+    await expect(active.ensureTestnetUsdc!()).rejects.toThrow(/WalletChanged/)
+
+    fetchSpy.mockResolvedValueOnce(
+      horizonJson([
+        {
+          asset_type: 'credit_alphanum4',
+          asset_code: 'USDC',
+          asset_issuer: usdcIssuer,
+          balance: '2.0000000',
+          is_authorized: true,
+        },
+      ]),
+    )
+    await expect(active.ensureTestnetUsdc!()).resolves.toEqual({ status: 'ready' })
+  } finally {
+    fetchSpy.mockRestore()
+  }
+
   controls.getNetwork.mockRejectedValueOnce(new Error('rpc down'))
   await expect(active.balance()).rejects.toThrow(/WalletChanged/)
 })

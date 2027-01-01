@@ -161,4 +161,27 @@ describe('MixLicenseReview Testnet USDC setup', () => {
     await screen.findByText(/trustline is not authorized/i)
     expect(screen.queryByRole('button', { name: /(Set up|Top up) Testnet USDC/ })).toBeNull()
   })
+
+  it('tolerates status check failures on mount and after setup', async () => {
+    mocks.testnetUsdcStatus.mockRejectedValueOnce(new Error('horizon down'))
+    renderReview()
+    await waitFor(() => expect(mocks.testnetUsdcStatus).toHaveBeenCalledTimes(1))
+    expect(screen.queryByRole('button', { name: /(Set up|Top up) Testnet USDC/ })).toBeNull()
+
+    cleanup()
+    mocks.testnetUsdcStatus
+      .mockResolvedValueOnce({
+        funded: true,
+        hasTrustline: false,
+        authorized: false,
+        balanceStroops: 0n,
+        balance: '0',
+        sequence: '1',
+      })
+      .mockRejectedValueOnce(new Error('post-setup read lag'))
+    const { onUsdcReady } = renderReview()
+    fireEvent.click(await screen.findByRole('button', { name: 'Set up Testnet USDC' }))
+    await screen.findByText('Testnet USDC is ready for checkout.')
+    expect(onUsdcReady).toHaveBeenCalledTimes(1)
+  })
 })

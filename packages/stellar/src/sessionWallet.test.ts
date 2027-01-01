@@ -1,6 +1,6 @@
 import { signingFixture } from './signingFixture.test-support.ts'
 import 'fake-indexeddb/auto'
-import { Keypair, Networks, Transaction } from '@stellar/stellar-sdk'
+import { Account, Keypair, Networks, Operation, Transaction, TransactionBuilder } from '@stellar/stellar-sdk'
 import { Buffer } from 'buffer'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { USDC_ISSUER } from './assets.ts'
@@ -197,6 +197,27 @@ describe('Testnet Session Wallet', () => {
         expect(fetchSpy).toHaveBeenCalled()
       } finally {
         fetchSpy.mockRestore()
+      }
+
+      // Tolerates Horizon failure during USDC auto-setup for an already-funded wallet,
+      // and signs single-operation Testnet contract transactions.
+      network.balance = '50000000'
+      const horizonDown = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('horizon offline'))
+      try {
+        const wallet = await connectSessionWallet(vi.fn())
+        expect(wallet.walletId).toBe('session')
+        const single = new TransactionBuilder(new Account(wallet.account, '1'), {
+          fee: '100',
+          networkPassphrase: Networks.TESTNET,
+        })
+          .addOperation(Operation.setOptions({}))
+          .setTimeout(30)
+          .build()
+        const signedXdr = await wallet.signContractTx!(single.toXDR(), Networks.TESTNET)
+        expect(new Transaction(signedXdr, Networks.TESTNET).signatures).toHaveLength(1)
+        await expect(wallet.signContractTx!(single.toXDR(), Networks.PUBLIC)).rejects.toThrow(/UntrustedNetwork/)
+      } finally {
+        horizonDown.mockRestore()
       }
     } finally {
       openSpy.mockRestore()

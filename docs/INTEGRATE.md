@@ -6,17 +6,17 @@ The live Vercel mirror (`https://stemproof.vercel.app/integrations/verify.tgz` a
 
 ## Quick install and run
 
-Pinned GitHub Release ([`v1.2.1`](https://github.com/zaikaman/StemProof/releases/tag/v1.2.1)):
+Pinned GitHub Release ([`v1.2.2`](https://github.com/zaikaman/StemProof/releases/tag/v1.2.2)):
 
 ```sh
-npm install https://github.com/zaikaman/StemProof/releases/download/v1.2.1/verify.tgz
+npm install https://github.com/zaikaman/StemProof/releases/download/v1.2.2/verify.tgz
 npx stemproof-verify delivery.wav --brief winter.json --policy policy.json --validators validators.toml
 ```
 
 No-install ephemeral run:
 
 ```sh
-npx --package=https://github.com/zaikaman/StemProof/releases/download/v1.2.1/verify.tgz stemproof-verify delivery.wav --brief winter.json --policy policy.json --validators validators.toml
+npx --package=https://github.com/zaikaman/StemProof/releases/download/v1.2.2/verify.tgz stemproof-verify delivery.wav --brief winter.json --policy policy.json --validators validators.toml
 ```
 
 Immediate Vercel mirror with SHA-256 check (verify before installing):
@@ -40,8 +40,8 @@ Copy this step into a workflow to block any PR or build when exit code is not `0
 ```yaml
 - name: Verify audio delivery license
   run: |
-    curl -fsSLO https://github.com/zaikaman/StemProof/releases/download/v1.2.1/verify.tgz
-    curl -fsSLO https://github.com/zaikaman/StemProof/releases/download/v1.2.1/SHA256SUMS
+    curl -fsSLO https://github.com/zaikaman/StemProof/releases/download/v1.2.2/verify.tgz
+    curl -fsSLO https://github.com/zaikaman/StemProof/releases/download/v1.2.2/SHA256SUMS
     grep '  verify.tgz$' SHA256SUMS | sha256sum -c -
     npm install --no-save --ignore-scripts --no-audit --no-fund ./verify.tgz
     npx stemproof-verify delivery.wav --brief winter.json --policy policy.json --validators validators.toml --json
