@@ -10,6 +10,7 @@ import { Keypair, type PayoutWallet } from '@stemproof/stellar'
 import * as confidential from '../../../../packages/stellar/src/confidential'
 import * as marker from '../../../../packages/stellar/src/marker'
 const { collectConfidential, payConfidential, receiptSlot } = confidential
+import { findSettlementTxHash } from '../../../../packages/stellar/src/confidentialFixture.test-support'
 import { complianceProfile, HISTORICAL_CONFIDENTIAL } from '../../../../packages/stellar/src/deployment'
 import { privateLicense, type Permission } from '../../../../packages/stellar/src/permission'
 import { ARRANGEMENT } from '../../../../packages/stellar/src/deployment'
@@ -23,12 +24,15 @@ initSync({ module: readFileSync('generated/stemproof_bg.wasm') })
 const fixture = (name: string) => readFileSync('fixtures/confidential/' + name)
 const receipt = fixture('zk-studio.conf')
 const opening = fixture('zk-studio.spview')
-const { tx, orderId, payer, payee } = JSON.parse(reviewConfidential(receipt))
 const start = 20 + receipt.readUInt32BE(8)
 const end = start + receipt.readUInt32BE(12)
 const purchase = JSON.parse(receipt.subarray(20, start).toString())
 const transfer = receipt.subarray(start, end)
 const bundle = receipt.subarray(end)
+const orderId: string = purchase.orderId
+const payer: string = purchase.payer
+const payee: string = purchase.items[0].payee
+const tx = findSettlementTxHash(bundle, orderId, HISTORICAL_CONFIDENTIAL.networkPassphrase)
 const slot = receiptSlot(orderId)
 const historicalSlot = receiptSlot(orderId, HISTORICAL_CONFIDENTIAL)
 const record = JSON.stringify({ hash: tx, transfer: transfer.toString('base64') })
@@ -51,6 +55,7 @@ afterEach(() => {
 })
 
 it('recovers the exact certified receipt and refuses a different transaction or missing evidence', async () => {
+  expect(JSON.parse(reviewConfidential(receipt))).toMatchObject({ tx, orderId, payer, payee })
   const recover = () => collectConfidential(purchase)
   await expect(recover()).rejects.toThrow('No saved')
   localStorage.setItem(historicalSlot, '{}')

@@ -39,10 +39,10 @@
     },
     {
       "name": "CAP-84 muxed USDC split",
-      "contract": "CD4T5LJQRQHRWQOW23S3JLBNTAPEVG7B4QUICHUWGGRS4DWREY3G7CW3",
-      "hash": "9e96296c22f79d90b21483af2fc980a9744909ce56677b54ad54939af83cc028",
-      "ledger": 6447218,
-      "fee": "146192"
+      "contract": "CC4NM2E74CT7I7IJDOL4G2AP3VG2P53AA5W5ZH55Y5GUVCQXEMKQGFUD",
+      "hash": "afc736a5f405600aadeb10da964f67bf7d93253300adc269c8f3ed6f778e932d",
+      "ledger": 6556712,
+      "fee": "313093"
     },
     {
       "name": "CAP-87 register_pq_key",

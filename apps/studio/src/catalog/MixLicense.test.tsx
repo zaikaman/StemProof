@@ -137,7 +137,7 @@ beforeEach(() => {
   })
   mocks.analyzeAudio.mockReturnValue({ bpm: 128, musicalKey: 'C major', camelot: '8B' })
   mocks.levels.mockReturnValue({ peakDb: -1.2, rmsDb: -12.5, clipping: false })
-  URL.createObjectURL = vi.fn(() => 'blob:preview')
+  URL.createObjectURL = vi.fn(() => `blob:${window.location.origin}/preview`)
   URL.revokeObjectURL = vi.fn()
   vi.stubGlobal(
     'Audio',

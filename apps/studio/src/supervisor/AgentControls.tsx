@@ -301,10 +301,19 @@ export function AgentControls({
     verifyingRowsRef.current = verifyingRows
   })
 
+  const prevRefreshDepsRef = useRef({ activeSessionId, agentFetch, isOnline, walletAccount, refreshSignal })
   useEffect(() => {
+    const prev = prevRefreshDepsRef.current
+    const refreshOnly =
+      prev.activeSessionId === activeSessionId &&
+      prev.agentFetch === agentFetch &&
+      prev.isOnline === isOnline &&
+      prev.walletAccount === walletAccount &&
+      prev.refreshSignal !== refreshSignal
+    prevRefreshDepsRef.current = { activeSessionId, agentFetch, isOnline, walletAccount, refreshSignal }
     const session = latestSessionRef.current
     if (!activeSessionId || !session) return
-    void refreshLiveRef.current(session)
+    void refreshLiveRef.current(session, true, refreshOnly)
   }, [activeSessionId, agentFetch, isOnline, walletAccount, refreshSignal])
 
   // Automatically poll Stellar Testnet receipt checkpoints for verifying rows (survives reloads).

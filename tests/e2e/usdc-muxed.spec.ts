@@ -10,7 +10,7 @@ import {
   assetGrantDigest,
   encodeTreasury,
 } from '../../packages/stellar/src/index.ts'
-import { CATALOG as ARRANGEMENT_ASSETS, HISTORICAL_ARRANGEMENT_ASSETS } from '../../packages/stellar/src/deployment.ts'
+import { CATALOG as ARRANGEMENT_ASSETS } from '../../packages/stellar/src/deployment.ts'
 import { agreementDigest, importRecording, initSync, verifyPublicSettlement } from '../../generated/stemproof.js'
 import { catalog } from '../../apps/workspace-service/src/catalog.ts'
 import { mountCatalog } from '../../apps/workspace-service/src/workspace.ts'
@@ -123,7 +123,7 @@ test.describe('USDC settlement and CAP-84 W-address end-to-end', () => {
           campaign_label, item_payouts, network_id, deployment_epoch, checkout_contract,
           settlement_asset, settlement_mode, verification_provenance, outer_tx_hash
         ) values (
-          ${orderId}, ${buyer}, ${orderId}, ${txHash}, ${6447218}, ${[stemId]}::uuid[], ${'25000000'},
+          ${orderId}, ${buyer}, ${orderId}, ${txHash}, ${6556712}, ${[stemId]}::uuid[], ${'25000000'},
           '', ${JSON.stringify(payouts)}::text::jsonb, ${ARRANGEMENT_ASSETS.networkId},
           ${ARRANGEMENT_ASSETS.epoch}, ${ARRANGEMENT_ASSETS.checkout}, ${TESTNET_USDC.contractId},
           'plaintext', 'archive_verified', ${txHash}
@@ -217,7 +217,7 @@ test.describe('USDC settlement and CAP-84 W-address end-to-end', () => {
     const ok = JSON.parse(
       verifyPublicSettlement(
         enc(order.purchase),
-        HISTORICAL_ARRANGEMENT_ASSETS.epoch,
+        ARRANGEMENT_ASSETS.epoch,
         order.txHash,
         proof,
         enc(policy),
@@ -225,19 +225,19 @@ test.describe('USDC settlement and CAP-84 W-address end-to-end', () => {
         true,
       ),
     ) as { ledger: number; txHash: string; orderDigest: string }
-    expect(ok.ledger).toBe(6447218)
+    expect(ok.ledger).toBe(6556712)
     expect(ok.txHash).toBe(order.txHash)
     expect(ok.orderDigest).toBe(order.digest)
 
     const tampered = structuredClone(order.purchase)
     tampered.items[0].payeeMuxId = '0'
     expect(() =>
-      verifyPublicSettlement(enc(tampered), HISTORICAL_ARRANGEMENT_ASSETS.epoch, order.txHash, proof, enc(policy), validators, true),
+      verifyPublicSettlement(enc(tampered), ARRANGEMENT_ASSETS.epoch, order.txHash, proof, enc(policy), validators, true),
     ).toThrow()
 
     const noUsdcPolicy = { ...policy, allowedAssets: [TESTNET_XLM.contractId] }
     expect(() =>
-      verifyPublicSettlement(enc(order.purchase), HISTORICAL_ARRANGEMENT_ASSETS.epoch, order.txHash, proof, enc(noUsdcPolicy), validators, true),
+      verifyPublicSettlement(enc(order.purchase), ARRANGEMENT_ASSETS.epoch, order.txHash, proof, enc(noUsdcPolicy), validators, true),
     ).toThrow()
   })
 

@@ -24,7 +24,7 @@ import { parseAssetAmount, type AssetSymbol } from '../orders/money'
 import { RecordingCover } from './RecordingCover'
 import { editRights } from './arrangement'
 import { seconds } from '../timeline/ArrangementLane'
-import { useRecordingPreparation } from './useRecordingPreparation'
+import { isSameOriginBlobUrl, useRecordingPreparation } from './useRecordingPreparation'
 import { PqKeyBadge } from './PqKeyStatus'
 import { getActivePqKey } from './pqSigning'
 
@@ -148,6 +148,7 @@ export function PublishRecording({
     if (detected.musicalKey) setKey(detected.musicalKey)
   })
   const ready = prepared?.file
+  const previewSrc = isSameOriginBlobUrl(url) ? url : ''
   const starting = layout === 'page' && currentStage === 'audio' && !prepared && !original
 
   function goToStage(next: PublishStage) {
@@ -360,12 +361,12 @@ export function PublishRecording({
                 </span>
               </div>
 
-              {url && (
+              {previewSrc && (
                 <audio
                   ref={audioRef}
                   className="pub-hidden-audio"
                   aria-label="Preview recording"
-                  src={url}
+                  src={previewSrc}
                   preload="metadata"
                   onPlay={() => setPlaying(true)}
                   onPause={() => setPlaying(false)}

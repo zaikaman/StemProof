@@ -270,7 +270,7 @@ fn certified_v4_asset_and_muxed_transfers() {
         verify_licenses(&p, tx, proof, &policy, validators)
             .unwrap()
             .0,
-        6447218
+        6556712
     );
     policy.allowed_assets.retain(|a| Some(*a) != p.asset);
     assert_eq!(

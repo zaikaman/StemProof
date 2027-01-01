@@ -156,77 +156,80 @@ fn run() -> Result<u8, &'static str> {
     if path.is_empty() || path.starts_with("--") {
         return Err("USAGE");
     }
-    let result = match cmd.as_str() {
-        "order" if args.len() == 0 => fixtures::order(&path)?,
-        "render" => fixtures::render(&path, args)?,
-        _ => {
-            let mut opts = options(&cmd, args)?;
-            let machine = opts.remove("--json").is_some();
-            match cmd.as_str() {
-                "brief" => brief::run(&path, &opts)?,
-                "policy" => policy::run(&path, &opts)?,
-                "ingest" => media::ingest(&path, &opts)?,
-                "embed" => media::embed(&path, &opts)?,
-                "rendition" => media::rendition(&path, &opts)?,
-                "verify-arrangement" => {
-                    let load = |key: &str, max: u64| read(opts.get(key).ok_or("USAGE")?, max);
-                    let ledger = stemproof_verification::multitrack::verify(
-                        &read(&path, stemproof_package::limits::WAV as u64)?,
-                        &load(
-                            "--backup",
-                            stemproof_package::multitrack::MAX_SIDECAR as u64,
-                        )?,
-                        &load("--brief", SMALL)?,
-                        &load("--policy", SMALL)?,
-                        &load("--validators", SMALL)?,
-                    )?;
-                    json!({"verified":true,"ledger":ledger})
-                }
-                "arrange" => {
-                    use std::io::Write;
-                    use stemproof_package::multitrack::*;
-                    let r = stemproof_audio::arrangement::Arrangement::parse(&read(&path, SMALL)?)?;
-                    let data = read(opts.get("--sources").ok_or("USAGE")?, MAX_PACKED as u64)?;
-                    let (pcm, clipped) = r.render(&unpack_sources(&data)?)?;
-                    let wav = stemproof_package::riff::write(&pcm, None)?;
-                    std::fs::File::create_new(opts.get("--out").ok_or("USAGE")?)
-                        .and_then(|mut f| f.write_all(&wav))
-                        .map_err(|_| "IO")?;
-                    json!({"frames":r.frames,"clipped":clipped})
-                }
-                "decision" => {
-                    let keys = opts
-                        .get("--keys")
-                        .map(|p| read(p, SMALL))
-                        .transpose()?
-                        .unwrap_or_default();
-                    let audio = opts
-                        .get("--audio")
-                        .map(|p| read(p, stemproof_package::limits::WAV as u64))
-                        .transpose()?;
-                    let result = stemproof_verification::approval::check(
-                        &read(&path, SMALL)?,
-                        &keys,
-                        audio.as_deref(),
-                    )?;
-                    println!("{result}");
-                    return Ok(match result["overall"].as_str() {
-                        Some("pass") => 0,
-                        Some("fail") => 1,
-                        _ => 2,
-                    });
-                }
-                "verify-compliance" => return verify::compliance(&path, &opts),
-                "verify-confidential" => return verify::confidential(&path, &opts),
-                "verify" => return verify::run(&path, &opts, machine),
-                "proof" => proof::run(&path, &opts)?,
-                "package" => {
-                    let (report, code) = fixtures::package(&path, &opts)?;
-                    println!("{report}");
-                    return Ok(code);
-                }
-                _ => return Err("USAGE"),
+    let result = if cmd == "order" && args.len() == 0 {
+        fixtures::order(&path)?
+    } else if cmd == "render" {
+        fixtures::render(&path, args)?
+    } else {
+        let mut opts = options(&cmd, args)?;
+        let machine = opts.remove("--json").is_some();
+        match cmd.as_str() {
+            "decision" => {
+                let keys = opts
+                    .get("--keys")
+                    .map(|p| read(p, SMALL))
+                    .transpose()?
+                    .unwrap_or_default();
+                let audio = opts
+                    .get("--audio")
+                    .map(|p| read(p, stemproof_package::limits::WAV as u64))
+                    .transpose()?;
+                let report = stemproof_verification::approval::check(
+                    &read(&path, SMALL)?,
+                    &keys,
+                    audio.as_deref(),
+                )?;
+                println!("{report}");
+                return Ok(match report["overall"].as_str() {
+                    Some("pass") => 0,
+                    Some("fail") => 1,
+                    _ => 2,
+                });
             }
+            "verify-compliance" => return verify::compliance(&path, &opts),
+            "verify-confidential" => return verify::confidential(&path, &opts),
+            "verify" => return verify::run(&path, &opts, machine),
+            "package" => {
+                let (report, code) = fixtures::package(&path, &opts)?;
+                println!("{report}");
+                return Ok(code);
+            }
+            _ => {}
+        }
+        match cmd.as_str() {
+            "brief" => brief::run(&path, &opts)?,
+            "policy" => policy::run(&path, &opts)?,
+            "ingest" => media::ingest(&path, &opts)?,
+            "embed" => media::embed(&path, &opts)?,
+            "rendition" => media::rendition(&path, &opts)?,
+            "verify-arrangement" => {
+                let load = |key: &str, max: u64| read(opts.get(key).ok_or("USAGE")?, max);
+                let ledger = stemproof_verification::multitrack::verify(
+                    &read(&path, stemproof_package::limits::WAV as u64)?,
+                    &load(
+                        "--backup",
+                        stemproof_package::multitrack::MAX_SIDECAR as u64,
+                    )?,
+                    &load("--brief", SMALL)?,
+                    &load("--policy", SMALL)?,
+                    &load("--validators", SMALL)?,
+                )?;
+                json!({"verified":true,"ledger":ledger})
+            }
+            "arrange" => {
+                use std::io::Write;
+                use stemproof_package::multitrack::*;
+                let r = stemproof_audio::arrangement::Arrangement::parse(&read(&path, SMALL)?)?;
+                let data = read(opts.get("--sources").ok_or("USAGE")?, MAX_PACKED as u64)?;
+                let (pcm, clipped) = r.render(&unpack_sources(&data)?)?;
+                let wav = stemproof_package::riff::write(&pcm, None)?;
+                std::fs::File::create_new(opts.get("--out").ok_or("USAGE")?)
+                    .and_then(|mut f| f.write_all(&wav))
+                    .map_err(|_| "IO")?;
+                json!({"frames":r.frames,"clipped":clipped})
+            }
+            "proof" => proof::run(&path, &opts)?,
+            _ => return Err("USAGE"),
         }
     };
     println!("{result}");

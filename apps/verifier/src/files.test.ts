@@ -2,7 +2,7 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { date, read, samples, sha256 } from './files'
+import { date, read, readWavForReview, samples, sha256, wavFrames } from './files'
 
 const fixture = (name: string) => new Uint8Array(readFileSync('fixtures/' + name))
 
@@ -116,5 +116,29 @@ describe('audio samples and helpers', () => {
     expect(date(1797531444)).toBe('Unavailable')
     expect(date('12a')).toBe('Unavailable')
     expect(date('999999999999999999')).toBe('999999999999999999 UTC seconds')
+  })
+
+  test('streams past ignored RIFF chunks over 8 MiB and reports frame count', async () => {
+    const signal = new AbortController().signal
+    const base = fixture('masters/a.wav')
+    const junkSize = 9 << 20
+    const padded = new Uint8Array(base.byteLength + 8 + junkSize)
+    padded.set(base, 0)
+    const view = new DataView(padded.buffer)
+    view.setUint32(4, padded.byteLength - 8, true)
+    padded.set([0x4a, 0x55, 0x4e, 0x4b], base.byteLength)
+    view.setUint32(base.byteLength + 4, junkSize, true)
+
+    const compacted = await readWavForReview(new File([padded], 'big.wav'), signal)
+    expect(compacted.byteLength).toBe(base.byteLength)
+    expect(compacted).toEqual(base)
+    expect(wavFrames(compacted)).toBe(720_000)
+
+    const badPad = padded.slice()
+    badPad.set([0x4a, 0x55, 0x4e, 0x4b], base.byteLength)
+    new DataView(badPad.buffer).setUint32(base.byteLength + 4, junkSize - 1, true)
+    badPad[padded.byteLength - 1] = 1
+    const badPadStub = await readWavForReview(new File([badPad], 'pad.wav'), signal)
+    expect(badPadStub.byteLength).toBeLessThan(64)
   })
 })

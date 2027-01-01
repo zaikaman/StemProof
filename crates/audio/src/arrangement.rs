@@ -215,6 +215,17 @@ impl Arrangement {
     pub fn stream(
         &self,
         sources: &[Source<'_>],
+        emit: impl FnMut([i16; 2]) -> Result<(), &'static str>,
+    ) -> Result<u32, &'static str> {
+        self.stream_range(sources, 0, self.frames, emit)
+    }
+
+    /// Render a frame subrange `[from, to)` in bounded stack blocks without allocating full PCM.
+    pub fn stream_range(
+        &self,
+        sources: &[Source<'_>],
+        from: u32,
+        to: u32,
         mut emit: impl FnMut([i16; 2]) -> Result<(), &'static str>,
     ) -> Result<u32, &'static str> {
         if sources.len() != self.sources as usize {
@@ -224,11 +235,15 @@ impl Arrangement {
         if sources.iter().map(|s| s.bytes.len()).sum::<usize>() > MAX_SOURCE_BYTES {
             return Err("SOURCE_LIMIT");
         }
+        if from > to || to > self.frames {
+            return Err("CLIP_RANGE");
+        }
         const BLOCK: usize = 1024;
         const SCALE: i64 = UNITY as i64 * PAN as i64;
         let mut clipped = 0;
-        for base in (0..self.frames).step_by(BLOCK) {
-            let end = self.frames.min(base + BLOCK as u32);
+        let mut base = from;
+        while base < to {
+            let end = to.min(base + BLOCK as u32);
             let mut sums = [[0i64; 2]; BLOCK];
             for c in &self.clips {
                 let t = self.tracks[c.track as usize];
@@ -264,6 +279,7 @@ impl Arrangement {
                 }
                 emit(samples.map(|s| s.clamp(-32768, 32767) as i16))?;
             }
+            base = end;
         }
         Ok(clipped)
     }

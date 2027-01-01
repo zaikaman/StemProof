@@ -131,6 +131,43 @@ pub fn resample_to_canonical(
     )?))
 }
 
+/// Streaming SHA-256 hasher so large orphan backups can be deduplicated in bounded chunks.
+#[wasm_bindgen]
+pub struct Sha256Hasher {
+    inner: sha2::Sha256,
+}
+
+#[wasm_bindgen]
+impl Sha256Hasher {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Self {
+        Self {
+            inner: <sha2::Sha256 as sha2::Digest>::new(),
+        }
+    }
+    pub fn update(&mut self, chunk: &[u8]) {
+        sha2::Digest::update(&mut self.inner, chunk);
+    }
+    pub fn finish(self) -> String {
+        hex::encode(sha2::Digest::finalize(self.inner))
+    }
+}
+
+/// Fast container inspection returning embedded evidence presence, canonical stereo master digest,
+/// and frame count without duplicating audio buffers to JS.
+#[wasm_bindgen(js_name = peekContainer)]
+pub fn peek_container(bytes: &[u8]) -> Result<String, BindingError> {
+    let container = stemproof_verification::rendition::read_container(bytes)?;
+    let frames = container.pcm.len() / 4;
+    let digest = stereo(&container.pcm)?.digest();
+    Ok(json!({
+        "hasEvidence": container.embedded.is_some(),
+        "masterDigest": hex::encode(digest),
+        "frames": frames,
+    })
+    .to_string())
+}
+
 /// Fast header-only master digest extraction for `.stpf` evidence pairing in batch verification.
 #[wasm_bindgen(js_name = peekEvidenceMasterDigest)]
 pub fn peek_evidence_master_digest(bytes: &[u8]) -> Result<String, BindingError> {

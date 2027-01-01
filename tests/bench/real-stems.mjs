@@ -8,6 +8,7 @@ import { performance } from 'node:perf_hooks'
 import { pathToFileURL } from 'node:url'
 import { chromium } from '@playwright/test'
 import * as wasm from '../../generated/stemproof.js'
+import { NETWORKS } from '../../packages/stellar/src/identity.ts'
 
 const offline = process.argv.includes('--offline')
 const skipBrowser = process.argv.includes('--skip-browser')
@@ -28,8 +29,7 @@ const sha256 = (b) => createHash('sha256').update(b).digest()
 const shaHex = (b) => sha256(b).toString('hex')
 const shaFile = (p) => shaHex(readFileSync(p))
 
-const TESTNET_PASSPHRASE = 'Test SDF Network ; September 2015'
-const TESTNET_NETWORK_ID = shaHex(Buffer.from(TESTNET_PASSPHRASE))
+const TESTNET_NETWORK_ID = NETWORKS.testnet.networkId
 const NATIVE_SAC = 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC'
 const VALID_FROM = '1798000000'
 const VALID_UNTIL = '1810000000'

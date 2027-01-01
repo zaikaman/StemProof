@@ -176,9 +176,15 @@ fn review_evidence(
                 Ok(()) => pass(Check::Audio, "PCM_MATCH"),
                 Err("MASTER_MISMATCH") => {
                     if let Ok(recipe) = side.manifest.recipe()
-                        && let Ok((expected_pcm, _)) = recipe.render(&side.sources)
+                        && let Ok(diff) = stemproof_audio::diff::analyze_streaming(
+                            recipe.frames as usize,
+                            &pcm,
+                            |from, to, emit| {
+                                recipe.stream_range(&side.sources, from as u32, to as u32, emit)?;
+                                Ok(())
+                            },
+                        )
                     {
-                        let diff = stemproof_audio::diff::analyze(&expected_pcm, &pcm);
                         Finding::error(Check::Audio, "MASTER_MISMATCH")
                             .detail(crate::rendition::diff_summary(&diff))
                             .values(

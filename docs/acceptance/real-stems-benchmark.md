@@ -1,12 +1,12 @@
-# Real-stem CC0 benchmark · 30 December 2026
+# Real-stem CC0 benchmark · 1 January 2027
 
 Windows x64 desktop, Intel Core i5-14400F (16 logical CPUs), 32 GiB RAM, Node.js `v24.11.1`, FFmpeg `8.0-essentials_build-www.gyan.dev`. Local working tree on `main`. Machine-readable output is written to `dist/real-stems-benchmark.json` and raw downloads stay under `target/cc0-bench/` (both gitignored).
 
 Tested artifacts (SHA-256):
 
-- `dist/stemproof.exe`: `8a9cb05a3391c92ef1b739c39b84fcae86716809b48e8d5bfd23078d58955bd2`
-- `generated/stemproof_bg.wasm`: `66804799308d02631fcb0f4551d398038836651b13c62419e4b69067c8069f64`
-- `dist/verifier.html`: `7f567e4ac672b4957944c8664f4bff4b5d7533292a42e4c52da78d31241939e8`
+- `dist/stemproof.exe`: `b573a657710ad2c0cedfe95561259d7d2f77a53d368722530c6b9c0958286f77`
+- `generated/stemproof_bg.wasm`: `28fec50dd8724d1787110ffd80d676a687cc404a09587311f8dd78487df73373`
+- `dist/verifier.html`: `f98c1c332d249cf7d92d9753a03649c92251c93e83a3633ef3936169c60bbeff`
 
 ## Scope and honesty disclosure
 
@@ -63,10 +63,10 @@ All four arrangements rendered bit-identically between `generated/stemproof_bg.w
 
 | Arrangement | Stems (ch) | Recipe | Length | Master bytes | Sidecar bytes | WASM render (ms) | CLI render (ms) | Render parity |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| `cc0-electronic` | `arovane_beat_a`, `bass_voxy_c`, `tbd_fxbed_loop` (2ch) | v3 (fades, 141 B) | 12 s | 2,304,044 | 5,455,255 | 81.54 | 53.53 | exact |
-| `cc0-breakbeat` | `loop_amen_full`, `bass_trance_c`, `guit_em9` (1ch) | v2 (115 B) | 10 s | 1,920,044 | 1,967,283 | 40.92 | 44.07 | exact |
-| `cc0-groove` | `loop_breakbeat`, `loop_compus`, `ambi_piano` (1ch) | v2 (reuse + pan, 143 B) | 8 s | 1,536,044 | 1,080,530 | 29.06 | 35.07 | exact |
-| `cc0-acoustic` | `vcsl_bass_drum`, `vcsl_snare`, `vcsl_steinway_c4` (2ch) | v2 (reuse, 129 B) | 12 s | 2,304,044 | 5,689,856 | 53.22 | 50.23 | exact |
+| `cc0-electronic` | `arovane_beat_a`, `bass_voxy_c`, `tbd_fxbed_loop` (2ch) | v3 (fades, 141 B) | 12 s | 2,304,044 | 5,455,255 | 82.11 | 58.76 | exact |
+| `cc0-breakbeat` | `loop_amen_full`, `bass_trance_c`, `guit_em9` (1ch) | v2 (115 B) | 10 s | 1,920,044 | 1,967,283 | 71.73 | 63.17 | exact |
+| `cc0-groove` | `loop_breakbeat`, `loop_compus`, `ambi_piano` (1ch) | v2 (reuse + pan, 143 B) | 8 s | 1,536,044 | 1,080,530 | 52.31 | 58.16 | exact |
+| `cc0-acoustic` | `vcsl_bass_drum`, `vcsl_snare`, `vcsl_steinway_c4` (2ch) | v2 (reuse, 129 B) | 12 s | 2,304,044 | 5,689,856 | 93.22 | 77.37 | exact |
 
 ## Verifier matrix: 104 real-stem CC0 rows
 
@@ -79,8 +79,8 @@ Totals across all 104 rows:
 - `signatures`: 80 pass, 12 fail, 12 unknown.
 - `scope`: 72 pass, 8 fail, 24 unknown.
 - `settlement`: 0 pass, 0 fail, 104 unknown (`NO_POLICY`).
-- CLI wall time (includes Windows process spawn): min 19.28 ms, median 63.85 ms, p95 90.98 ms, max 102.80 ms, mean 61.86 ms, total 6,433.42 ms.
-- WASM in-process time: min 0.25 ms, median 80.79 ms, p95 150.91 ms, max 265.11 ms, mean 82.09 ms, total 8,537.00 ms.
+- CLI wall time (includes Windows process spawn): min 27.76 ms, median 94.52 ms, p95 188.11 ms, max 205.82 ms, mean 106.03 ms, total 11,027.38 ms.
+- WASM in-process time: min 0.36 ms, median 124.26 ms, p95 298.87 ms, max 322.29 ms, mean 142.92 ms, total 14,863.23 ms.
 
 | Category | Rows | Overall (P / F / U) | Audio (P / F / U) | Settlement (P / F / U) | Observed behavior |
 | --- | ---: | --- | --- | --- | --- |
@@ -122,8 +122,8 @@ Same edit transforms applied to historical Stellar Testnet `checkout_v4` masters
 
 - `overall`: 6 pass (exit 0), 16 fail (exit 1), 3 unknown (exit 2).
 - `settlement`: 21 pass (`TRANSFERS_MATCH`), 0 fail, 4 unknown (3 missing-evidence/stripped rows + 1 raw `.mp3` row).
-- CLI wall time: min 37.54 ms, median 127.97 ms, p95 138.73 ms, max 140.21 ms, mean 112.43 ms, total 2,810.83 ms.
-- WASM in-process time: min 2.90 ms, median 150.50 ms, p95 172.34 ms, max 201.91 ms, mean 127.88 ms, total 3,197.10 ms.
+- CLI wall time: min 45.80 ms, median 187.53 ms, p95 316.72 ms, max 320.57 ms, mean 200.35 ms, total 5,008.72 ms.
+- WASM in-process time: min 3.05 ms, median 204.59 ms, p95 427.36 ms, max 432.75 ms, mean 251.38 ms, total 6,284.38 ms.
 
 | Category | Rows | Overall (P / F / U) | Audio (P / F / U) | Settlement (P / F / U) | Notes |
 | --- | ---: | --- | --- | --- | --- |
@@ -144,9 +144,9 @@ Executed inside `dist/verifier.html#verify` (`Batch` component) with `offline: t
 
 | Batch | WAVs | Uploaded files | WAV MiB | Total input MiB | Wall time (ms) | Files/s | WAV MiB/s | Input MiB/s | Peak renderer MiB | Overall (P / F / U) | Eligible / Deliverable |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| `cc0-electronic-24-mixed` | 24 | 44 | 50.15 | 143.60 | 3,404.16 | 7.05 | 14.73 | 42.18 | 280.9 | 0 / 19 / 5 | 0 / 0 |
-| `testnet-spring-24-mixed` | 24 | 38 | 88.19 | 147.77 | 3,396.96 | 7.07 | 25.96 | 43.50 | 289.0 | 8 / 14 / 2 | 8 / 0 |
-| `cc0-48-throughput` | 48 | 88 | 100.31 | 287.21 | 6,482.20 | 7.40 | 15.47 | 44.31 | 337.9 | 0 / 38 / 10 | 0 / 0 |
+| `cc0-electronic-24-mixed` | 24 | 44 | 50.15 | 143.60 | 5,991.27 | 4.01 | 8.37 | 23.97 | **214.6** | 0 / 19 / 5 | 0 / 0 |
+| `testnet-spring-24-mixed` | 24 | 38 | 91.87 | 160.39 | 4,933.84 | 4.86 | 18.62 | 32.51 | **227.9** | 8 / 14 / 2 | 8 / 0 |
+| `cc0-48-throughput` | 48 | 88 | 100.31 | 287.21 | 8,543.92 | 5.62 | 11.74 | 33.62 | **212.8** | 0 / 38 / 10 | 0 / 0 |
 
 Per-check batch totals:
 
@@ -162,4 +162,4 @@ Peak renderer working set sums Windows renderer `PeakWorkingSet64` (excluding br
 2. **Embedded FLAC evidence and digest-based recovery mitigate metadata stripping.** `stemproof embed` stores chunked `stpf` evidence in RFC 9639 `APPLICATION` blocks inside lossless FLAC without re-encoding; `--evidence-dir` (CLI) and `Batch` audio-digest lookup recover renamed stripped copies while deduplicating identical backups and returning `MULTIPLE_BACKUPS_MATCH` (exit 2) when two distinct campaigns share identical PCM.
 3. **Exact PCM verification stays fail-closed with actionable diagnostics.** Every unsigned gain change (down to +0.5 dB / -1 dB), trim (down to 1 frame), lossy transcode (up to MP3 320 kbps, Opus 192 kbps, AAC 256 kbps), and 1-LSB flip fails `MASTER_MISMATCH` with structured `actual.diff` diagnostics (`uniform_gain`, `exact_trim_or_shift`, `lossy_or_processing`, `sample_edit`) while keeping `settlement` valid when paired with a certified backup.
 4. **Signed derived renditions (`stemproof/rendition/1`) attest non-identical deliverables.** Editors can sign gain, trim, FLAC, MP3, Opus, or AAC deliverables anchored to the parent edition and musician grant flags (`RENDITION_MATCH` rather than `PCM_MATCH`); lossy renditions verify the editor signature over exact delivered file bytes and container magic without decoding perceptual equivalence offline.
-5. **Memory and runtime overhead on large batches.** `cc0-48-throughput` (287.21 MiB uploaded) ran in 6,482.20 ms and peaked at 337.9 MiB renderer working set (above the 256 MiB single-review goal in [performance.md](performance.md)) because digest-based recovery triggers a second full verification pass on stripped files and `MASTER_MISMATCH` re-renders the recipe for differential diagnostics.
+5. **Memory target met across all batches (CPU tradeoff noted).** All three offline Chromium batches now stay below the 256 MiB renderer peak target in [performance.md](performance.md) (`212.8–227.9 MiB`, down from `280.9–337.9 MiB` on 30 December 2026) via bounded-scratch streaming `AudioDiff`, single-pass `peekContainer` + `reviewBatch` backup SHA-256 caching (streaming `Sha256Hasher` for orphans), stripped WASM debug sections (`1.76 MiB`), and excluding the `5.98 MiB` `notosanssc.woff` CJK font from offline single-file HTML builds (`dist/verifier.html` `4.66 MiB`, down from `13.35 MiB`). `cc0-48-throughput` (`287.21 MiB` uploaded) peaked at `212.8 MiB` (`-125.1 MiB`) in `8,543.92 ms` (slower than the prior `6,482.20 ms` because streaming diff re-renders bounded blocks on mismatches and paired backups are hashed inside `reviewBatch`).

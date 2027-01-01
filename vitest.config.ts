@@ -18,6 +18,7 @@ export default defineConfig({
     '@stemproof/verify': resolve('sdk/index.js'),
     '@stemproof/preview-audio': resolve('packages/ui/src/preview/assetsSite.ts'),
     '@stemproof/wasm-source': resolve('packages/ui/src/wasmSite.ts'),
+    '@stemproof/pdf-cjk-font': resolve('packages/ui/src/pdfCjkFont.ts'),
     '@stemproof/session-image': resolve('apps/verifier/src/landing/sessionImageSite.ts'),
     '@stemproof/demo-fixtures': resolve('apps/studio/src/demo/Fixtures.ts'),
     '@stemproof/studio-host': resolve('apps/studio/src/HostEntry.tsx'),

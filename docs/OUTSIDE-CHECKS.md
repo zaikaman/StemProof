@@ -1,6 +1,6 @@
 # Outside Checks and Dependency Triage
 
-Audit date: **2026-12-30** · Repository: `zaikaman/StemProof` (`main`)
+Audit date: **2027-01-01** · Repository: `zaikaman/StemProof` (`main`)
 
 This document records reproducible results from external static/security checks (**CoinFabrik Scout**, **GitHub CodeQL**, **`cargo-audit`**, **`pnpm audit`**, and **Kani**) and explicitly justifies every non-standard Rust dependency pin and local Cargo patch in this workspace.
 
@@ -13,7 +13,7 @@ This document records reproducible results from external static/security checks 
 | `cargo-audit` | `0.23.0` (RustSec DB `55fbfd28e673c42dbf029e5ad0271f8b8c68d22f`, updated `2026-12-29T23:50:06+01:00`, 1,711 advisories, 269 locked deps) | 0 vulnerabilities, 2 unmaintained warnings | 0 |
 | `pnpm audit` | pnpm `10.22.0` (`pnpm-lock.yaml`) | 0 info, 0 low, 0 moderate, 0 high, 0 critical | 0 |
 | CoinFabrik Scout | `coinfabrik/scout:0.3.19` (Soroban SDK 30 detectors, `nightly-2025-09-18`) | 52 findings across 3 contracts (21 Critical, 19 Medium, 0 Minor, 12 Enhancement); all triaged below | 0 true security defects |
-| GitHub CodeQL | [`.github/workflows/codeql.yml`](../.github/workflows/codeql.yml) (`github/codeql-action` `v4.39.7`, `536ab0cf...`) | Workflow added for `actions`, `javascript-typescript`, and `rust` (`build-mode: none`, `security-extended`); awaiting first run on GitHub `main` (`code-scanning/alerts` currently HTTP 404) | Pending first run |
+| GitHub CodeQL | [`.github/workflows/codeql.yml`](../.github/workflows/codeql.yml) (`github/codeql-action` `v4.39.7`, `536ab0cf...`, bundle `v2.27.7` for Rust) | Active on `main` (commit `8e1d5466...`, run `53130125742`): `actions` 0, `javascript-typescript` 12, `rust` 28 (40 triaged; 92 prior alerts auto-fixed). 31 dismissed on GitHub (27 `used in tests`, 4 `false positive`); 9 fixed locally awaiting push and re-scan | 0 true security defects (9 awaiting re-scan) |
 | Kani + CBMC | `kani 0.69.0` / `CBMC 6.11.0` (`scripts/verify-kani-mutations.mjs --docker`) | 8/8 baseline proofs verified, 8/8 negative mutations killed | 0 |
 | Proptest depth | `contracts/checkout/src/test_generated.rs` | `ProptestConfig::with_cases(256)` (raised from `8`) | 0 |
 | Doc-to-chain check | `scripts/verify-doc-claims.mjs --check --online` | 21/21 offline check groups + live Testnet WASM & 13/13 tx check passed | 0 |
@@ -110,22 +110,38 @@ Running the official `coinfabrik/scout:0.3.19` Docker image (`nightly-2025-09-18
 
 ---
 
-## 5. GitHub CodeQL Status
+## 5. GitHub CodeQL Status and Triage
 
-Queried directly via `gh api` on 2026-12-30:
+Queried directly via `gh api` on 2027-01-01 against `main` commit `8e1d54666f399ef280d419a7b2208395006a3be7` (workflow run `53130125742`, [`.github/workflows/codeql.yml`](../.github/workflows/codeql.yml)):
 
-- `GET /repos/zaikaman/StemProof/code-scanning/default-setup`:
-  - `state`: `"not-configured"`
-  - Available languages detected by GitHub: `actions`, `javascript`, `javascript-typescript`, `rust`, `typescript`.
-- `GET /repos/zaikaman/StemProof/code-scanning/alerts`:
-  - HTTP 404: `{"message":"no analysis found"}`.
-- **Current compensating static/security CI coverage in [`.github/workflows/verify.yml`](../.github/workflows/verify.yml):**
+- **Latest completed analyses:**
+  - `/language:actions` (analysis `2526302568`): `0` alerts.
+  - `/language:javascript-typescript` (analysis `2526305784`): `12` alerts.
+  - `/language:rust` (analysis `2526314887`): `28` alerts.
+- **Historical fixed alerts:** `92` alerts already auto-fixed by prior commits (`47` `rust/hard-coded-cryptographic-value` after isolating `third-party/`, `17` `js/file-access-to-http`, `10` `js/http-to-file-access`, `9` `js/missing-origin-check`, `6` `js/file-system-race`, `2` `js/incomplete-url-substring-sanitization`, `1` `rust/cleartext-logging`).
+- **Triage of the 40 open alerts (27 critical, 13 high) on commit `8e1d5466...`:**
+
+| Alerts | Severity | Rule | Location | Disposition and evidence |
+| --- | --- | --- | --- | --- |
+| `#56`–`#63` (8) | Critical | `rust/hard-coded-cryptographic-value` | `contracts/arrangement/src/test_migrate.rs:316,390,430,509,534,568,587,596` | **Dismissed on GitHub (`used in tests`).** Deterministic Soroban classic-account auth entry `nonce: i64` values passed to `approval(...)` to test governance quorum, replay rejection, and rollback invariants. |
+| `#64`–`#74` (11) | Critical | `rust/hard-coded-cryptographic-value` | `contracts/smart-account/src/test.rs:270,288,307,333,352,369,391,428,487,547,604` | **Dismissed on GitHub (`used in tests`).** Sequential delegate `nonce: u64` values (`0` and `1`) passed to `sign_delegate(...)`; contract enforces exact ordering starting at `0`. |
+| `#86`–`#88` (3) | Critical | `rust/hard-coded-cryptographic-value` | `contracts/smart-account/src/test.rs:198,206,505` | **Dismissed on GitHub (`used in tests`).** Fixed WebAuthn challenge `nonce: [u8; 32]` values testing replay rejection and account expiry. |
+| `#75`–`#79` (5) | Critical | `rust/hard-coded-cryptographic-value` | `crates/verification/tests/delegation.rs:188,295,339,552,753` | **Dismissed on GitHub (`used in tests`).** Deterministic Soroban auth credential `nonce: i64` values (`1` and `7`) testing v1/v2 delegation and passkey verification. |
+| `#1`–`#3` (3) | High | `js/insufficient-password-hash` | `apps/workspace-service/src/agentReceipt.ts:75`, `catalogTrust.ts:61,80` | **Dismissed on GitHub (`false positive`).** SHA-256 hashes public `stemproof/policy/2` JSON (containing Stellar's public `networkPassphrase`) to derive a content-addressed `policyId`, not a password hash. |
+| `#4` (1) | High | `js/insufficient-password-hash` | `tests/bench/real-stems.mjs:27` | **Dismissed on GitHub (`false positive`) + fixed locally.** Stellar defines `networkId = SHA-256(networkPassphrase)` for the public string. Updated locally to reuse `NETWORKS.testnet.networkId` from `packages/stellar/src/identity.ts`. |
+| `#8`–`#13` (6) | High | `js/clear-text-storage-of-sensitive-data` | `apps/studio/src/catalog/ConfidentialCheckout.test.tsx:58,69,81,118,173,196` | **Fixed locally (awaiting push & CodeQL re-scan).** Test stored public `tx` hash tainted by calling `reviewConfidential(receipt)`. Now reads public `orderId`/`payer`/`payee` from `purchase` and derives `tx` from `bundle.transactions` via `findSettlementTxHash` (`packages/stellar/src/confidentialFixture.test-support.ts`), while keeping an assertion against `reviewConfidential(receipt)`. |
+| `#6` (1) | High | `js/incomplete-sanitization` | `tests/signing/receipt-client.test.ts:32` | **Fixed locally (awaiting push & CodeQL re-scan).** Replaced `.replace('{', '{"state":"available",')` (intended to build a duplicate-key JSON test fixture) with explicit `'{"state":"available",' + JSON.stringify(pending).slice(1)`. |
+| `#5` (1) | High | `js/xss-through-dom` | `apps/studio/src/catalog/PublishRecording.tsx:368` | **Fixed locally (awaiting push & CodeQL re-scan).** Added `isSameOriginBlobUrl` (`protocol === 'blob:'`, exact `window.location.origin` match, and `https?://` or `null/` pathname guard) plus explicit audio MIME `Blob` wrapping and revoke-on-failure inside `useRecordingPreparation.ts` and `PublishRecording.tsx`, covered by `useRecordingPreparation.test.tsx`. If CodeQL still traces `e.target.files[0]` across `URL.createObjectURL` after push, dismiss as `false positive` citing `useRecordingPreparation.ts`. |
+| `#55` (1) | High | `rust/cleartext-logging` | `crates/cli/src/main.rs:232` | **Fixed locally (awaiting push & CodeQL re-scan).** `println!("{result}")` prints public CLI JSON output only; `verify::confidential` writes its own report and returns early. Separated early-returning report subcommands (`decision`, `verify-compliance`, `verify-confidential`, `verify`, `package`) outside the `let result = ...` expression so `verify::confidential` is structurally isolated. |
+
+- **Current GitHub API state (2027-01-01, prior to committing/pushing local fixes):** `31` alerts dismissed (`27` `used in tests`, `4` `false positive`), `9` alerts still open on GitHub (`#5`, `#6`, `#8`–`#13`, `#55`) until the local fixes are committed, pushed to `main`, and re-scanned by CodeQL.
+- **No contract redeployment required:** Zero CodeQL alerts occurred in deployed Soroban contract production sources (`contracts/*/src/*.rs` excluding `test*.rs`); deployed WASM hashes remain unchanged.
+- **Compensating static/security CI coverage in [`.github/workflows/verify.yml`](../.github/workflows/verify.yml):**
   - `oxlint` (JS/TS error checks), `tsc --noEmit` across root and workspaces, `cargo fmt --check`, `cargo clippy --offline --locked --workspace --all-targets -- -D warnings`.
   - `node scripts/security.mjs` (`cargo-audit 0.23.0`, `pnpm audit`, `gitleaks 8.30.1` full git history + diff scans).
   - `cargo-mutants` (22 Rust shards) and `stryker` (7 TypeScript shards).
   - `node scripts/verify-doc-claims.mjs --check` + drift unit tests.
   - Kani formal verification (`scripts/verify-kani-mutations.mjs`, 8 proofs + 8 negative mutations) run locally via Docker (`stemproof-kani:0.69.0`).
-- **Workflow status:** [`.github/workflows/codeql.yml`](../.github/workflows/codeql.yml) is now configured with SHA-pinned `github/codeql-action@536ab0cf61cdc964bbc218ac93b5274e7c297b2c` (`v4.39.7`) covering `actions`, `javascript-typescript`, and `rust` (`build-mode: none`, `queries: security-extended`) on `push`/`pull_request` to `main`, weekly schedule (`17 4 * * 1`), and `workflow_dispatch`. No CodeQL scan result is claimed until an analysis actually completes on `main`.
 
 ---
 

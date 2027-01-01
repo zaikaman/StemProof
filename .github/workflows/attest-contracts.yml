@@ -37,7 +37,7 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
           sparse-checkout: |
@@ -51,13 +51,13 @@ jobs:
             circuits/private-terms
           persist-credentials: false
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
 
       - name: Restore Rust toolchain
         id: rustup-cache
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~\.rustup\toolchains\1.93.0-x86_64-pc-windows-msvc
           key: rustup-windows-${{ hashFiles('rust-toolchain.toml') }}
@@ -67,7 +67,7 @@ jobs:
         run: rustup toolchain install --no-self-update
 
       - name: Restore Cargo registry
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~\.cargo\registry\index
@@ -78,7 +78,7 @@ jobs:
 
       - name: Restore pinned build tools
         id: tools-cache
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~\AppData\Local\StemProof\tools\bin
           key: tools-windows-stellar-30.0.1-wasm-bindgen-0.2.130-v1
@@ -158,7 +158,7 @@ jobs:
           subject-name: stemproof_arrangement_checkout.verified.wasm
 
       - name: Upload contract WASM and provenance manifest
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: stemproof-contract-provenance
           retention-days: 90

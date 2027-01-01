@@ -113,6 +113,33 @@ pub fn review(
     json!({"report":report,"manifest":report.manifest}).to_string()
 }
 
+/// Batch review that computes the backup's master digest and SHA-256 from the same WASM buffer
+/// so subsequent stripped-file recovery can deduplicate paired backups without re-reading them.
+#[wasm_bindgen(js_name = reviewBatch)]
+pub fn review_batch(
+    wav: &[u8],
+    backup: Option<Vec<u8>>,
+    brief: &[u8],
+    policy: &[u8],
+    validators: &[u8],
+    with_backup_meta: bool,
+) -> String {
+    let backup_meta = if with_backup_meta {
+        backup.as_deref().map(|raw| {
+            let master_digest = stemproof_package::multitrack::peek_master_digest(raw)
+                .ok()
+                .map(|h| hex::encode(h.0));
+            let sha256 = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(raw));
+            json!({"masterDigest": master_digest, "sha256": sha256})
+        })
+    } else {
+        None
+    };
+    let report =
+        stemproof_verification::review::review(wav, backup.as_deref(), brief, policy, validators);
+    json!({"report": report, "manifest": report.manifest, "backupMeta": backup_meta}).to_string()
+}
+
 /// Recipe and delivery permission checks only. Full campaign approval also
 /// requires the independent scope, identity and payment checks in review.
 #[wasm_bindgen]

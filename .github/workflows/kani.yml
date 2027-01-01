@@ -57,7 +57,7 @@ jobs:
       KANI_TOOLCHAIN: beta-2026-12-22
       KANI_TARBALL_SHA256: 1e1085ea784c153027bc0160b37fc530efbebad31751158f2a8063684de23e35
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: |
             contracts
@@ -68,13 +68,13 @@ jobs:
             scripts/verify-kani-mutations.mjs
           persist-credentials: false
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
 
       - name: Cache Kani 0.69.0 bundle and toolchain
         id: kani-cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.kani/kani-0.69.0

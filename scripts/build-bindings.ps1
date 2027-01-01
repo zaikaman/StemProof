@@ -49,7 +49,7 @@ try {
     if ($buildWasm) {
         cargo build --locked --offline --release -p stemproof-wasm --target $target --target-dir $out
         if ($LASTEXITCODE) { throw 'Browser verifier build failed' }
-        & $tool "$out/$target/release/stemproof_wasm.wasm" --target web --out-dir generated --out-name stemproof --typescript
+        & $tool "$out/$target/release/stemproof_wasm.wasm" --target web --out-dir generated --out-name stemproof --typescript --remove-name-section --remove-producers-section
         if ($LASTEXITCODE) { throw 'Binding generation failed' }
         foreach ($file in 'stemproof.js','stemproof.d.ts','stemproof_bg.wasm','stemproof_bg.wasm.d.ts') {
             if (!(Get-Item -LiteralPath "generated/$file").Length) { throw "Missing $file" }

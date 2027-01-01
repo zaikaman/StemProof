@@ -37,6 +37,45 @@ pub fn render(sources: [Pcm<'_, 1>; 3], r: &Recipe) -> Result<Vec<u8>, &'static 
     Ok(analyze(sources, r)?.pcm)
 }
 
+/// Stream a frame subrange `[from, to)` of a v1 recipe without allocating full stereo PCM.
+pub fn stream_range(
+    sources: [Pcm<'_, 1>; 3],
+    r: &Recipe,
+    from: u32,
+    to: u32,
+    mut emit: impl FnMut([i16; 2]) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
+    r.validate(sources.map(Pcm::frames))?;
+    if from > to || to > r.frames {
+        return Err("CLIP_RANGE");
+    }
+    let active: [Option<ActiveTrack<'_>>; 3] = core::array::from_fn(|i| {
+        let t = r.tracks[i];
+        if t.mute {
+            None
+        } else {
+            Some(ActiveTrack {
+                start: t.start,
+                end: t.start + (t.to - t.from),
+                from: t.from,
+                gain: i64::from(t.gain),
+                bytes: sources[i].bytes(),
+            })
+        }
+    });
+    for frame in from..to {
+        let mut sum = 0i64;
+        for track in active.iter().flatten() {
+            if let Some(product) = track.sample_product(frame) {
+                sum += product;
+            }
+        }
+        let sample = rounded(sum).clamp(-32768, 32767) as i16;
+        emit([sample, sample])?;
+    }
+    Ok(())
+}
+
 pub fn analyze(sources: [Pcm<'_, 1>; 3], r: &Recipe) -> Result<Mix, &'static str> {
     let mut signals = r.tracks.map(|t| {
         if t.mute {

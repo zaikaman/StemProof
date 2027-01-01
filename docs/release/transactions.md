@@ -1,6 +1,6 @@
 # Full Orbit transaction evidence
 
-The first seven transactions are on **Stellar Testnet**, 31 December 2026 on [CC4NM2E7…](deployments.md) (`source_repo`-tagged SEP-55 Verified Build). The 2026 protocol rows add verified Testnet transactions for CAP-71 (`31` December 2026), CAP-84 (`26` December 2026 historical `v4-assets`), and CAP-87 (`31` December 2026). Each link opens the transaction in Stellar Expert.
+All 13 transactions below are on **Stellar Testnet** on [CC4NM2E7…](deployments.md) (`source_repo`-tagged SEP-55 Verified Build) and its allowlisted CAP-71 smart account `CBFMH2VE…` (`31` December 2026; CAP-84 muxed USDC split consolidated on `1` January 2027). Each link opens the transaction in Stellar Expert.
 
 | Testnet action | Contract | Ledger | Fee in stroops | Stellar Expert transaction |
 | --- | --- | ---: | ---: | --- |
@@ -14,7 +14,7 @@ The first seven transactions are on **Stellar Testnet**, 31 December 2026 on [CC
 | CAP-71 smart-account deploy | `CBFMH2VE…` | 6536667 | 170793 | [33d2f133546803b49fe44ce3f12ebf225ccf0ef7023de7c0ccac7d887cd993ed](https://stellar.expert/explorer/testnet/tx/33d2f133546803b49fe44ce3f12ebf225ccf0ef7023de7c0ccac7d887cd993ed) |
 | CAP-71 passkey `add_delegate` | `CBFMH2VE…` | 6536669 | 130811 | [a8e986cce6c65539f512bf6d4e90669c3a5d01b045bf198e23061fde9611fcb6](https://stellar.expert/explorer/testnet/tx/a8e986cce6c65539f512bf6d4e90669c3a5d01b045bf198e23061fde9611fcb6) |
 | CAP-71 delegated checkout | `CC4NM2E7…` | 6536671 | 105695 | [a9fb0f4a8cb0b8a7650cd292bf6eba9df0594c52ea0b92df4e91ed7e4b9b5c92](https://stellar.expert/explorer/testnet/tx/a9fb0f4a8cb0b8a7650cd292bf6eba9df0594c52ea0b92df4e91ed7e4b9b5c92) |
-| CAP-84 muxed USDC split | `CD4T5LJ…` | 6447218 | 146192 | [9e96296c22f79d90b21483af2fc980a9744909ce56677b54ad54939af83cc028](https://stellar.expert/explorer/testnet/tx/9e96296c22f79d90b21483af2fc980a9744909ce56677b54ad54939af83cc028) |
+| CAP-84 muxed USDC split | `CC4NM2E7…` | 6556712 | 313093 | [afc736a5f405600aadeb10da964f67bf7d93253300adc269c8f3ed6f778e932d](https://stellar.expert/explorer/testnet/tx/afc736a5f405600aadeb10da964f67bf7d93253300adc269c8f3ed6f778e932d) |
 | CAP-87 `register_pq_key` | `CC4NM2E7…` | 6536699 | 325385 | [a79c305af853552c864b41fec0c4543ea73819502caa12f1fa32cad1f0584232](https://stellar.expert/explorer/testnet/tx/a79c305af853552c864b41fec0c4543ea73819502caa12f1fa32cad1f0584232) |
 | CAP-87 hybrid checkout | `CC4NM2E7…` | 6536700 | 104676 | [3bea188065701fe4a6d5f06f4b445ce48429bdc239750115f023234506d72e08](https://stellar.expert/explorer/testnet/tx/3bea188065701fe4a6d5f06f4b445ce48429bdc239750115f023234506d72e08) |
 

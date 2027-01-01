@@ -3,23 +3,24 @@ import { useEffect, useState } from 'react'
 import { loadWasmModule } from '@stemproof/wasm-source'
 import { recoveryFor } from './Findings'
 import { IconChevronDown, IconFolder, Pagination, StatusBadge, usePagination } from '@stemproof/ui'
-import { read, type Inputs } from './files'
-import { verify } from './session'
+import { read, readWavForReview, type Inputs } from './files'
+import { verify, verifyBatch } from './session'
 import Worker from './worker?worker&inline'
 import type { Check, Report } from './types'
-import type { Reply } from './worker'
+import type { BackupMeta, Reply } from './worker'
 
-function peekInWorker(
-  header: Uint8Array,
+function workerCall<T>(
   signal: AbortSignal,
   getWorker: () => { worker: Worker; initialized: boolean },
   dropWorker: () => void,
-): Promise<string | null> {
+  build: (initialized: boolean) => Promise<{ message: unknown; transfer?: Transferable[] }>,
+  accept: (data: Reply) => T | undefined,
+): Promise<T> {
   return new Promise((resolve, reject) => {
     const entry = getWorker()
     const { worker } = entry
     let done = false
-    const finish = (value: string | null | Error) => {
+    const finish = (value: T | Error) => {
       if (done) return
       done = true
       signal.removeEventListener('abort', onAbort)
@@ -38,16 +39,73 @@ function peekInWorker(
     signal.addEventListener('abort', onAbort, { once: true })
     worker.onerror = worker.onmessageerror = () => finish(new Error('Worker failed'))
     worker.onmessage = ({ data }: MessageEvent<Reply>) => {
-      if ('masterDigest' in data) finish(data.masterDigest)
+      const accepted = accept(data)
+      if (accepted !== undefined) finish(accepted)
       else finish(new Error('Unexpected reply'))
     }
-    const send = async () => {
-      const wasmModule = entry.initialized ? undefined : await loadWasmModule()
-      if (done || signal.aborted) return
-      worker.postMessage({ kind: 'peek', header, wasmModule }, [header.buffer])
-    }
-    void send().catch(() => finish(new Error('Worker init failed')))
+    void build(entry.initialized)
+      .then(({ message, transfer }) => {
+        if (done || signal.aborted) return
+        if (transfer?.length) worker.postMessage(message, transfer)
+        else worker.postMessage(message)
+      })
+      .catch(() => finish(new Error('Worker init failed')))
   })
+}
+
+function peekInWorker(
+  header: Uint8Array,
+  signal: AbortSignal,
+  getWorker: () => { worker: Worker; initialized: boolean },
+  dropWorker: () => void,
+): Promise<string | null> {
+  return workerCall(
+    signal,
+    getWorker,
+    dropWorker,
+    async (initialized) => ({
+      message: { kind: 'peek', header, wasmModule: initialized ? undefined : await loadWasmModule() },
+      transfer: [header.buffer],
+    }),
+    (data) => ('masterDigest' in data ? data.masterDigest : undefined),
+  )
+}
+
+async function hashFileInWorker(
+  file: File,
+  signal: AbortSignal,
+  getWorker: () => { worker: Worker; initialized: boolean },
+  dropWorker: () => void,
+): Promise<string> {
+  const CHUNK_BYTES = 256 * 1024
+  await workerCall(
+    signal,
+    getWorker,
+    dropWorker,
+    async (initialized) => ({
+      message: { kind: 'hash-init', wasmModule: initialized ? undefined : await loadWasmModule() },
+    }),
+    (data) => ('hashAck' in data ? true : undefined),
+  )
+  for (let off = 0; off < file.size; off += CHUNK_BYTES) {
+    signal.throwIfAborted()
+    const end = Math.min(file.size, off + CHUNK_BYTES)
+    const chunk = new Uint8Array(await file.slice(off, end).arrayBuffer())
+    await workerCall(
+      signal,
+      getWorker,
+      dropWorker,
+      async () => ({ message: { kind: 'hash-update', chunk }, transfer: [chunk.buffer] }),
+      (data) => ('hashAck' in data ? true : undefined),
+    )
+  }
+  return workerCall(
+    signal,
+    getWorker,
+    dropWorker,
+    async () => ({ message: { kind: 'hash-finish' } }),
+    (data) => ('sha256' in data ? data.sha256 : undefined),
+  )
 }
 
 function verdict(report: Report) {
@@ -145,14 +203,27 @@ export function Batch({ files, open }: { files: Inputs; open: (input: Inputs) =>
         const parsed = JSON.parse(new TextDecoder().decode(trust.brief))
         if (!signal.aborted) setCampaign(parsed)
       } catch { /* Rust reports invalid briefs for each file. */ }
+      const backupMetaCache = new Map<File, BackupMeta>()
+      const peekedOrphans = new Map<File, string | null>()
+      const uniqueIndex = new Map<string, File[]>()
       let digestIndex: Map<string, File[]> | undefined
-      const hashCache = new WeakMap<File, string>()
       async function lookupByDigest(masterDigest: string): Promise<File[]> {
+        const cached = uniqueIndex.get(masterDigest)
+        if (cached) return cached
         if (!digestIndex) {
           digestIndex = new Map()
           for (const stpf of backups) {
-            const header = new Uint8Array(await stpf.slice(0, 128 * 1024 + 32).arrayBuffer())
-            const digest = await peekInWorker(header, signal, get, drop)
+            const meta = backupMetaCache.get(stpf)
+            let digest: string | null
+            if (meta) {
+              digest = meta.masterDigest
+            } else if (peekedOrphans.has(stpf)) {
+              digest = peekedOrphans.get(stpf)!
+            } else {
+              const header = new Uint8Array(await stpf.slice(0, 128 * 1024 + 32).arrayBuffer())
+              digest = await peekInWorker(header, signal, get, drop)
+              peekedOrphans.set(stpf, digest)
+            }
             if (digest) {
               const list = digestIndex.get(digest) ?? []
               list.push(stpf)
@@ -161,21 +232,27 @@ export function Batch({ files, open }: { files: Inputs; open: (input: Inputs) =>
           }
         }
         const candidates = digestIndex.get(masterDigest) ?? []
+        if (candidates.length <= 1) {
+          uniqueIndex.set(masterDigest, candidates)
+          return candidates
+        }
         const unique: File[] = []
         const seen = new Set<string>()
         for (const candidate of candidates) {
-          let hash = hashCache.get(candidate)
+          let hash = backupMetaCache.get(candidate)?.sha256
           if (!hash) {
-            const raw = await read(candidate, 'backup', signal)
-            const digestBuf = await crypto.subtle.digest('SHA-256', raw)
-            hash = Array.from(new Uint8Array(digestBuf), (b) => b.toString(16).padStart(2, '0')).join('')
-            hashCache.set(candidate, hash)
+            hash = await hashFileInWorker(candidate, signal, get, drop)
+            backupMetaCache.set(candidate, {
+              masterDigest: peekedOrphans.get(candidate) ?? masterDigest,
+              sha256: hash,
+            })
           }
           if (!seen.has(hash)) {
             seen.add(hash)
             unique.push(candidate)
           }
         }
+        uniqueIndex.set(masterDigest, unique)
         return unique
       }
       for (const f of masters) {
@@ -187,47 +264,82 @@ export function Batch({ files, open }: { files: Inputs; open: (input: Inputs) =>
         let row: Row
         try {
           if (pairs.length > 1) throw Error('Select just one matching backup.')
-          const wav = await read(f, 'wav', signal)
+          const wav = await readWavForReview(f, signal)
+          const wavSize = wav.byteLength
+          let backupSize = 0
           let chosenBackup: File | undefined = pairs[0]
           const backup = chosenBackup ? await read(chosenBackup, 'backup', signal) : undefined
-          let { report, audio } = await verify({ wav, backup, ...trust }, signal, get, drop)
+          if (backup) backupSize = backup.byteLength
+          let report: Report
+          let resultFrames = 0
           let digestNote = ''
-          if (
-            !chosenBackup &&
-            backups.length > 0 &&
-            report.context.masterDigest &&
-            report.findings.some((item) => item.reason === 'EVIDENCE_MISSING')
-          ) {
-            const matches = await lookupByDigest(report.context.masterDigest)
-            if (matches.length === 1) {
-              chosenBackup = matches[0]!
-              const matchedBytes = await read(chosenBackup, 'backup', signal)
-              const freshWav = await read(f, 'wav', signal)
-              const retried = await verify({ wav: freshWav, backup: matchedBytes, ...trust }, signal, get, drop)
-              report = retried.report
-              audio = retried.audio
-              digestNote = ` (matched by audio digest to ${chosenBackup.name})`
-            } else if (matches.length > 1) {
-              const names = matches.map((m) => m.name).join(', ')
-              report = {
-                ...report,
-                overall: 'unknown',
-                findings: [
-                  {
-                    check: 'structure',
-                    target: 'package',
-                    status: 'unknown',
-                    reason: 'MULTIPLE_BACKUPS_MATCH',
-                    detail: `Multiple distinct .stpf backups match this audio digest (${names}). Attach one explicitly.`,
-                    expected: '1 matching backup',
-                    actual: matches.map((m) => m.name),
-                  },
-                  ...report.findings.filter((item) => item.check !== 'structure'),
-                ],
+          if (!chosenBackup && backups.length > 0) {
+            const outcome = await verifyBatch({ wav, backup: undefined, hasBackups: true, ...trust }, signal, get, drop)
+            if ('result' in outcome) {
+              report = outcome.result.report
+              resultFrames = outcome.result.audio ? outcome.result.audio.master.length / 2 : (outcome.result.frames ?? 0)
+            } else {
+              const matches = await lookupByDigest(outcome.needsBackup.masterDigest)
+              if (matches.length === 1) {
+                chosenBackup = matches[0]!
+                const backupBytes = await read(chosenBackup, 'backup', signal)
+                backupSize = backupBytes.byteLength
+                const retried = await verify(
+                  { wav: outcome.wav, backup: backupBytes, includeAudio: false, ...trust },
+                  signal,
+                  get,
+                  drop,
+                )
+                report = retried.report
+                resultFrames = retried.audio ? retried.audio.master.length / 2 : (retried.frames ?? outcome.needsBackup.frames)
+                digestNote = ` (matched by audio digest to ${chosenBackup.name})`
+              } else {
+                const checked = await verify(
+                  { wav: outcome.wav, backup: undefined, includeAudio: false, ...trust },
+                  signal,
+                  get,
+                  drop,
+                )
+                report = checked.report
+                resultFrames = checked.audio ? checked.audio.master.length / 2 : (checked.frames ?? outcome.needsBackup.frames)
+                if (matches.length > 1) {
+                  const names = matches.map((m) => m.name).join(', ')
+                  report = {
+                    ...report,
+                    overall: 'unknown',
+                    findings: [
+                      {
+                        check: 'structure',
+                        target: 'package',
+                        status: 'unknown',
+                        reason: 'MULTIPLE_BACKUPS_MATCH',
+                        detail: `Multiple distinct .stpf backups match this audio digest (${names}). Attach one explicitly.`,
+                        expected: '1 matching backup',
+                        actual: matches.map((m) => m.name),
+                      },
+                      ...report.findings.filter((item) => item.check !== 'structure'),
+                    ],
+                  }
+                }
               }
             }
+          } else {
+            const withBackupMeta = Boolean(chosenBackup && backups.length > 0)
+            const outcome = await verifyBatch(
+              { wav, backup, hasBackups: backups.length > 0, withBackupMeta, ...trust },
+              signal,
+              get,
+              drop,
+            )
+            if (!('result' in outcome)) throw Error('Unexpected batch reply.')
+            if (chosenBackup && outcome.result.backupMeta) {
+              backupMetaCache.set(chosenBackup, outcome.result.backupMeta)
+            }
+            report = outcome.result.report
+            resultFrames = outcome.result.audio ? outcome.result.audio.master.length / 2 : (outcome.result.frames ?? 0)
           }
-          const frames = audio ? audio.master.length / 2 : 0
+          if (wavSize > 16 * 1024 * 1024 || backupSize > 16 * 1024 * 1024) drop()
+          const frames = resultFrames
           const edition = report.findings.find(f => f.check === 'edition')
           const baseMessage = report.overall !== 'pass' ? verdict(report)
             : edition?.detail ?? 'Eligible for this brief. Load a delivery brief to confirm the edition.'

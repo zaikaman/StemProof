@@ -118,6 +118,10 @@ export default defineConfig(({ mode }) => ({
         import.meta.dirname,
         mode === 'offline' ? '../../packages/ui/src/wasmOffline.ts' : '../../packages/ui/src/wasmSite.ts',
       ),
+      '@stemproof/pdf-cjk-font': resolve(
+        import.meta.dirname,
+        mode === 'offline' ? '../../packages/ui/src/pdfCjkFontOffline.ts' : '../../packages/ui/src/pdfCjkFont.ts',
+      ),
       '@stemproof/preview-audio': resolve(
         import.meta.dirname,
         mode === 'offline'

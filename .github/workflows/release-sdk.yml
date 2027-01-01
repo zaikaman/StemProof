@@ -40,13 +40,13 @@ jobs:
           fi
           echo "tag=$RAW_TAG" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/tags/${{ steps.validate.outputs.tag }}
           fetch-depth: 1
           persist-credentials: false
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
 
@@ -83,7 +83,7 @@ jobs:
           echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
 
       - name: Download verified build artifact
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: stemproof-build
           path: downloaded-build
@@ -91,7 +91,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Download packaged demo capsule artifact
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: stemproof-demo
           path: downloaded-demo
@@ -102,7 +102,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release-assets
-          for file in verify.tgz intake.mjs cli.mjs SHA256SUMS; do
+          for file in verify.tgz verify.tgz.sigstore.json intake.mjs cli.mjs SHA256SUMS; do
             src="downloaded-build/dist/integrations/$file"
             if [[ ! -s "$src" ]]; then
               echo "Missing or empty verified artifact: $src" >&2
@@ -160,6 +160,21 @@ jobs:
             assert.equal(pkg.engines?.node, ">=22");
           '
 
+      - name: Verify Sigstore build provenance for verify.tgz
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ steps.resolve.outputs.sha }}
+        run: |
+          set -euo pipefail
+          gh attestation verify release-assets/verify.tgz \
+            --bundle release-assets/verify.tgz.sigstore.json \
+            --repo "$REPO" \
+            --signer-workflow "$REPO/.github/workflows/verify.yml" \
+            --source-digest "$SHA" \
+            --source-ref refs/heads/main \
+            --deny-self-hosted-runners
+
       - name: Smoke-test installed stemproof-verify binary offline
         run: |
           set -euo pipefail
@@ -181,7 +196,7 @@ jobs:
           )
 
       - name: Upload verified SDK release assets
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sdk-release-assets
           path: release-assets
@@ -195,7 +210,7 @@ jobs:
       contents: write
     steps:
       - name: Download verified SDK release assets
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: sdk-release-assets
           path: release-assets
@@ -223,7 +238,7 @@ jobs:
               import { tmpdir } from "node:os";
               import { join } from "node:path";
               const { TAG, REPO } = process.env;
-              const files = ["verify.tgz", "intake.mjs", "cli.mjs", "SHA256SUMS", "browser.json.gz", "notices.zip", "DEMO-SHA256SUMS"];
+              const files = ["verify.tgz", "verify.tgz.sigstore.json", "intake.mjs", "cli.mjs", "SHA256SUMS", "browser.json.gz", "notices.zip", "DEMO-SHA256SUMS"];
               const rel = JSON.parse(execFileSync("gh", ["release", "view", TAG, "--repo", REPO, "--json", "assets"], { encoding: "utf8" }));
               const present = new Set((rel.assets ?? []).map(a => a.name));
               const tmp = mkdtempSync(join(tmpdir(), "stemproof-release-check-"));
@@ -255,6 +270,7 @@ jobs:
             fi
             gh release create "$TAG" \
               release-assets/verify.tgz \
+              release-assets/verify.tgz.sigstore.json \
               release-assets/intake.mjs \
               release-assets/cli.mjs \
               release-assets/SHA256SUMS \
@@ -264,6 +280,6 @@ jobs:
               --repo "$REPO" \
               --verify-tag \
               --title "StemProof $TAG" \
-              --notes "Offline @stemproof/verify tarball, stemproof-verify CLI, intake.mjs, demo capsule (browser.json.gz, notices.zip), and SHA-256 manifests for commit ${SHA}. Verified by Verify StemProof run ${SERVER_URL}/${REPO}/actions/runs/${RUN_ID}." \
+              --notes "Offline @stemproof/verify tarball, Sigstore build provenance bundle (verify.tgz.sigstore.json), stemproof-verify CLI, intake.mjs, demo capsule (browser.json.gz, notices.zip), and SHA-256 manifests for commit ${SHA}. Verified by Verify StemProof run ${SERVER_URL}/${REPO}/actions/runs/${RUN_ID}." \
               "${PRERELEASE_FLAG[@]}"
           fi

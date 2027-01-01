@@ -1,5 +1,6 @@
 import fontkit from '@pdf-lib/fontkit'
 import { PDFDocument, rgb, type PDFFont } from 'pdf-lib'
+import { loadCjkFont } from '@stemproof/pdf-cjk-font'
 import sans from './fonts/notosans.woff?inline'
 
 type Run = { font: PDFFont; text: string }
@@ -19,8 +20,10 @@ export async function evidencePdf(title: string, name: string, lines: string[]) 
     ? await embed((await import('./fonts/notosansarabic.woff?inline')).default)
     : undefined
   if (arabic) fonts.push(arabic)
-  if (content.some(line => /[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}\u3000-\u303f\uff00-\uffef]/u.test(line)))
-    fonts.push(await embed((await import('./fonts/notosanssc.woff?inline')).default))
+  if (content.some(line => /[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}\u3000-\u303f\uff00-\uffef]/u.test(line))) {
+    const cjk = await loadCjkFont()
+    if (cjk) fonts.push(await embed(cjk))
+  }
 
   // Keep Arabic words together so fontkit shapes and orders the full name.
   function runs(line: string) {

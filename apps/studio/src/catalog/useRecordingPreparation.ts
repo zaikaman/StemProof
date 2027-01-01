@@ -44,6 +44,35 @@ async function prepareRecording(file: File) {
   }
 }
 
+/** Ensure a preview URL is a same-origin blob URL created locally. */
+export function isSameOriginBlobUrl(candidate: string): boolean {
+  if (!candidate) return false
+  try {
+    const parsed = new URL(candidate)
+    if (parsed.protocol !== 'blob:') return false
+    if (window.location.protocol === 'file:') {
+      return (
+        ((parsed.origin === 'file://' || parsed.origin === 'null') && parsed.pathname.startsWith('file:///')) ||
+        (parsed.origin === 'null' && parsed.pathname.startsWith('null/'))
+      )
+    }
+    return (
+      parsed.origin === window.location.origin &&
+      /^(?:https?:\/\/|null\/)/.test(parsed.pathname)
+    )
+  } catch {
+    return false
+  }
+}
+
+function previewMimeType(fileName: string): string {
+  const dot = fileName.lastIndexOf('.')
+  const ext = dot >= 0 ? fileName.slice(dot).toLowerCase() : ''
+  if (ext === '.flac') return 'audio/flac'
+  if (ext === '.aiff' || ext === '.aif') return 'audio/aiff'
+  return 'audio/wav'
+}
+
 export function useRecordingPreparation(
   source: File | undefined,
   onDetected?: (analysis: DetectedAudio | null) => void,
@@ -84,7 +113,17 @@ export function useRecordingPreparation(
             camelot: a.camelot ?? null,
           })
           const { peakDb, rmsDb, clipping } = levels(samples)
-          previewUrl = URL.createObjectURL(readyFile)
+          const previewBlob = new Blob([readyFile], {
+            type: converted ? 'audio/wav' : previewMimeType(readyFile.name),
+          })
+          const candidateUrl = URL.createObjectURL(previewBlob)
+          if (!isSameOriginBlobUrl(candidateUrl)) {
+            URL.revokeObjectURL(candidateUrl)
+            listen('')
+            fail('Could not create a same-origin audio preview.')
+            return
+          }
+          previewUrl = candidateUrl
           listen(previewUrl)
           setDurationSec(seconds(r.frames))
           setPrepared({
@@ -131,7 +170,7 @@ export function useRecordingPreparation(
 
   function togglePlayback() {
     const el = audioRef.current
-    if (!el || !url) return
+    if (!el || !isSameOriginBlobUrl(url)) return
     if (el.paused) {
       void el.play().catch(() => setPlaying(false))
     } else {

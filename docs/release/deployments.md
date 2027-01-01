@@ -18,7 +18,7 @@ Compare the [deployment record](../../fixtures/trust/v4-deployment.json) with th
 
 The [Attest Contracts](https://github.com/zaikaman/StemProof/actions/workflows/attest-contracts.yml) workflow rebuilds the unified v4 contract on Windows with pinned Rust `1.93.0` and Stellar CLI `30.0.1`, embeds `contractmetav0.source_repo=github:zaikaman/StemProof`, and signs SLSA build provenance with `actions/attest-build-provenance` (Sigstore/GitHub Artifact Attestations). Each artifact is attested in its own step so `subject[0].digest.sha256` matches the WASM directly (as required by Stellar Lab SEP-55 verification).
 
-- **Live `CC4NM2E7...` (`4ed0eae9...`):** deployed directly from the `source_repo`-tagged build attested in [`Attest Contracts` run `52937983691`](https://github.com/zaikaman/StemProof/actions/runs/52937983691). Stellar Lab ([contract explorer](https://lab.stellar.org/r/testnet/contract/CC4NM2E74CT7I7IJDOL4G2AP3VG2P53AA5W5ZH55Y5GUVCQXEMKQGFUD)) verifies `contractmetav0.source_repo=github:zaikaman/StemProof` against GitHub Artifact Attestations:
+- **Live `CC4NM2E7...` (`4ed0eae9...`):** `source_repo`-tagged build attested in [`Attest Contracts` run `53130832637`](https://github.com/zaikaman/StemProof/actions/runs/53130832637) (`v1.2.6`; identical `contracts/`, `crates/`, and `circuits/` sources to the original `v1.2.1` deployment run `52937983691` on `d6679ca`). Stellar Lab ([contract explorer](https://lab.stellar.org/r/testnet/contract/CC4NM2E74CT7I7IJDOL4G2AP3VG2P53AA5W5ZH55Y5GUVCQXEMKQGFUD)) verifies `contractmetav0.source_repo=github:zaikaman/StemProof` against GitHub Artifact Attestations:
 
 ```sh
 stellar contract fetch --id CC4NM2E74CT7I7IJDOL4G2AP3VG2P53AA5W5ZH55Y5GUVCQXEMKQGFUD --network testnet --out-file cc4nm2e7.wasm

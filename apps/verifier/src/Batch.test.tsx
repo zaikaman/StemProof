@@ -4,13 +4,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   read: vi.fn(),
+  readWavForReview: vi.fn(),
   verify: vi.fn(),
+  verifyBatch: vi.fn(),
   open: vi.fn(),
   click: vi.fn(),
+  loadWasmModule: vi.fn(async () => ({})),
+  workerPost: vi.fn(),
 }))
 
-vi.mock('./files', () => ({ read: mocks.read }))
-vi.mock('./session', () => ({ verify: mocks.verify }))
+vi.mock('@stemproof/wasm-source', () => ({ loadWasmModule: mocks.loadWasmModule }))
+vi.mock('./files', () => ({ read: mocks.read, readWavForReview: mocks.readWavForReview }))
+vi.mock('./session', () => ({ verify: mocks.verify, verifyBatch: mocks.verifyBatch }))
 vi.mock('./Findings', () => ({
   recoveryFor: (reasons: string[]) => (reasons.includes('PCM_MISMATCH') ? 'Request the original master.' : undefined),
 }))
@@ -18,9 +23,11 @@ vi.mock('./DeliverySpec', () => ({ DeliverySpec: () => <div>Delivery spec</div> 
 vi.mock('./worker?worker&inline', () => ({
   default: class {
     onerror = null
-    onmessage = null
+    onmessage: ((e: { data: unknown }) => void) | null = null
     onmessageerror = null
-    postMessage = vi.fn()
+    postMessage(msg: unknown) {
+      mocks.workerPost(this, msg)
+    }
     terminate = vi.fn()
   },
 }))
@@ -74,9 +81,19 @@ beforeEach(() => {
     if (kind === 'wav') return new Uint8Array([file.name.startsWith('pass') ? 1 : 2])
     return new Uint8Array([3])
   })
+  mocks.readWavForReview.mockImplementation(async (file: File) =>
+    new Uint8Array([file.name.startsWith('pass') ? 1 : 2]),
+  )
   mocks.verify.mockImplementation(async (request: { wav: Uint8Array }) => ({
     report: request.wav[0] === 1 ? passReport : failReport,
     audio: { master: new Int16Array(96_000) },
+  }))
+  mocks.verifyBatch.mockImplementation(async (request: { wav: Uint8Array }) => ({
+    result: {
+      report: request.wav[0] === 1 ? passReport : failReport,
+      audio: undefined,
+      frames: 48_000,
+    },
   }))
   URL.createObjectURL = vi.fn(() => 'blob:batch')
   URL.revokeObjectURL = vi.fn()
@@ -156,5 +173,97 @@ describe('Batch', () => {
     }))
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
     expect(screen.getByText('Select WAV files to compare.')).toBeTruthy()
+  })
+
+  it('recovers stripped files via single-pass digest lookup without duplicating review', async () => {
+    mocks.verifyBatch.mockResolvedValueOnce({
+      needsBackup: { masterDigest: 'deadbeef', frames: 48_000 },
+      wav: new Uint8Array([1]),
+    })
+    mocks.verify.mockResolvedValueOnce({
+      report: passReport,
+      audio: undefined,
+      frames: 48_000,
+    })
+    mocks.workerPost.mockImplementation((worker: { onmessage: ((e: { data: unknown }) => void) | null }) => {
+      queueMicrotask(() => worker.onmessage?.({ data: { masterDigest: 'deadbeef' } }))
+    })
+    render(<Batch files={inputs} open={mocks.open} />)
+    chooseFolder([
+      new File([new Uint8Array([1])], 'stripped.wav'),
+      new File([new Uint8Array([9])], 'renamed.stpf'),
+    ])
+    await screen.findByText('1 of 1 checked · 1 eligible · 1 ready to deliver')
+    expect(mocks.verifyBatch).toHaveBeenCalledTimes(1)
+    expect(mocks.verify).toHaveBeenCalledTimes(1)
+    expect(mocks.verify).toHaveBeenCalledWith(
+      expect.objectContaining({ includeAudio: false, backup: new Uint8Array([3]) }),
+      expect.any(AbortSignal),
+      expect.any(Function),
+      expect.any(Function),
+    )
+    expect(screen.getByText(/matched by audio digest to renamed\.stpf/)).toBeTruthy()
+  })
+
+  it('deduplicates paired backups via cached backupMeta without slicing files', async () => {
+    const meta = { masterDigest: 'deadbeef', sha256: 'same-hash' }
+    mocks.verifyBatch
+      .mockResolvedValueOnce({ result: { report: passReport, audio: undefined, frames: 48_000, backupMeta: meta } })
+      .mockResolvedValueOnce({ result: { report: passReport, audio: undefined, frames: 48_000, backupMeta: meta } })
+      .mockResolvedValueOnce({ needsBackup: { masterDigest: 'deadbeef', frames: 48_000 }, wav: new Uint8Array([1]) })
+    mocks.verify.mockResolvedValueOnce({ report: passReport, audio: undefined, frames: 48_000 })
+
+    const b1 = new File([new Uint8Array([9])], 'one.stpf')
+    const b2 = new File([new Uint8Array([9])], 'two.stpf')
+    const sliceSpy1 = vi.spyOn(b1, 'slice')
+    const sliceSpy2 = vi.spyOn(b2, 'slice')
+
+    render(<Batch files={inputs} open={mocks.open} />)
+    chooseFolder([
+      new File([new Uint8Array([1])], 'one.wav'),
+      b1,
+      new File([new Uint8Array([1])], 'two.wav'),
+      b2,
+      new File([new Uint8Array([1])], 'stripped.wav'),
+    ])
+    await screen.findByText('3 of 3 checked · 3 eligible · 3 ready to deliver')
+    expect(sliceSpy1).not.toHaveBeenCalled()
+    expect(sliceSpy2).not.toHaveBeenCalled()
+    expect(screen.getByText(/matched by audio digest to one\.stpf/)).toBeTruthy()
+  })
+
+  it('flags distinct orphan backups via streaming worker SHA-256', async () => {
+    mocks.verifyBatch.mockResolvedValueOnce({
+      needsBackup: { masterDigest: 'deadbeef', frames: 48_000 },
+      wav: new Uint8Array([1]),
+    })
+    mocks.verify.mockResolvedValueOnce({
+      report: {
+        overall: 'unknown',
+        context: { masterDigest: 'deadbeef' },
+        findings: [{ check: 'structure', status: 'unknown', reason: 'EVIDENCE_MISSING', detail: 'Missing' }],
+      },
+      audio: undefined,
+      frames: 48_000,
+    })
+    let hashCalls = 0
+    mocks.workerPost.mockImplementation(
+      (worker: { onmessage: ((e: { data: unknown }) => void) | null }, msg: { kind?: string }) => {
+        queueMicrotask(() => {
+          if (msg.kind === 'peek') worker.onmessage?.({ data: { masterDigest: 'deadbeef' } })
+          else if (msg.kind === 'hash-init' || msg.kind === 'hash-update') worker.onmessage?.({ data: { hashAck: true } })
+          else if (msg.kind === 'hash-finish') worker.onmessage?.({ data: { sha256: 'hash-' + ++hashCalls } })
+        })
+      },
+    )
+    render(<Batch files={inputs} open={mocks.open} />)
+    chooseFolder([
+      new File([new Uint8Array([1])], 'stripped.wav'),
+      new File([new Uint8Array([2])], 'orphan-a.stpf'),
+      new File([new Uint8Array([3])], 'orphan-b.stpf'),
+    ])
+    await screen.findByText('1 of 1 checked · 0 eligible · 0 ready to deliver')
+    expect(screen.getByText(/Multiple backups match this audio/)).toBeTruthy()
+    expect(hashCalls).toBe(2)
   })
 })

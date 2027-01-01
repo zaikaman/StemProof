@@ -125,10 +125,20 @@ pub fn review(
                                             stemproof_audio::pcm::mono(e.sources[2], 48_000, 1)
                                                 .ok()?,
                                         ];
-                                        let expected =
-                                            stemproof_audio::render::render(sources, &recipe)
-                                                .ok()?;
-                                        let diff = stemproof_audio::diff::analyze(&expected, &pcm);
+                                        let diff = stemproof_audio::diff::analyze_streaming(
+                                            recipe.frames as usize,
+                                            &pcm,
+                                            |from, to, emit| {
+                                                stemproof_audio::render::stream_range(
+                                                    sources,
+                                                    &recipe,
+                                                    from as u32,
+                                                    to as u32,
+                                                    emit,
+                                                )
+                                            },
+                                        )
+                                        .ok()?;
                                         Some(crate::rendition::diff_summary(&diff))
                                     })
                                     .unwrap_or_else(|| {

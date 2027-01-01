@@ -29,7 +29,8 @@ test('never accept an uncertain or contradictory registration', async () => {
     const client = new ReceiptClient(base, async () => Response.json(bad, { status: 202 }))
     await expect(client.register(profile, hash)).rejects.toThrow()
   }
-  for (const response of [Response.json(pending), new Response(JSON.stringify(pending).replace('{','{"state":"available",'),
+  const duplicateStateBody = '{"state":"available",' + JSON.stringify(pending).slice(1)
+  for (const response of [Response.json(pending), new Response(duplicateStateBody,
     {status:202, headers:{'content-type':'application/json'}})]) {
     await expect(new ReceiptClient(base, async () => response).register(profile, hash)).rejects.toThrow()
   }
