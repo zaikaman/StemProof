@@ -73,7 +73,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
       return recovery || replay ? next() : c.notFound()
     })
   }
-  app.use('/api/v2/*', cors({ origin, exposeHeaders: ['X-Total-Count', 'X-Has-More'] }))
+  app.use('/api/v2/*', cors({ origin, exposeHeaders: ['X-Total-Count', 'X-Has-More'], maxAge: 600 }))
   const uploadLimit = bodyLimit({
     maxSize: 24 * 1024 * 1024,
     onError: (c) => c.json({ error: 'Upload exceeds 24 MiB' }, 413),
@@ -83,7 +83,10 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     onError: (c) => c.json({ error: 'Recovery payload exceeds limit' }, 413),
   })
   const scope: ChallengeScope = { origin, networkId, epoch: profile }
-  app.use('/api/v2/reviews/:token/*', bodyLimit({ maxSize: 16 * 1024 }))
+  const reviewClientLimit = bodyLimit({ maxSize: 16 * 1024 })
+  app.use('/api/v2/reviews/:token/*', (c, next) =>
+    c.req.param('token') === 'uploads' ? next() : reviewClientLimit(c, next),
+  )
   app.use('/api/v2/reviews/list', bodyLimit({ maxSize: 4 * 1024 }))
   app.use('/api/v2/stems/:id/original', bodyLimit({ maxSize: 4 * 1024 }))
   app.route('/api/v2/sync', studioSync(sql, storage, scope))
@@ -97,7 +100,9 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
       ? uploadLimit(c, next)
       : c.req.path === '/api/v2/orders/recover' && c.req.method === 'POST'
         ? recoveryLimit(c, next)
-        : requestLimit(c, next), compress())
+        : c.req.path === '/api/v2/sync/objects' && c.req.method === 'POST'
+          ? next()
+          : requestLimit(c, next), compress())
   app.onError((e, c) =>
     c.json(
       { error: e instanceof z.ZodError ? 'Invalid input' : 'Service unavailable' },

@@ -10,12 +10,21 @@ import type { InlineGrantProof } from '../../../packages/stellar/src/types.ts'
 import { providers } from '../../receipt-service/src/config.ts'
 import { logMetrics } from '../../receipt-service/src/logging.ts'
 import { decimal, file, shortText, wallet } from './catalogValidation.ts'
-import { synthesizePreviewWav } from './previewAudio.ts'
+import { renderPreview } from './renderPreview.ts'
+
+export interface MultipartPart {
+  partNumber: number
+  etag: string
+}
 
 export interface Storage {
   get(key: string): Promise<Uint8Array>
   put(key: string, bytes: Uint8Array | AsyncIterable<Uint8Array>): Promise<void>
   remove(key: string): Promise<void>
+  createMultipart?(key: string): Promise<string>
+  uploadPart?(key: string, uploadId: string, partNumber: number, body: Uint8Array): Promise<string>
+  completeMultipart?(key: string, uploadId: string, parts: MultipartPart[]): Promise<void>
+  abortMultipart?(key: string, uploadId: string): Promise<void>
 }
 
 export const validators = file('fixtures/trust/validators.toml').toString()
@@ -244,8 +253,14 @@ export function createAudioCache(sql: postgres.Sql, storage: Storage, checkout: 
         if (!row.preview_sha256) {
           // Populate pre-existing listings on first audition without serving the private object.
           const original = await storage.get(row.object_key)
-          if (JSON.parse(wasm.importRecording(original)).digest !== row.source_digest) throw Error('Corrupt audio')
-          audio = synthesizePreviewWav(original)
+          const parsed = JSON.parse(wasm.importRecording(original)) as {
+            digest: string
+            frames: number
+            offset: number
+            channels: number
+          }
+          if (parsed.digest !== row.source_digest) throw Error('Corrupt audio')
+          audio = renderPreview(original, parsed)
           checksum = createHash('sha256').update(audio).digest('hex')
           await storage.put(key, audio)
           await sql`update catalog_stems set preview_object_key=${key}, preview_sha256=${checksum} where id=${row.id}`

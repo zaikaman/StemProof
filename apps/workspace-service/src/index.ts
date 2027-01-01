@@ -19,7 +19,8 @@ const sql = postgres(config.database, {
   connection: config.webhook ? { 'stemproof.webhook': config.webhook.destination } : {},
   ssl: config.databaseTLS,
   max: 10,
-  idle_timeout: 20,
+  idle_timeout: 120,
+  keep_alive: 30,
   connect_timeout: 10,
 })
 const r2 = new S3Client(config.storage)

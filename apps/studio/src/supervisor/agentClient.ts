@@ -2,6 +2,26 @@ import { db } from '../orders/db'
 import { TESTNET } from '../../../../packages/stellar/src/deployment'
 import { TESTNET_USDC } from '../../../../packages/stellar/src/assets'
 import type { AgentSessionRecord } from '../../../../packages/stellar/src/smartAccountWallet'
+import { PreBroadcastError } from '../../../../packages/stellar/src/smartAccountAuth'
+
+export { PreBroadcastError }
+
+export function isPreBroadcastError(err: unknown): err is PreBroadcastError {
+  return err instanceof Error && 'preBroadcast' in err && (err as { preBroadcast?: unknown }).preBroadcast === true
+}
+
+export interface PendingCheckout {
+  procurementId: string
+  smartAccount: string
+  delegateId: string
+  stemId: string | null
+  asset: string | null
+  assetSymbol: 'XLM' | 'USDC'
+  amountUnits: string | null
+  sources: string[]
+  expiresAt: string
+  createdAt: string
+}
 
 export const X402_PROTOCOL = 'x402-stellar/1'
 const AGENT_PAY_BASE = '/api/v4/agent-pay/'
@@ -549,9 +569,36 @@ export async function submitQuarantineDecision(
     body: JSON.stringify({ decision, ...(note.trim() ? { note: note.trim() } : {}) }),
   })
   if (!response.ok) {
-    throw new Error('Could not record decision for this procurement.')
+    const body = (await response.json().catch(() => null)) as { message?: string; error?: string } | null
+    const detail = body?.message || body?.error
+    throw new AgentHttpError(
+      response.status,
+      detail ? `Could not record decision: ${detail}` : 'Could not record decision for this procurement.',
+    )
   }
   return (await response.json()) as { state: string; resolutionNote: string }
+}
+
+export async function cancelPendingCheckout(
+  input: { procurementId: string; smartAccount: string; note?: string | undefined },
+  signal: AbortSignal,
+  fetchFn: AgentFetch = defaultFetch,
+): Promise<{ state: string; resolutionNote: string }> {
+  const localPending = await db.pendingPayments.get(input.smartAccount)
+  if (localPending) {
+    throw new Error(
+      `A signed transaction is pending recovery for this account (${localPending.proof.txHash.slice(0, 8)}…). Finish recovery in Library instead of canceling.`,
+    )
+  }
+  const result = await submitQuarantineDecision(
+    input.procurementId,
+    'refuse',
+    input.note ?? 'Canceled unpaid checkout',
+    signal,
+    fetchFn,
+  )
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('stemproof-budget-changed'))
+  return result
 }
 
 export interface ProcureRequest {
@@ -691,6 +738,10 @@ export async function procureStemWithX402(
   }
 
   // Step 2: Validate HTTP 402 x402/MPP challenge against local session bounds.
+  const challengeBody = (await first.json().catch(() => null)) as Record<string, unknown> | null
+  const challengeProcurementId = typeof challengeBody?.procurementId === 'string' && challengeBody.procurementId
+    ? challengeBody.procurementId
+    : undefined
   const challenge = parseX402ChallengeHeader(first.headers)
   if (challenge.idempotencyKey !== input.idempotencyKey) {
     throw new Error('Challenge idempotency key did not match request.')
@@ -710,10 +761,34 @@ export async function procureStemWithX402(
   try {
     settled = await settleChallenge(challenge, body)
   } catch (err) {
+    if (isPreBroadcastError(err)) {
+      let releaseSuffix = ''
+      if (challengeProcurementId) {
+        try {
+          await cancelPendingCheckout(
+            {
+              procurementId: challengeProcurementId,
+              smartAccount: input.session.smartAccount,
+              note: `Aborted before broadcast: ${err.message.slice(0, 200)}`,
+            },
+            AbortSignal.timeout(10000),
+            fetchFn,
+          )
+        } catch {
+          releaseSuffix = ` Unpaid checkout ${challengeProcurementId.slice(0, 8)}… can be canceled in Library.`
+        }
+      }
+      throw new PreBroadcastError(`${err.message}${releaseSuffix}`)
+    }
+    if (err instanceof Error) {
+      const detail = err.message.trim()
+      const message = detail
+        ? `Settlement interrupted before confirmation: ${detail}${/[.!?…]$/.test(detail) ? '' : '.'} Check orders before retrying.`
+        : 'Settlement interrupted before confirmation. Check orders before retrying.'
+      throw new AmbiguousBroadcastError(message, input.idempotencyKey)
+    }
     throw new AmbiguousBroadcastError(
-      err instanceof Error
-        ? `Settlement interrupted before confirmation: ${err.message}. Check orders before retrying.`
-        : 'Settlement outcome is ambiguous. Do not retry automatically; recover the transaction first.',
+      'Settlement outcome is ambiguous. Do not retry automatically; recover the transaction first.',
       input.idempotencyKey,
     )
   }

@@ -384,4 +384,206 @@ test.describe('Supervisor x402 / MPP bounded agent procurement', () => {
       await db.close()
     }
   })
+
+  test('surfaces unpaid 402 checkouts in Library and Supervisor and unlocks retry on cancel', async ({ page }) => {
+    test.setTimeout(60_000)
+    const { db, app, sql } = await studioCatalog()
+    await runAdditiveMigrations(sql, { target: 'testnet' })
+    await sql.unsafe(`
+      create table if not exists receipt_jobs (
+        profile text, hash text, state text not null, created bigint not null, due bigint not null,
+        attempts int not null default 0, ledger int, reason text, lease uuid, expires bigint,
+        capture text, bundle text, completed bigint, primary key(profile, hash)
+      )
+    `)
+    const { createV4SaCatalog } = await import('../../apps/workspace-service/src/catalogV4Sa')
+    const catalog = createV4SaCatalog()
+    const offerings = catalog.offerings()
+    const first = offerings[0]!
+
+    const ownerWallet = Keypair.random().publicKey()
+    const ownerToken = randomBytes(32).toString('hex')
+    await sql`insert into studio_workspaces(wallet) values (${ownerWallet}) on conflict do nothing`
+    await sql`insert into studio_sessions values (${createHash('sha256').update(ownerToken).digest('hex')}, ${ownerWallet}, now() + interval '1 hour')`
+
+    const smartAccount = StrKey.encodeContract(createHash('sha256').update('sa-unpaid-e2e').digest())
+    const delegateId = randomUUID()
+    const future = new Date(Date.now() + 86_400_000).toISOString()
+
+    await sql`
+      insert into campaign_smart_accounts (
+        contract_id, network_id, owner_wallet, campaign_id, owner_passkey_id, root_pubkey_hex,
+        asset, budget_cap, max_per_order, expires_at, status
+      ) values (
+        ${smartAccount}, ${ARRANGEMENT_V4_PQ.networkId}, ${ownerWallet}, ${'bb'.repeat(32)}, 'cred-unpaid',
+        ${'04' + '22'.repeat(64)}, ${first.grant.asset}, '150000000', '100000000', ${future}, 'active'
+      )
+    `
+    await sql`
+      insert into smart_account_delegates (
+        id, smart_account, delegate_pubkey, role, max_per_order, budget_cap,
+        required_rights_mask, human_approval_required_for_private, expires_at
+      ) values (
+        ${delegateId}, ${smartAccount}, ${'33'.repeat(32)}, 'supervisor_agent',
+        '100000000', '150000000', 1, true, ${future}
+      )
+    `
+
+    app.route(
+      '/api/v4/agent-pay',
+      agentPayRoutes(sql, {
+        scope: {
+          origin: 'http://localhost',
+          networkId: ARRANGEMENT_V4_PQ.networkId,
+          epoch: ARRANGEMENT_V4_PQ.epoch,
+        },
+        checkoutContract: ARRANGEMENT_V4_PQ.checkout,
+        nativeSac: ARRANGEMENT_V4_PQ.nativeSac,
+        v4SaCatalog: catalog,
+        v4SaEpoch: ARRANGEMENT_V4_PQ.epoch,
+      }),
+    )
+
+    try {
+      await workspaceHost(page, app)
+      await page.route('**/api/v4/agent-pay/**', async (route) => {
+        const req = route.request()
+        const headers = { ...req.headers(), authorization: `Bearer ${ownerToken}` }
+        const response = await app.request(req.url(), {
+          method: req.method(),
+          headers,
+          body: req.postDataBuffer() ? new Uint8Array(req.postDataBuffer()!) : null,
+        })
+        return route.fulfill({
+          status: response.status,
+          headers: Object.fromEntries(response.headers),
+          body: Buffer.from(await response.arrayBuffer()),
+        })
+      })
+      await page.route('**/api/v3/supervisor/capabilities', async (route) => {
+        await route.fulfill({
+          contentType: 'application/json',
+          body: JSON.stringify({
+            enabled: true,
+            guest: 'e2e-guest',
+            agentX402: true,
+            protocol: 'x402-stellar/1',
+            limits: { daily: 50, guest: 5, wallet: 15, concurrent: 3, timeout: 45000 },
+            actions: ['search', 'preview', 'agent'],
+          }),
+        })
+      })
+
+      await page.goto('http://localhost/#supervisor')
+      await page.getByRole('button', { name: /Agent budget|Agent active/ }).click()
+      await expect(page.getByText('No delegate')).toBeVisible()
+      // Create the challenged row via the real /procure route and verify 409 PENDING_CHECKOUT on retry.
+      const baseReq = {
+        smartAccount,
+        delegateId,
+        stemId: first.title,
+        asset: first.grant.asset,
+        amountUnits: first.grant.minPrice,
+        payee: first.grant.payee,
+        requiredRightsMask: first.grant.allowedFlags & 1023,
+        orderDigest: '55'.repeat(32),
+        items: [{ source: first.grant.source, payee: first.grant.payee, price: first.grant.minPrice }],
+      }
+      const chRes = await app.request('/api/v4/agent-pay/procure', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...baseReq, idempotencyKey: 'unpaid-1' }),
+      })
+      expect(chRes.status).toBe(402)
+      const chBody = (await chRes.json()) as { procurementId: string }
+
+      const blockedRes = await app.request('/api/v4/agent-pay/procure', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...baseReq, idempotencyKey: 'unpaid-2' }),
+      })
+      expect(blockedRes.status).toBe(409)
+      expect(await blockedRes.json()).toMatchObject({
+        code: 'PENDING_CHECKOUT',
+        procurementId: chBody.procurementId,
+      })
+
+      await page.evaluate(
+        ({ delegateId, smartAccount, networkId }) => {
+          return new Promise<void>((resolve, reject) => {
+            const open = indexedDB.open('stemproof-standing')
+            open.onsuccess = () => {
+              const idb = open.result
+              const tx = idb.transaction('agentSessions', 'readwrite')
+              tx.objectStore('agentSessions').put({
+                sessionId: delegateId,
+                networkId,
+                smartAccount,
+                delegateId,
+                delegatePubkey: '33'.repeat(32),
+                maxPerOrder: '100000000',
+                remainingCap: '150000000',
+                requiredRightsMask: 1,
+                expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+                active: true,
+                createdAt: new Date().toISOString(),
+              })
+              tx.oncomplete = () => { idb.close(); resolve() }
+              tx.onerror = () => reject(tx.error)
+            }
+            open.onerror = () => reject(open.error)
+          })
+        },
+        { delegateId, smartAccount, networkId: ARRANGEMENT_V4_PQ.networkId },
+      )
+
+      const libBefore = await (await app.request('/api/v4/agent-pay/library', {
+        headers: { Authorization: `Bearer ${ownerToken}` },
+      })).json() as { stems: unknown[]; pendingCheckouts: Array<{ procurementId: string }> }
+      expect(libBefore.stems).toEqual([])
+      expect(libBefore.pendingCheckouts.map((c) => c.procurementId)).toEqual([chBody.procurementId])
+
+      await page.reload()
+      await page.getByRole('button', { name: /Agent budget|Agent active/ }).click()
+      await expect(page.getByText(first.title)).toBeVisible({ timeout: 10_000 })
+      const cancelBtn = page.getByRole('button', { name: 'Cancel checkout' })
+      await expect(cancelBtn).toBeVisible()
+
+      mkdirSync('.local/ui-review', { recursive: true })
+      const supervisorSection = page.locator('section.supervisor')
+      for (const theme of ['light', 'dark'] as const) {
+        await page.evaluate((t) => {
+          document.documentElement.classList.toggle('dark', t === 'dark')
+        }, theme)
+        for (const width of [1440, 390, 320]) {
+          await page.setViewportSize({ width, height: 900 })
+          const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)
+          expect(overflow, `unpaid checkout supervisor overflow at ${width}px ${theme}`).toBe(false)
+          await supervisorSection.screenshot({ path: `.local/ui-review/unpaid-supervisor-${width}-${theme}.png` })
+        }
+      }
+
+      await cancelBtn.click()
+      await expect(page.getByText(/Recordings are unlocked for retry/i)).toBeVisible()
+
+      // Verify DB row is refused with null tx_hash, Library clears it, and retry immediately returns 402
+      const [row] = await sql<{ state: string; tx_hash: string | null }[]>`
+        select state, tx_hash from agent_procurements where procurement_id = ${chBody.procurementId}
+      `
+      expect(row).toEqual({ state: 'refused', tx_hash: null })
+      const libAfter = await (await app.request('/api/v4/agent-pay/library', {
+        headers: { Authorization: `Bearer ${ownerToken}` },
+      })).json() as { stems: unknown[]; pendingCheckouts: unknown[] }
+      expect(libAfter.pendingCheckouts).toEqual([])
+
+      const retryRes = await app.request('/api/v4/agent-pay/procure', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...baseReq, idempotencyKey: 'unpaid-2' }),
+      })
+      expect(retryRes.status).toBe(402)
+    } finally {
+      await db.close()
+    }
+  })
 })

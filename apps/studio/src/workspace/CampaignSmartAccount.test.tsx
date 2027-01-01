@@ -574,4 +574,87 @@ describe('CampaignSmartAccountDialog', () => {
     await waitFor(() => expect(clampedCap.value).toBe('3'))
     expect(clampedMax.value).toBe('3')
   })
+
+  it('shows active unpaid checkouts in the passkey account dialog and lets the owner cancel them', async () => {
+    const contractId = 'CD7YFPRV4QN2ZYOZ7HYLQYGKM3QGN3PB2O65P4W2NFHZUGZBKHTW4F4S'
+    await db.smartAccounts.put({
+      contractId,
+      networkId: CATALOG.networkId,
+      ownerWallet: walletMock.account,
+      campaignId: 'camp-unpaid',
+      credentialId: 'cred-unpaid',
+      rootPubkeyHex: '04' + 'ab'.repeat(64),
+      asset: CATALOG.nativeSac,
+      assetSymbol: 'XLM',
+      budgetCap: '100000000',
+      spent: '0',
+      maxPerOrder: '100000000',
+      allowedContracts: [],
+      expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+      status: 'active',
+      delegates: [
+        {
+          id: 'del-1',
+          smartAccount: contractId,
+          delegatePubkey: '11'.repeat(32),
+          role: 'supervisor_agent',
+          maxPerOrder: '100000000',
+          budgetCap: '100000000',
+          spent: '0',
+          requiredRightsMask: 1,
+          humanApprovalRequiredForPrivate: true,
+          expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+          active: true,
+          nonce: 0,
+          revokedAt: null,
+          createdAt: new Date().toISOString(),
+        },
+      ],
+      createdAt: new Date().toISOString(),
+    })
+    vi.spyOn(smartAccountTx, 'readOnChainBalance').mockResolvedValue(100_000_000n)
+    vi.spyOn(smartAccountTx, 'isContractAllowed').mockResolvedValue(true)
+    vi.spyOn(sync, 'reconcileSmartAccountWithBackend').mockResolvedValue({
+      account: (await db.smartAccounts.get(contractId))!,
+      sessionUpdated: false,
+    })
+    const unpaid = {
+      procurementId: '10094197-d9fd-4bd4-a8ef-8fa48600189d',
+      smartAccount: contractId,
+      delegateId: 'del-1',
+      stemId: 'Dew Point / Still Pool',
+      asset: CATALOG.nativeSac,
+      assetSymbol: 'XLM',
+      amountUnits: '55000000',
+      state: 'challenged',
+      txHash: null,
+      expiresAt: new Date(Date.now() + 500_000).toISOString(),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    }
+    const agentPay = vi.fn(async (url: string) => {
+      if (url.includes('/procurements?')) {
+        return new Response(JSON.stringify({ procurements: [unpaid] }), { status: 200 })
+      }
+      if (url.includes('/decision')) {
+        return new Response(JSON.stringify({ state: 'refused', resolutionNote: 'Canceled unpaid checkout in Campaigns' }), { status: 200 })
+      }
+      return new Response('{}', { status: 200 })
+    })
+
+    render(
+      <SupervisorProvider scope="test" send={undefined} agentPay={agentPay}>
+        <CampaignSmartAccountDialog campaignId="camp-unpaid" campaignLabel="Unpaid Spot" />
+      </SupervisorProvider>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: /Passkey/i }))
+    expect(await screen.findByText('Unpaid checkouts')).toBeTruthy()
+    expect(screen.getByText('Dew Point / Still Pool')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel checkout' }))
+    await waitFor(() => expect(agentPay).toHaveBeenCalledWith(
+      '/api/v4/agent-pay/procurements/10094197-d9fd-4bd4-a8ef-8fa48600189d/decision',
+      expect.objectContaining({ method: 'POST' }),
+    ))
+    expect(await screen.findByText(/Recordings are unlocked for retry/i)).toBeTruthy()
+  })
 })

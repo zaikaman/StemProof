@@ -1077,20 +1077,77 @@ describe('agentPayRoutes (hardened x402 / MPP procurement middleware)', () => {
       expect((await itemApp.request('/api/v4/agent-pay/procure', {
         method: 'POST', headers: iHeaders, body: JSON.stringify(itemReq),
       })).status).toBe(402)
-      // Duplicate pending item with new idempotencyKey -> 409
-      expect((await itemApp.request('/api/v4/agent-pay/procure', {
+      // Duplicate pending item with new idempotencyKey -> 409 PENDING_CHECKOUT
+      const dupPendingRes = await itemApp.request('/api/v4/agent-pay/procure', {
         method: 'POST', headers: iHeaders, body: JSON.stringify({ ...itemReq, idempotencyKey: 'item-test-2' }),
+      })
+      expect(dupPendingRes.status).toBe(409)
+      const dupPendingBody = await dupPendingRes.json()
+      expect(dupPendingBody).toMatchObject({ code: 'PENDING_CHECKOUT', stemId: offering.title })
+      expect(dupPendingBody.procurementId).toBeTruthy()
+      expect(dupPendingBody.expiresAt).toBeTruthy()
+
+      // GET /library keeps stems empty and exposes the active unpaid checkout separately
+      const libPending = await (await itemApp.request('/api/v4/agent-pay/library', { headers: iHeaders })).json()
+      expect(libPending.stems).toEqual([])
+      expect(libPending.pendingCheckouts).toEqual([
+        expect.objectContaining({
+          procurementId: dupPendingBody.procurementId,
+          smartAccount: isa,
+          delegateId: idel,
+          stemId: offering.title,
+          asset: offering.grant.asset,
+          assetSymbol: 'XLM',
+          amountUnits: offering.grant.minPrice,
+          sources: [offering.grant.source],
+        }),
+      ])
+      // Stranger cannot see owner's pending checkout in /library
+      const strangerLib = await (await itemApp.request('/api/v4/agent-pay/library', { headers: sHeaders })).json()
+      expect(strangerLib.pendingCheckouts).toEqual([])
+
+      // Canceling the unpaid checkout via /decision transitions it to refused, hides it from pendingCheckouts, and unlocks retry
+      expect((await itemApp.request(`/api/v4/agent-pay/procurements/${dupPendingBody.procurementId}/decision`, {
+        method: 'POST',
+        headers: iHeaders,
+        body: JSON.stringify({ decision: 'refuse', note: 'Aborted before broadcast: balance 0' }),
+      })).status).toBe(200)
+      const libCleared = await (await itemApp.request('/api/v4/agent-pay/library', { headers: iHeaders })).json()
+      expect(libCleared.pendingCheckouts).toEqual([])
+      // Re-issue challenge with a fresh idempotencyKey now succeeds with 402
+      const unlockedRes = await itemApp.request('/api/v4/agent-pay/procure', {
+        method: 'POST', headers: iHeaders, body: JSON.stringify({ ...itemReq, idempotencyKey: 'item-test-2' }),
+      })
+      expect(unlockedRes.status).toBe(402)
+      const unlockedId = (await unlockedRes.json()).procurementId as string
+
+      // Safety guard: decision refuses to cancel a challenged row that somehow has a tx_hash
+      await sql`update agent_procurements set tx_hash = ${'ef'.repeat(32)} where procurement_id = ${unlockedId}`
+      expect((await itemApp.request(`/api/v4/agent-pay/procurements/${unlockedId}/decision`, {
+        method: 'POST', headers: iHeaders, body: JSON.stringify({ decision: 'refuse' }),
       })).status).toBe(409)
+      await sql`update agent_procurements set tx_hash = null where procurement_id = ${unlockedId}`
+
+      // Expired unpaid checkout is omitted from pendingCheckouts and does not block a fresh retry
+      await sql`update agent_procurements set expires_at = ${new Date(Date.now() - 1000).toISOString()} where procurement_id = ${unlockedId}`
+      const libExpired = await (await itemApp.request('/api/v4/agent-pay/library', { headers: iHeaders })).json()
+      expect(libExpired.pendingCheckouts).toEqual([])
+      expect((await itemApp.request('/api/v4/agent-pay/procure', {
+        method: 'POST', headers: iHeaders, body: JSON.stringify({ ...itemReq, idempotencyKey: 'item-test-retry' }),
+      })).status).toBe(402)
+
       // Settle while registerReceipt & getReceiptBundle throw -> 202 pending_rpc (covers L1610-1611)
       expect((await itemApp.request('/api/v4/agent-pay/procure', {
         method: 'POST',
         headers: { ...iHeaders, 'X-Payment-Proof': encodeProof('66'.repeat(32), ARRANGEMENT_V4_SA.epoch) },
-        body: JSON.stringify(itemReq),
+        body: JSON.stringify({ ...itemReq, idempotencyKey: 'item-test-retry' }),
       })).status).toBe(202)
-      // Duplicate via settled row with different stem_id/no items in old challenge
-      expect((await itemApp.request('/api/v4/agent-pay/procure', {
+      // Duplicate via settled row returns ALREADY_PURCHASED
+      const dupPaidRes = await itemApp.request('/api/v4/agent-pay/procure', {
         method: 'POST', headers: iHeaders, body: JSON.stringify({ ...itemReq, idempotencyKey: 'item-test-3' }),
-      })).status).toBe(409)
+      })
+      expect(dupPaidRes.status).toBe(409)
+      expect((await dupPaidRes.json()).code).toBe('ALREADY_PURCHASED')
 
       // Production fallback payout matching check (covers L1540)
       const fbApp = new Hono()

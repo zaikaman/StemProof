@@ -42,6 +42,10 @@ export function assertActive(profile: Profile, order?: Purchase) {
 // A transport shares its budget and outage state only within one approved endpoint revision.
 // An outage is surfaced to the caller. Never retry a submission behind the journal.
 const transports = new Map<string, rpc.Server>()
+const managedServers = new WeakSet<NetworkReader>()
+const HEAD_CACHE_MS = 3000
+const headCache = new WeakMap<NetworkReader, Map<string, { expiresAt: number; head: Head }>>()
+const headInFlight = new WeakMap<NetworkReader, Map<string, Promise<Head>>>()
 export function rpcServer(profile: Profile) {
   assertProfile(profile)
   const { url, revision } = TESTNET_RPC
@@ -74,6 +78,7 @@ export function rpcServer(profile: Profile) {
     }
     throw error
   })
+  managedServers.add(server)
   transports.set(key, server)
   return server
 }
@@ -240,19 +245,49 @@ async function contract(server: NetworkReader, profile: Profile, sequence: numbe
 
 export async function verifiedNetworkHead(server: NetworkReader, profile: Profile) {
   assertProfile(profile)
-  const [network, health, head] = await Promise.all([
-    server.getNetwork(), server.getHealth(), server.getLatestLedger(),
-  ])
-  requireTrusted(network.passphrase === profile.networkPassphrase &&
-    String(network.protocolVersion) === String(profile.protocol))
-  checkLedger(profile, head)
-  requireTrusted(health.status === 'healthy' && Number.isSafeInteger(health.oldestLedger) &&
-    Number.isSafeInteger(health.latestLedger) && Number.isSafeInteger(health.ledgerRetentionWindow) &&
-    health.oldestLedger > 0 && health.oldestLedger <= Math.min(head.sequence, health.latestLedger) &&
-    health.latestLedger - health.oldestLedger <= health.ledgerRetentionWindow &&
-    health.ledgerRetentionWindow > 0 && Math.abs(health.latestLedger - head.sequence) <= 5)
-  await checkpoint(head)
-  return head
+  const useCache = managedServers.has(server)
+  const cacheKey = useCache ? `${profile.epoch}:${profile.networkId}:${profile.checkout}` : ''
+  if (useCache) {
+    const cached = headCache.get(server)?.get(cacheKey)
+    if (cached && Date.now() < cached.expiresAt) return cached.head
+    const existing = headInFlight.get(server)?.get(cacheKey)
+    if (existing) return existing
+  }
+  const fetchHead = (async () => {
+    const [network, health, head] = await Promise.all([
+      server.getNetwork(), server.getHealth(), server.getLatestLedger(),
+    ])
+    requireTrusted(network.passphrase === profile.networkPassphrase &&
+      String(network.protocolVersion) === String(profile.protocol))
+    checkLedger(profile, head)
+    requireTrusted(health.status === 'healthy' && Number.isSafeInteger(health.oldestLedger) &&
+      Number.isSafeInteger(health.latestLedger) && Number.isSafeInteger(health.ledgerRetentionWindow) &&
+      health.oldestLedger > 0 && health.oldestLedger <= Math.min(head.sequence, health.latestLedger) &&
+      health.latestLedger - health.oldestLedger <= health.ledgerRetentionWindow &&
+      health.ledgerRetentionWindow > 0 && Math.abs(health.latestLedger - head.sequence) <= 5)
+    await checkpoint(head)
+    if (useCache) {
+      let bucket = headCache.get(server)
+      if (!bucket) {
+        bucket = new Map()
+        headCache.set(server, bucket)
+      }
+      bucket.set(cacheKey, { expiresAt: Date.now() + HEAD_CACHE_MS, head })
+    }
+    return head
+  })()
+  if (!useCache) return fetchHead
+  let flights = headInFlight.get(server)
+  if (!flights) {
+    flights = new Map()
+    headInFlight.set(server, flights)
+  }
+  flights.set(cacheKey, fetchHead)
+  try {
+    return await fetchHead
+  } finally {
+    if (flights.get(cacheKey) === fetchHead) flights.delete(cacheKey)
+  }
 }
 
 export async function verifiedDeployment(server: NetworkReader, profile: Profile): Promise<DeploymentState> {

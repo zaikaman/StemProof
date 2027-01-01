@@ -12,6 +12,7 @@ describe('AgentLibrary', () => {
   beforeEach(async () => {
     await db.agentMixes.clear()
     await db.projects.clear()
+    await db.pendingPayments.clear()
     location.hash = ''
   })
 
@@ -152,5 +153,60 @@ describe('AgentLibrary', () => {
     expect(screen.getByText('Needs review')).toBeTruthy()
     await waitFor(() => expect(verifySpy).toHaveBeenCalledWith('proc-v', expect.anything(), fetcher))
     release()
+  })
+
+  it('surfaces active unpaid checkouts with Cancel checkout and guards local recovery', async () => {
+    const future = new Date(Date.now() + 500_000).toISOString()
+    const checkout = {
+      procurementId: '10094197-d9fd-4bd4-a8ef-8fa48600189d',
+      smartAccount: 'CSMART',
+      delegateId: 'del-1',
+      stemId: 'Dew Point / Still Pool',
+      asset: 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC',
+      assetSymbol: 'XLM',
+      amountUnits: '55000000',
+      sources: ['src-a', 'src-b'],
+      expiresAt: future,
+      createdAt: new Date().toISOString(),
+    }
+    const onCount = vi.fn()
+    let canceled = false
+    const fetcher = vi.fn(async (url: string) => {
+      if (url.endsWith('/decision')) {
+        canceled = true
+        return new Response(JSON.stringify({ state: 'refused', resolutionNote: 'Canceled unpaid checkout in Library' }), { status: 200 })
+      }
+      return new Response(
+        JSON.stringify({ stems: [], pendingCheckouts: canceled ? [] : [checkout] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )
+    })
+
+    // With local pendingPayments, cancel button is disabled and shows Recovery pending
+    await db.pendingPayments.put({
+      smartAccount: 'CSMART',
+      wallet: 'GABC',
+      orderId: 'ord-1',
+      body: '{}',
+      proof: { txHash: 'aa'.repeat(32), profile: 'v4', orderId: 'bb'.repeat(32) },
+    })
+    render(<AgentLibrary wallet="GABC" fetcher={fetcher as never} onCount={onCount} />)
+    expect(await screen.findByText('Unpaid checkouts')).toBeTruthy()
+    expect(screen.getByText('Recovery pending')).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Cancel checkout' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(onCount).toHaveBeenCalledWith(1)
+
+    // Without local recovery, canceling calls /decision and clears the section
+    cleanup()
+    await db.pendingPayments.clear()
+    render(<AgentLibrary wallet="GABC" fetcher={fetcher as never} onCount={onCount} />)
+    const cancelBtn = await screen.findByRole('button', { name: 'Cancel checkout' })
+    expect((cancelBtn as HTMLButtonElement).disabled).toBe(false)
+    fireEvent.click(cancelBtn)
+    await waitFor(() => expect(fetcher).toHaveBeenCalledWith(
+      '/api/v4/agent-pay/procurements/10094197-d9fd-4bd4-a8ef-8fa48600189d/decision',
+      expect.objectContaining({ method: 'POST' }),
+    ))
+    expect(await screen.findByText(/Recordings are unlocked for retry/i)).toBeTruthy()
   })
 })

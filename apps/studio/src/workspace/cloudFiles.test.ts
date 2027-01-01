@@ -5,6 +5,7 @@ import { connectCloud, conflict } from './cloudFiles'
 const controls = vi.hoisted(() => ({
   authorize: vi.fn(),
   request: vi.fn(),
+  uploadApiOrigin: vi.fn(() => ''),
 }))
 
 vi.mock('../catalog/api', () => ({
@@ -12,6 +13,7 @@ vi.mock('../catalog/api', () => ({
   authorize: controls.authorize,
   enc: (value: unknown) => new TextEncoder().encode(JSON.stringify(value)),
   request: controls.request,
+  uploadApiOrigin: controls.uploadApiOrigin,
 }))
 
 const originalFetch = globalThis.fetch
@@ -180,4 +182,48 @@ test('workspace sync reads, writes, uploads and downloads encrypted objects, wit
   await cloud2.agentPay('/api/v4/agent-pay/procure', { method: 'POST', body: '{}' })
   expect(agentCalls).toHaveLength(2)
   cloud2.close()
+})
+
+test('routes sync/objects directly to stemproof-api-origin and preserves parallel chunk order', async () => {
+  controls.uploadApiOrigin.mockReturnValue('https://api.example.com')
+  authorizeSession()
+  const token = '9'.repeat(64)
+  const workspaceKey = 'c'.repeat(64)
+  controls.request.mockResolvedValueOnce({ token, workspaceKey })
+  const seenUrls: string[] = []
+  const partSize = 4 * 1024 * 1024 - 28
+  const payload = new Uint8Array(partSize + 64)
+  payload[0] = 7
+  payload[partSize] = 42
+  const ids = ['00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002']
+  const pending: Array<{ index: number; resolve: (r: Response) => void }> = []
+  globalThis.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url.endsWith('/sync/close')) return Promise.resolve(new Response(null, { status: 204 }))
+    seenUrls.push(url)
+    const size = init?.body instanceof Blob ? init.body.size : 0
+    const index = size > 1024 ? 0 : 1
+    return new Promise<Response>((resolve) => {
+      pending.push({ index, resolve })
+    })
+  }) as unknown as typeof fetch
+
+  try {
+    const cloud = await connectCloud(wallet, new AbortController().signal)
+    const uploading = cloud.upload('large.wav', payload)
+    await vi.waitFor(() => expect(seenUrls).toHaveLength(2))
+    expect(seenUrls).toEqual([
+      'https://api.example.com/api/v2/sync/objects',
+      'https://api.example.com/api/v2/sync/objects',
+    ])
+    // Finish chunk 2 before chunk 1 to verify ordering is preserved.
+    pending.find((p) => p.index === 1)!.resolve(response({ id: ids[1] }))
+    pending.find((p) => p.index === 0)!.resolve(response({ id: ids[0] }))
+    const uploaded = await uploading
+    expect(uploaded.parts).toEqual(ids)
+    expect(uploaded.bytes).toBe(payload.length)
+    cloud.close()
+  } finally {
+    controls.uploadApiOrigin.mockReturnValue('')
+  }
 })

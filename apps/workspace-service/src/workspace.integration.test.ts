@@ -142,7 +142,7 @@ test('startup migrates disposable Postgres once and guards the deployment target
     await ensureCatalogSchema(sql, 'testnet')
     await ensureCatalogSchema(sql, 'testnet')
     const rows = await sql`select name from schema_migrations order by name`
-    expect(rows.map(row => row.name.slice(0, 3))).toEqual(['002', '003', '004', '005', '006', '007', '008', '009', '010', '011', '012', '013'])
+    expect(rows.map(row => row.name.slice(0, 3))).toEqual(['002', '003', '004', '005', '006', '007', '008', '009', '010', '011', '012', '013', '014', '015'])
     await expect(ensureCatalogSchema(sql, 'mainnet')).rejects.toThrow(/target/)
   } finally {
     await db.close()
@@ -869,6 +869,11 @@ test('R2 storage streams validated uploads, handles multipart and aborts failed 
           : { ETag: 'etag-' + command.input.PartNumber }
       }
       if (command instanceof AbortMultipartUploadCommand) {
+        if (mode === 'noUploadId') {
+          const err = new Error('not found')
+          err.name = 'NoSuchUpload'
+          throw err
+        }
         throw new Error('abort failed')
       }
       return {}
@@ -970,6 +975,23 @@ test('R2 storage streams validated uploads, handles multipart and aborts failed 
     await expect(storage.put('previews/too-big.wav', (async function* () {
       yield new Uint8Array(previewLimit + 1)
     })())).rejects.toThrow('Audio object exceeds size limit')
+
+    calls.length = 0
+    mode = 'ok'
+    expect(await storage.createMultipart!('reviews/id/0.wav')).toBe('upload-1')
+    expect(await storage.uploadPart!('reviews/id/0.wav', 'upload-1', 1, new Uint8Array(64))).toBe('etag-1')
+    await expect(storage.uploadPart!('reviews/id/0.wav', 'upload-1', 1, new Uint8Array(0))).rejects.toThrow('Invalid multipart part size')
+    await expect(storage.uploadPart!('reviews/id/0.wav', 'upload-1', 1, new Uint8Array(eight + 1))).rejects.toThrow('Invalid multipart part size')
+    await storage.completeMultipart!('reviews/id/0.wav', 'upload-1', [
+      { partNumber: 2, etag: 'etag-2' },
+      { partNumber: 1, etag: 'etag-1' },
+    ])
+    const doneComplete = calls.find((c) => c instanceof CompleteMultipartUploadCommand) as CompleteMultipartUploadCommand
+    expect(doneComplete.input.MultipartUpload?.Parts?.map((p) => p.PartNumber)).toEqual([1, 2])
+    await expect(storage.abortMultipart!('reviews/id/0.wav', 'upload-1')).rejects.toThrow('abort failed')
+    mode = 'noUploadId'
+    await storage.abortMultipart!('reviews/id/0.wav', 'upload-1')
+    expect(calls.some((c) => c instanceof AbortMultipartUploadCommand)).toBe(true)
   } finally {
     error.mockRestore()
   }
@@ -1102,8 +1124,50 @@ test('hosted receipts runs the API with a notifying store and worker lifecycle',
     })
     expect((await second.request('/ready')).status).toBe(200)
     await Promise.resolve()
+    secondController.abort()
+    await Promise.resolve()
   } finally {
     error.mockRestore()
+    await db.close()
+  }
+}, 20_000)
+
+test('hostedReceipts shares one worker coordinator across multiple enrolled profiles', async () => {
+  const { db, sql } = await createDatabase()
+  try {
+    vi.mocked(workOnce).mockReset()
+    const seenProfiles: string[] = []
+    vi.mocked(workOnce).mockImplementation(async (scopedStore, profile) => {
+      const job = await scopedStore.claim(Date.now())
+      if (!job) return false
+      seenProfiles.push(`${profile.profile}:${job.txHash}`)
+      await scopedStore.block(job, 'failed', Date.now())
+      return true
+    })
+    const controller = new AbortController()
+    const a = await hostedReceipts(sql, origin, controller.signal, {
+      profile: TESTNET.epoch,
+      checkout: TESTNET.checkout,
+    })
+    const b = await hostedReceipts(sql, origin, controller.signal, {
+      profile: ARRANGEMENT.epoch,
+      checkout: ARRANGEMENT.checkout,
+    })
+    const hashA = '1'.repeat(64)
+    const hashB = '2'.repeat(64)
+    expect((await a.request(`/v1/receipts/${TESTNET.epoch}/${hashA}`, {
+      method: 'PUT', headers: { Origin: origin },
+    })).status).toBe(202)
+    expect((await b.request(`/v1/receipts/${ARRANGEMENT.epoch}/${hashB}`, {
+      method: 'PUT', headers: { Origin: origin },
+    })).status).toBe(202)
+    await vi.waitFor(() => {
+      expect(seenProfiles).toContain(`${TESTNET.epoch}:${hashA}`)
+      expect(seenProfiles).toContain(`${ARRANGEMENT.epoch}:${hashB}`)
+    }, { timeout: 5000 })
+    controller.abort()
+    await Promise.resolve()
+  } finally {
     await db.close()
   }
 }, 20_000)

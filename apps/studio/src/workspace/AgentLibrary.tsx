@@ -1,12 +1,19 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { IconDownload, Spinner, StatusBadge } from '@stemproof/ui'
 import { channel, duration, importRecording } from '../audio/arrange'
 import { db } from '../orders/db'
-import { formatXlm } from '../orders/money'
+import { formatAssetWithSymbol, formatXlm } from '../orders/money'
 import { fresh, list, projectWriter } from '../timeline/projects'
 import { RATE } from '../timeline/units'
-import { verifyProcurementReceipt, type AgentFetch } from '../supervisor/agentClient'
-import { loadStems, type AgentMix, type AgentStem } from '../supervisor/agentMix'
+import {
+  cancelPendingCheckout,
+  verifyProcurementReceipt,
+  type AgentFetch,
+  type PendingCheckout,
+} from '../supervisor/agentClient'
+import { displayStemName, formatCheckoutExpiry } from '../supervisor/agentControlsFormat'
+import { loadAgentLibrary, type AgentMix, type AgentStem } from '../supervisor/agentMix'
+import { recoverPayments } from '../supervisor/paymentRecovery'
 import { flushWorkspace } from './flush'
 
 type Group = { plan?: AgentMix; stems: AgentStem[] }
@@ -35,16 +42,22 @@ async function original(stem: AgentStem, fetcher: AgentFetch) {
   } } }
 }
 
-import { recoverPayments } from '../supervisor/paymentRecovery'
-
 export default function AgentLibrary({ wallet, fetcher, onCount }: {
   wallet: string; fetcher: AgentFetch; onCount: (count: number) => void
 }) {
   const [groups, show] = useState<Group[]>([])
+  const [pendingCheckouts, setPendingCheckouts] = useState<PendingCheckout[]>([])
+  const [recoveringAccounts, setRecoveringAccounts] = useState<Set<string>>(() => new Set())
   const [loading, load] = useState(true)
   const [error, report] = useState('')
+  const [status, setStatus] = useState('')
   const [busy, work] = useState('')
   const [reload, refresh] = useState(0)
+  const handleBudgetChanged = useCallback(() => refresh(n => n + 1), [])
+  useEffect(() => {
+    window.addEventListener('stemproof-budget-changed', handleBudgetChanged)
+    return () => window.removeEventListener('stemproof-budget-changed', handleBudgetChanged)
+  }, [handleBudgetChanged])
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
@@ -55,10 +68,17 @@ export default function AgentLibrary({ wallet, fetcher, onCount }: {
         await recoverPayments(wallet, fetcher, signal).catch(e => {
           if (!signal.aborted) report(e instanceof Error ? e.message : 'Check the previous payment before paying again.')
         })
-        const stems = await loadStems(fetcher, signal)
+        const [library, localPending] = await Promise.all([
+          loadAgentLibrary(fetcher, signal),
+          db.pendingPayments.where('wallet').equals(wallet).toArray(),
+        ])
         if (signal.aborted) return
+        const { stems, pendingCheckouts: openCheckouts } = library
+        const activeCheckouts = openCheckouts.filter(c => Date.parse(c.expiresAt) > Date.now())
         show(groupPurchases(plans, stems))
-        onCount(stems.length)
+        setPendingCheckouts(activeCheckouts)
+        setRecoveringAccounts(new Set(localPending.map(p => p.smartAccount)))
+        onCount(stems.length + activeCheckouts.length)
         load(false)
         const pending = new Set(stems.filter(s => s.state === 'verifying').map(s => s.id))
         if (!pending.size) return
@@ -82,8 +102,24 @@ export default function AgentLibrary({ wallet, fetcher, onCount }: {
   async function run(key: string, task: () => Promise<void>) {
     work(key)
     report('')
+    setStatus('')
     try { await task() } catch (e) { report(e instanceof Error ? e.message : 'Cannot open this purchase.') }
     finally { work('') }
+  }
+
+  async function cancelCheckout(checkout: PendingCheckout) {
+    await cancelPendingCheckout(
+      {
+        procurementId: checkout.procurementId,
+        smartAccount: checkout.smartAccount,
+        note: 'Canceled unpaid checkout in Library',
+      },
+      AbortSignal.timeout(10000),
+      fetcher,
+    )
+    setPendingCheckouts(prev => prev.filter(item => item.procurementId !== checkout.procurementId))
+    setStatus(`Canceled unpaid checkout ${checkout.procurementId.slice(0, 8)}…. Recordings are unlocked for retry.`)
+    refresh(n => n + 1)
   }
 
   async function open({ plan, stems }: Group) {
@@ -111,8 +147,49 @@ export default function AgentLibrary({ wallet, fetcher, onCount }: {
 
   return <>
     {loading && <p role="status" className="fc-band">Checking Supervisor purchases…</p>}
+    {status && <p role="status" className="fc-band">{status}</p>}
     {error && <div role="alert" className="sp-alert">{error} <button className="fc-btn fc-btn-secondary fc-btn-sm"
       onClick={() => { report(''); refresh(n => n + 1) }}>Refresh</button></div>}
+    {pendingCheckouts.length > 0 && (
+      <section className="lib-section agent-purchase" aria-label="Unpaid checkouts">
+        <div className="sg-row">
+          <h2>Unpaid checkouts</h2>
+          <StatusBadge tone="warn">{pendingCheckouts.length} open</StatusBadge>
+        </div>
+        <p role="status">
+          No payment was recorded for these checkouts. Cancel one to unlock its recordings immediately, or wait until it expires.
+        </p>
+        <div className="sp-card">
+          {pendingCheckouts.map(checkout => {
+            const recovering = recoveringAccounts.has(checkout.smartAccount)
+            const key = `cancel:${checkout.procurementId}`
+            return (
+              <div key={checkout.procurementId} className="agent-stem">
+                <div>
+                  <strong>{displayStemName(checkout.stemId, checkout.procurementId)}</strong>
+                  <span>
+                    Checkout {checkout.procurementId.slice(0, 8)}… · {formatCheckoutExpiry(checkout.expiresAt)}
+                  </span>
+                </div>
+                {checkout.amountUnits && (
+                  <span>{formatAssetWithSymbol(checkout.amountUnits, checkout.assetSymbol)}</span>
+                )}
+                <StatusBadge tone="warn">{recovering ? 'Recovery pending' : 'Unpaid checkout'}</StatusBadge>
+                <button
+                  type="button"
+                  className="fc-btn fc-btn-secondary fc-btn-sm"
+                  disabled={!!busy || recovering}
+                  onClick={() => void run(key, () => cancelCheckout(checkout))}
+                >
+                  {busy === key && <Spinner size={14} />}
+                  Cancel checkout
+                </button>
+              </div>
+            )
+          })}
+        </div>
+      </section>
+    )}
     {groups.map(group => {
       const { stems, plan } = group
       const ready = stems.every(s => s.state === 'approved')

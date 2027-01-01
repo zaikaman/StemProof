@@ -5,15 +5,17 @@ import {
   agentTermsDigest,
   computeV4SaOrderDigest,
   isContractAllowed,
+  readOnChainBalance,
   submitDelegatedCheckoutV4,
 } from '../../../../packages/stellar/src/smartAccountTx'
 import type { AgentSessionRecord } from '../../../../packages/stellar/src/smartAccountWallet'
 import type { PayoutWallet } from '../../../../packages/stellar/src/wallet'
 import type { Session } from '../audio/arrange'
 import { db } from '../orders/db'
-import { assetSymbolFor } from '../orders/money'
+import { assetSymbolFor, formatAssetWithSymbol } from '../orders/money'
 import {
   fetchV4SaOfferings,
+  PreBroadcastError,
   procureStemWithX402,
   VerifyingProcurementError,
   type AgentFetch,
@@ -96,6 +98,15 @@ export async function executeSupervisorAgentPurchase({
   })
   const first = chosen[0]!
   await assertDelegateActive(activeSession.smartAccount, activeSession.delegatePubkey)
+  // Check live balance before creating an HTTP 402 challenge row so unfunded attempts never lock stems.
+  onStatus('Checking smart account balance…')
+  const balance = await readOnChainBalance(activeSession.smartAccount, first.grant.asset, CATALOG).catch(() => null)
+  if (balance !== null && balance < checked.total) {
+    const symbol = assetSymbolFor({ asset: first.grant.asset })
+    throw new Error(
+      `Smart account balance is ${formatAssetWithSymbol(balance, symbol)} (${formatAssetWithSymbol(checked.total, symbol)} needed). Fund the smart account in Campaigns -> Passkey account first.`,
+    )
+  }
   const orderIdHex = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, '0')).join('')
   const items = chosen.map(({ grant, grantSignature }, slot) => ({
     slot, musicianHex: grant.musician, payee: grant.payee, sourceHex: grant.source,
@@ -126,35 +137,47 @@ export async function executeSupervisorAgentPurchase({
       orderDigest,
       privateOffer: checked.due.some(row => !!(row.grant.allowedFlags & 1024)),
     }, async (challenge, body) => {
-      if (challenge.epoch !== CATALOG.epoch || challenge.checkout !== CATALOG.checkout)
-        throw Error('Unexpected checkout deployment.')
-      await savePlan()
-      signal.throwIfAborted()
-      const settled = await submitDelegatedCheckoutV4(wallet, {
-        smartAccountId: activeSession.smartAccount,
-        delegatePubkeyHex: activeSession.delegatePubkey,
-        assetContractId: challenge.asset,
-        orderIdHex,
-        items,
-        journal: {
-          register: hash => registerPayment(challenge.epoch, hash),
-          beforeSend: async hash => {
-            signal.throwIfAborted()
-            if (Date.parse(challenge.expiresAt) <= Date.now()) throw Error('Challenge expired before submission.')
-            await reservePayment({
-              smartAccount: activeSession.smartAccount,
-              wallet: wallet.account,
-              orderId: orderIdHex,
-              body,
-              proof: { txHash: hash, profile: challenge.epoch, orderId: orderDigest },
-            }, activeSession.delegatePubkey)
+      let broadcastStarted = false
+      try {
+        if (challenge.epoch !== CATALOG.epoch || challenge.checkout !== CATALOG.checkout)
+          throw new PreBroadcastError('Unexpected checkout deployment.')
+        await savePlan()
+        signal.throwIfAborted()
+        const settled = await submitDelegatedCheckoutV4(wallet, {
+          smartAccountId: activeSession.smartAccount,
+          delegatePubkeyHex: activeSession.delegatePubkey,
+          assetContractId: challenge.asset,
+          orderIdHex,
+          items,
+          journal: {
+            register: hash => registerPayment(challenge.epoch, hash),
+            beforeSend: async hash => {
+              signal.throwIfAborted()
+              if (Date.parse(challenge.expiresAt) <= Date.now()) throw new PreBroadcastError('Challenge expired before submission.')
+              await reservePayment({
+                smartAccount: activeSession.smartAccount,
+                wallet: wallet.account,
+                orderId: orderIdHex,
+                body,
+                proof: { txHash: hash, profile: challenge.epoch, orderId: orderDigest },
+              }, activeSession.delegatePubkey)
+              broadcastStarted = true
+            },
+            rejected: async hash => {
+              broadcastStarted = false
+              await finishPayment(activeSession.smartAccount, hash)
+            },
           },
-          rejected: hash => finishPayment(activeSession.smartAccount, hash),
-        },
-      }, CATALOG, onStatus)
-      return {
-        txHash: settled.txHash,
-        proof: { txHash: settled.txHash, profile: challenge.epoch, orderId: challenge.orderDigest },
+        }, CATALOG, onStatus)
+        return {
+          txHash: settled.txHash,
+          proof: { txHash: settled.txHash, profile: challenge.epoch, orderId: challenge.orderDigest },
+        }
+      } catch (err) {
+        if (!broadcastStarted && !(err instanceof PreBroadcastError)) {
+          throw new PreBroadcastError(err instanceof Error ? err.message : String(err))
+        }
+        throw err
       }
     }, signal, agentPay)
     if (paid?.txHash) await finishPayment(activeSession.smartAccount, paid.txHash)

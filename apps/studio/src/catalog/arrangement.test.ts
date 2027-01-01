@@ -107,6 +107,7 @@ vi.mock('./api', () => ({
   recoverOrderWithProof: mocks.recoverOrderWithProof,
   request: mocks.request,
   trust: mocks.trust,
+  uploadApiOrigin: () => '',
 }))
 vi.mock('../audio/arrange', () => ({
   getLimits: mocks.getLimits,

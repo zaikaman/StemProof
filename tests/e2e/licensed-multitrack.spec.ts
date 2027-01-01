@@ -20,11 +20,11 @@ test('historical licensed multitrack master and private evidence stay paired thr
   // Exercise the multipart wire body. WebKit omits file parts from intercepted postDataBuffer().
   const upload = createServer(async (req, res) => {
     try {
-      if (req.method !== 'POST' || req.url !== '/api/v2/reviews') {
+      if (req.method !== 'POST' || (req.url !== '/api/v2/reviews' && req.url !== '/api/v2/reviews/uploads')) {
         res.writeHead(404).end()
         return
       }
-      const response = await app.request('/api/v2/reviews', {
+      const response = await app.request(req.url, {
         method: 'POST',
         headers: { 'content-type': req.headers['content-type']! },
         body: new Uint8Array(await buffer(req)),
@@ -159,10 +159,10 @@ test('historical licensed multitrack master and private evidence stay paired thr
       )
     }
     if (browserName === 'webkit')
-      await page.route('http://localhost/api/v2/reviews', (route) =>
-        route.continue({ url: 'http://127.0.0.1:' + address.port + '/api/v2/reviews' }),
+      await page.route('http://localhost/api/v2/reviews/uploads', (route) =>
+        route.continue({ url: 'http://127.0.0.1:' + address.port + '/api/v2/reviews/uploads' }),
       )
-    const result = page.waitForResponse((r) => r.url().endsWith('/api/v2/reviews'))
+    const result = page.waitForResponse((r) => r.url().endsWith('/api/v2/reviews/uploads'))
     await create.click()
     const response = await result
     expect(response.status()).toBe(403)

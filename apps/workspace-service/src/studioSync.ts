@@ -70,10 +70,14 @@ export function studioSync(sql: postgres.Sql, storage: Storage, scope: Challenge
     const id = randomUUID()
     const allowed = await sql.begin(async tx => {
       await tx`select wallet from studio_workspaces where wallet=${wallet} for update`
-      const [usage] = await tx`select count(*) as n, sum(bytes) as size from studio_objects where wallet=${wallet}`
-      if (Number(usage!.n) >= 8192 || Number(usage!.size) + bytes.length > 4 * 1024 ** 3) return false
-      await tx`insert into studio_objects(id,wallet,bytes,discard_after) values (${id},${wallet},${bytes.length},now()+interval '1 day')`
-      return true
+      const [inserted] = await tx<{ id: string }[]>`
+        insert into studio_objects(id,wallet,bytes,discard_after)
+        select ${id},${wallet},${bytes.length},now()+interval '1 day'
+        from (select count(*) as n, coalesce(sum(bytes), 0) as size from studio_objects where wallet=${wallet}) u
+        where u.n < 8192 and u.size + ${bytes.length} <= ${4 * 1024 ** 3}
+        returning id
+      `
+      return Boolean(inserted)
     })
     if (!allowed) return c.body(null, 413)
     try {
@@ -125,10 +129,14 @@ export async function pruneStudio(sql: postgres.Sql, storage: Storage) {
   }
 }
 
-export async function studioIdentity(sql: postgres.Sql, header?: string) {
+export function bearerDigest(header?: string): string | undefined {
   const token = /^Bearer ([a-f0-9]{64})$/.exec(header ?? '')?.[1]
-  if (!token) return
-  const session = digest(token)
+  if (token) return digest(token)
+}
+
+export async function studioIdentity(sql: postgres.Sql, header?: string) {
+  const session = bearerDigest(header)
+  if (!session) return
   const [row] = await sql`select wallet from studio_sessions where digest=${session} and expires_at > now()`
   if (row) return { wallet: String(row.wallet), digest: session }
 }

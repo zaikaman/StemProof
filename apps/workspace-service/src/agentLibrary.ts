@@ -1,9 +1,9 @@
 import type postgres from 'postgres'
 import * as wasm from '../../../generated/stemproof.js'
 import { arrangementProfile } from '../../../packages/stellar/src/deployment.ts'
+import { decodeJsonb, resolveAssetSymbol, toIso, type X402Challenge } from './agentPayPolicy.ts'
 import { verifyAgentReceipt } from './agentReceipt.ts'
 import { matchesCatalogAgreement, type V4SaCatalog } from './catalogV4Sa.ts'
-import type { X402Challenge } from './agentPay.ts'
 
 type Purchase = {
   procurement_id: string
@@ -48,6 +48,53 @@ export async function agentLibrary(sql: postgres.Sql, wallet: string, network: s
       catalog.offerings().filter(o => o.title === row.stem_id)
     return pending.flatMap(o => o ? [{ ...base, state: row.state === 'approved' ? 'missing' : row.state,
       source: o.id, title: o.title, artist: o.artistName, price: o.grant.minPrice, flags: 0, until: 0, frames: o.frames }] : [])
+  })
+}
+
+type PendingCheckoutRow = {
+  procurement_id: string
+  smart_account: string
+  delegate_id: string
+  stem_id: string | null
+  asset: string | null
+  amount_units: string | null
+  challenge_json: X402Challenge | string | null
+  expires_at: Date | string
+  created_at: Date | string
+}
+
+export async function pendingAgentCheckouts(
+  sql: postgres.Sql,
+  wallet: string,
+  network: string,
+  assetSymbols?: Readonly<Record<string, 'XLM' | 'USDC'>>,
+) {
+  const rows = await sql<PendingCheckoutRow[]>`
+    select p.procurement_id, p.smart_account, p.delegate_id, p.stem_id,
+      p.asset, p.amount_units, p.challenge_json, p.expires_at, p.created_at
+    from agent_procurements p
+    join campaign_smart_accounts a on a.contract_id = p.smart_account
+    where a.owner_wallet = ${wallet}
+      and p.network_id = ${network}
+      and p.state = 'challenged'
+      and p.tx_hash is null
+      and p.expires_at > now()
+    order by p.created_at desc
+  `
+  return rows.map((row) => {
+    const challenge = decodeJsonb<X402Challenge>(row.challenge_json)
+    return {
+      procurementId: row.procurement_id,
+      smartAccount: row.smart_account,
+      delegateId: row.delegate_id,
+      stemId: row.stem_id,
+      asset: row.asset,
+      assetSymbol: resolveAssetSymbol(row.asset, assetSymbols),
+      amountUnits: row.amount_units,
+      sources: challenge?.items?.map((item) => item.source) ?? [],
+      expiresAt: toIso(row.expires_at)!,
+      createdAt: toIso(row.created_at)!,
+    }
   })
 }
 

@@ -5,6 +5,7 @@ import type postgres from 'postgres'
 import { z } from 'zod'
 import { authenticateCaller } from './agentPay.ts'
 import { consumeVerifiedNonce, type ChallengeScope } from './authNonce.ts'
+import { bearerDigest } from './studioSync.ts'
 
 const hex64 = z.string().regex(/^[a-f0-9]{64}$/)
 const isoUtc = z.string().refine((v) => Number.isFinite(Date.parse(v)), 'Invalid ISO UTC timestamp')
@@ -102,7 +103,22 @@ interface DelegateRow {
 
 function toIso(v: Date | string | null): string | null {
   if (v === null) return null
-  return v instanceof Date ? v.toISOString() : v
+  if (v instanceof Date) return v.toISOString()
+  const ms = Date.parse(v)
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : v
+}
+
+function parseDelegatesJson(raw: unknown): DelegateRow[] {
+  if (Array.isArray(raw)) return raw as DelegateRow[]
+  if (typeof raw === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(raw)
+      return Array.isArray(parsed) ? (parsed as DelegateRow[]) : []
+    } catch {
+      return []
+    }
+  }
+  return []
 }
 
 function mapDelegate(r: DelegateRow) {
@@ -183,49 +199,79 @@ export function smartAccountRoutes(sql: postgres.Sql, options: SmartAccountRoute
     if (campaignId !== undefined && !/^[a-f0-9]{64}$/.test(campaignId)) {
       return c.json({ error: 'Invalid campaignId filter' }, 400)
     }
+    const bearer = c.req.header('Authorization')
+    if (bearer) {
+      const digest = bearerDigest(bearer)
+      if (!digest) {
+        return c.json({ error: 'AUTH_REQUIRED', message: 'Authenticated wallet session required.' }, 401)
+      }
+      const rows = await sql<(Partial<SmartAccountRow> & { session_wallet: string | null; delegates: unknown })[]>`
+        with session as (
+          select wallet from studio_sessions
+          where digest = ${digest} and expires_at > now()
+        )
+        select
+          (select wallet from session) as session_wallet,
+          sa.contract_id, sa.network_id, sa.owner_wallet, sa.campaign_id, sa.owner_passkey_id, sa.root_pubkey_hex,
+          sa.asset, sa.budget_cap, sa.max_per_order, sa.expires_at, sa.status, sa.created_at,
+          case
+            when sa.contract_id is not null then coalesce((
+              select json_agg(d order by d.created_at desc)
+              from (
+                select id, smart_account, delegate_pubkey, role, max_per_order, budget_cap,
+                       required_rights_mask, human_approval_required_for_private, expires_at, revoked_at, paused_at, created_at
+                from smart_account_delegates
+                where smart_account = sa.contract_id
+              ) d
+            ), '[]'::json)
+            else '[]'::json
+          end as delegates
+        from (select 1) as _anchor
+        left join session s on true
+        left join campaign_smart_accounts sa
+          on sa.network_id = ${scope.networkId}
+         and sa.owner_wallet = s.wallet
+         and (${campaignId ?? null}::text is null or sa.campaign_id = ${campaignId ?? null}::text)
+        order by sa.created_at desc
+      `
+      if (!rows[0]?.session_wallet) {
+        return c.json({ error: 'AUTH_REQUIRED', message: 'Authenticated wallet session required.' }, 401)
+      }
+      const accounts = rows
+        .filter((r): r is SmartAccountRow & { session_wallet: string; delegates: unknown } => Boolean(r.contract_id))
+        .map((r) => mapAccount(r, parseDelegatesJson(r.delegates)))
+      return c.json({
+        networkId: scope.networkId,
+        accounts,
+      })
+    }
     const caller = await authenticateCaller(c, sql, scope, 'agent_read', {
       resourceId: campaignId ?? 'smart-accounts',
     })
     if (!caller) {
       return c.json({ error: 'AUTH_REQUIRED', message: 'Authenticated wallet session required.' }, 401)
     }
-    const accounts = campaignId
-      ? await sql<SmartAccountRow[]>`
-          select contract_id, network_id, owner_wallet, campaign_id, owner_passkey_id, root_pubkey_hex,
-                 asset, budget_cap, max_per_order, expires_at, status, created_at
-          from campaign_smart_accounts
-          where network_id = ${scope.networkId}
-            and owner_wallet = ${caller}
-            and campaign_id = ${campaignId}
-          order by created_at desc
-        `
-      : await sql<SmartAccountRow[]>`
-          select contract_id, network_id, owner_wallet, campaign_id, owner_passkey_id, root_pubkey_hex,
-                 asset, budget_cap, max_per_order, expires_at, status, created_at
-          from campaign_smart_accounts
-          where network_id = ${scope.networkId}
-            and owner_wallet = ${caller}
-          order by created_at desc
-        `
-    const ids = accounts.map((a) => a.contract_id)
-    const delegates = ids.length
-      ? await sql<DelegateRow[]>`
-          select id, smart_account, delegate_pubkey, role, max_per_order, budget_cap,
-                 required_rights_mask, human_approval_required_for_private, expires_at, revoked_at, paused_at, created_at
-          from smart_account_delegates
-          where smart_account = any(${ids})
-          order by created_at desc
-        `
-      : []
-    const byAccount = new Map<string, DelegateRow[]>()
-    for (const d of delegates) {
-      const list = byAccount.get(d.smart_account) ?? []
-      list.push(d)
-      byAccount.set(d.smart_account, list)
-    }
+    const rows = await sql<(SmartAccountRow & { delegates: unknown })[]>`
+      select sa.contract_id, sa.network_id, sa.owner_wallet, sa.campaign_id, sa.owner_passkey_id, sa.root_pubkey_hex,
+             sa.asset, sa.budget_cap, sa.max_per_order, sa.expires_at, sa.status, sa.created_at,
+             coalesce((
+               select json_agg(d order by d.created_at desc)
+               from (
+                 select id, smart_account, delegate_pubkey, role, max_per_order, budget_cap,
+                        required_rights_mask, human_approval_required_for_private, expires_at, revoked_at, paused_at, created_at
+                 from smart_account_delegates
+                 where smart_account = sa.contract_id
+               ) d
+             ), '[]'::json) as delegates
+      from campaign_smart_accounts sa
+      where sa.network_id = ${scope.networkId}
+        and sa.owner_wallet = ${caller}
+        and (${campaignId ?? null}::text is null or sa.campaign_id = ${campaignId ?? null}::text)
+      order by sa.created_at desc
+    `
     return c.json({
       networkId: scope.networkId,
-      accounts: accounts.map((a) => mapAccount(a, byAccount.get(a.contract_id) ?? [])),
+      accounts: rows.map((a) => mapAccount(a, parseDelegatesJson(a.delegates))),
     })
   })
 
@@ -234,31 +280,79 @@ export function smartAccountRoutes(sql: postgres.Sql, options: SmartAccountRoute
     if (!StrKey.isValidContract(contractId)) {
       return c.json({ error: 'Invalid smart account contract ID' }, 400)
     }
+    const bearer = c.req.header('Authorization')
+    if (bearer) {
+      const digest = bearerDigest(bearer)
+      if (!digest) {
+        return c.json({ error: 'AUTH_REQUIRED', message: 'Authenticated wallet session required.' }, 401)
+      }
+      const rows = await sql<(Partial<SmartAccountRow> & { session_wallet: string | null; delegates: unknown })[]>`
+        with session as (
+          select wallet from studio_sessions
+          where digest = ${digest} and expires_at > now()
+        )
+        select
+          (select wallet from session) as session_wallet,
+          sa.contract_id, sa.network_id, sa.owner_wallet, sa.campaign_id, sa.owner_passkey_id, sa.root_pubkey_hex,
+          sa.asset, sa.budget_cap, sa.max_per_order, sa.expires_at, sa.status, sa.created_at,
+          case
+            when sa.owner_wallet is not null and sa.owner_wallet = (select wallet from session) then
+              coalesce((
+                select json_agg(d order by d.created_at desc)
+                from (
+                  select id, smart_account, delegate_pubkey, role, max_per_order, budget_cap,
+                         required_rights_mask, human_approval_required_for_private, expires_at, revoked_at, paused_at, created_at
+                  from smart_account_delegates
+                  where smart_account = sa.contract_id
+                ) d
+              ), '[]'::json)
+            else '[]'::json
+          end as delegates
+        from (select 1) as _anchor
+        left join campaign_smart_accounts sa
+          on sa.network_id = ${scope.networkId} and sa.contract_id = ${contractId}
+      `
+      const row = rows[0]
+      if (!row?.session_wallet) {
+        return c.json({ error: 'AUTH_REQUIRED', message: 'Authenticated wallet session required.' }, 401)
+      }
+      if (!row.contract_id) return c.json({ error: 'Smart account not found' }, 404)
+      if (!isSmartAccountOwner(row.owner_wallet ?? null, row.session_wallet)) {
+        return c.json({ error: 'FORBIDDEN', message: 'Only the smart-account owner can view this smart account' }, 403)
+      }
+      return c.json(mapAccount(row as SmartAccountRow, parseDelegatesJson(row.delegates)))
+    }
     const caller = await authenticateCaller(c, sql, scope, 'agent_read', {
       resourceId: contractId,
     })
     if (!caller) {
       return c.json({ error: 'AUTH_REQUIRED', message: 'Authenticated wallet session required.' }, 401)
     }
-    const rows = await sql<SmartAccountRow[]>`
-      select contract_id, network_id, owner_wallet, campaign_id, owner_passkey_id, root_pubkey_hex,
-             asset, budget_cap, max_per_order, expires_at, status, created_at
-      from campaign_smart_accounts
-      where network_id = ${scope.networkId} and contract_id = ${contractId}
+    const rows = await sql<(SmartAccountRow & { delegates: unknown })[]>`
+      select sa.contract_id, sa.network_id, sa.owner_wallet, sa.campaign_id, sa.owner_passkey_id, sa.root_pubkey_hex,
+             sa.asset, sa.budget_cap, sa.max_per_order, sa.expires_at, sa.status, sa.created_at,
+             case
+               when sa.owner_wallet is not null and sa.owner_wallet = ${caller} then
+                 coalesce((
+                   select json_agg(d order by d.created_at desc)
+                   from (
+                     select id, smart_account, delegate_pubkey, role, max_per_order, budget_cap,
+                            required_rights_mask, human_approval_required_for_private, expires_at, revoked_at, paused_at, created_at
+                     from smart_account_delegates
+                     where smart_account = sa.contract_id
+                   ) d
+                 ), '[]'::json)
+               else '[]'::json
+             end as delegates
+      from campaign_smart_accounts sa
+      where sa.network_id = ${scope.networkId} and sa.contract_id = ${contractId}
     `
     const row = rows[0]
     if (!row) return c.json({ error: 'Smart account not found' }, 404)
     if (!isSmartAccountOwner(row.owner_wallet, caller)) {
       return c.json({ error: 'FORBIDDEN', message: 'Only the smart-account owner can view this smart account' }, 403)
     }
-    const delegates = await sql<DelegateRow[]>`
-      select id, smart_account, delegate_pubkey, role, max_per_order, budget_cap,
-             required_rights_mask, human_approval_required_for_private, expires_at, revoked_at, paused_at, created_at
-      from smart_account_delegates
-      where smart_account = ${contractId}
-      order by created_at desc
-    `
-    return c.json(mapAccount(row, delegates))
+    return c.json(mapAccount(row, parseDelegatesJson(row.delegates)))
   })
 
   app.post('/', async (c) => {

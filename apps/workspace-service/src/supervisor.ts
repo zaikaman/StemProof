@@ -31,10 +31,17 @@ function guestActor(key: string, token = '') {
   return match[2]
 }
 
+const SUPERVISOR_CLEANUP_INTERVAL_MS = 10 * 60_000
+const nextCleanupBySql = new WeakMap<postgres.Sql, number>()
+
 export async function reserve(sql: postgres.Sql, id: string, actor: string, wallet: boolean) {
   return sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtext('stemproof.supervisor'))`
-    await tx`delete from supervisor_calls where started < now() - interval '2 days'`
+    const now = Date.now()
+    if (now >= (nextCleanupBySql.get(sql) ?? 0)) {
+      await tx`delete from supervisor_calls where started < now() - interval '2 days'`
+      nextCleanupBySql.set(sql, now + SUPERVISOR_CLEANUP_INTERVAL_MS)
+    }
     const [usage] = await tx`
       select count(*) filter(where id=${id}) as duplicate,
         count(*) filter(where started >= date_trunc('day',now(),'UTC')) as total,
@@ -66,7 +73,7 @@ export function supervisor(
     if (source && source !== origin) return c.json({ error: 'origin' }, 403)
     await next()
   })
-  app.use('*', cors({ origin }))
+  app.use('*', cors({ origin, maxAge: 600 }))
   app.get('/capabilities', (c) => {
     if (!config)
       return c.json({
@@ -148,36 +155,40 @@ export function supervisor(
           409,
         )
       }
-      const [account] = options.networkId
-        ? await sql<{
-            network_id: string
-            contract_id: string
-            owner_wallet: string | null
-            asset: string
-            budget_cap: string
-            max_per_order: string
-            expires_at: Date | string
-            status: 'active' | 'expired' | 'revoked'
-          }[]>`
-            select network_id, contract_id, owner_wallet, asset, budget_cap, max_per_order, expires_at, status
-            from campaign_smart_accounts
-            where network_id = ${options.networkId} and contract_id = ${input.agentPolicy.smartAccount}
-          `
-        : await sql<{
-            network_id: string
-            contract_id: string
-            owner_wallet: string | null
-            asset: string
-            budget_cap: string
-            max_per_order: string
-            expires_at: Date | string
-            status: 'active' | 'expired' | 'revoked'
-          }[]>`
-            select network_id, contract_id, owner_wallet, asset, budget_cap, max_per_order, expires_at, status
-            from campaign_smart_accounts
-            where contract_id = ${input.agentPolicy.smartAccount}
-          `
-      if (!account) {
+      const [joined] = await sql<{
+        network_id: string
+        contract_id: string
+        owner_wallet: string | null
+        asset: string
+        budget_cap: string
+        max_per_order: string
+        expires_at: Date | string
+        status: 'active' | 'expired' | 'revoked'
+        d_id: string | null
+        d_delegate_pubkey: string | null
+        d_role: 'editor' | 'supervisor_agent' | null
+        d_max_per_order: string | null
+        d_budget_cap: string | null
+        d_required_rights_mask: number | null
+        d_human_approval_required_for_private: boolean | null
+        d_expires_at: Date | string | null
+        d_revoked_at: Date | string | null
+        d_paused_at: Date | string | null
+      }[]>`
+        select sa.network_id, sa.contract_id, sa.owner_wallet, sa.asset, sa.budget_cap, sa.max_per_order,
+               sa.expires_at, sa.status,
+               d.id as d_id, d.delegate_pubkey as d_delegate_pubkey, d.role as d_role,
+               d.max_per_order as d_max_per_order, d.budget_cap as d_budget_cap,
+               d.required_rights_mask as d_required_rights_mask,
+               d.human_approval_required_for_private as d_human_approval_required_for_private,
+               d.expires_at as d_expires_at, d.revoked_at as d_revoked_at, d.paused_at as d_paused_at
+        from campaign_smart_accounts sa
+        left join smart_account_delegates d
+          on d.id = ${input.agentPolicy.delegateId} and d.smart_account = sa.contract_id
+        where sa.contract_id = ${input.agentPolicy.smartAccount}
+          and (${options.networkId ?? null}::text is null or sa.network_id = ${options.networkId ?? null}::text)
+      `
+      if (!joined) {
         return c.json(
           {
             error: 'HUMAN_APPROVAL_REQUIRED',
@@ -188,30 +199,13 @@ export function supervisor(
           409,
         )
       }
-      if (!account.owner_wallet || account.owner_wallet !== owner.wallet) {
+      if (!joined.owner_wallet || joined.owner_wallet !== owner.wallet) {
         return c.json(
           { error: 'FORBIDDEN', message: 'Authenticated wallet does not own this campaign smart account.' },
           403,
         )
       }
-      const [delegate] = await sql<{
-        id: string
-        delegate_pubkey: string
-        role: 'editor' | 'supervisor_agent'
-        max_per_order: string
-        budget_cap: string
-        required_rights_mask: number
-        human_approval_required_for_private: boolean
-        expires_at: Date | string
-        revoked_at: Date | string | null
-        paused_at: Date | string | null
-      }[]>`
-        select id, delegate_pubkey, role, max_per_order, budget_cap, required_rights_mask,
-               human_approval_required_for_private, expires_at, revoked_at, paused_at
-        from smart_account_delegates
-        where id = ${input.agentPolicy.delegateId} and smart_account = ${input.agentPolicy.smartAccount}
-      `
-      if (!delegate) {
+      if (!joined.d_id) {
         return c.json(
           {
             error: 'HUMAN_APPROVAL_REQUIRED',
@@ -222,26 +216,42 @@ export function supervisor(
           409,
         )
       }
-      const chain = await options.readChainCounters?.(account.contract_id, account.asset, delegate.delegate_pubkey)
+      const [chain, localSpend] = await Promise.all([
+        options.readChainCounters?.(joined.contract_id, joined.asset, joined.d_delegate_pubkey!),
+        computeSpend(sql, joined.network_id, joined.contract_id, joined.d_id, null),
+      ])
       if (options.readChainCounters && !chain) return c.json({ error: 'BUDGET_UNAVAILABLE' }, 503)
-      const spend = await computeSpend(sql, account.network_id, account.contract_id, delegate.id, chain ?? null)
+      const spend = chain
+        ? {
+            accountSpentUnits: String(
+              chain.account > BigInt(localSpend.accountSpentUnits)
+                ? chain.account
+                : BigInt(localSpend.accountSpentUnits),
+            ),
+            spentUnits: String(
+              chain.delegate > BigInt(localSpend.spentUnits)
+                ? chain.delegate
+                : BigInt(localSpend.spentUnits),
+            ),
+          }
+        : localSpend
       const toIso = (v: Date | string | null) => (v === null ? null : v instanceof Date ? v.toISOString() : v)
       const decision = evaluateDelegatePolicy({
-        accountStatus: account.status,
-        accountExpiresAt: toIso(account.expires_at)!,
-        accountBudgetCap: account.budget_cap,
-        accountMaxPerOrder: account.max_per_order,
-        delegateRole: delegate.role,
-        delegateRevokedAt: chain?.active === false ? new Date().toISOString() : toIso(delegate.revoked_at),
-        delegatePausedAt: toIso(delegate.paused_at),
-        delegateExpiresAt: toIso(delegate.expires_at)!,
-        delegateBudgetCap: delegate.budget_cap,
-        delegateMaxPerOrder: delegate.max_per_order,
-        delegateRequiredRightsMask: delegate.required_rights_mask,
-        humanApprovalRequiredForPrivate: delegate.human_approval_required_for_private,
+        accountStatus: joined.status,
+        accountExpiresAt: toIso(joined.expires_at)!,
+        accountBudgetCap: joined.budget_cap,
+        accountMaxPerOrder: joined.max_per_order,
+        delegateRole: joined.d_role!,
+        delegateRevokedAt: chain?.active === false ? new Date().toISOString() : toIso(joined.d_revoked_at),
+        delegatePausedAt: toIso(joined.d_paused_at),
+        delegateExpiresAt: toIso(joined.d_expires_at)!,
+        delegateBudgetCap: joined.d_budget_cap!,
+        delegateMaxPerOrder: joined.d_max_per_order!,
+        delegateRequiredRightsMask: joined.d_required_rights_mask!,
+        humanApprovalRequiredForPrivate: joined.d_human_approval_required_for_private!,
         ...spend,
         requestedAmountUnits: input.agentPolicy.requestedAmountUnits ?? '0',
-        requestedRightsMask: input.agentPolicy.requestedRightsMask ?? delegate.required_rights_mask,
+        requestedRightsMask: input.agentPolicy.requestedRightsMask ?? joined.d_required_rights_mask!,
         privateOffer: input.agentPolicy.privateOffer,
         rightsEscalation: input.agentPolicy.rightsEscalation,
       })

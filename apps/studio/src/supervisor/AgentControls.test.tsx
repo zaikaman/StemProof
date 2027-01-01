@@ -436,4 +436,83 @@ describe('AgentControls', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Keep blocked' }))
     expect(onDismiss).toHaveBeenCalled()
   })
+
+  it('shows Cancel checkout on active unpaid challenged rows and marks expired ones', async () => {
+    await db.agentSessions.put(session)
+    vi.spyOn(agentClient, 'fetchAgentBudget').mockResolvedValue({
+      smartAccount: session.smartAccount,
+      delegateId: session.delegateId,
+      asset: 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC',
+      assetSymbol: 'XLM',
+      spentUnits: '0',
+      remainingCapUnits: '150000000',
+      effectiveCapUnits: '150000000',
+      effectiveMaxPerOrderUnits: '100000000',
+      requiredRightsMask: 1,
+      humanApprovalRequiredForPrivate: true,
+      paused: false,
+      pausedAt: null,
+      active: true,
+    } as never)
+    vi.spyOn(agentClient, 'fetchAgentProcurements').mockResolvedValue([])
+    const cancelSpy = vi.spyOn(agentClient, 'cancelPendingCheckout').mockResolvedValue({
+      state: 'refused',
+      resolutionNote: 'Canceled unpaid checkout in Supervisor',
+    })
+    const fetcher = vi.fn(async () => new Response('{}', { status: 200 }))
+    const procs = [
+      {
+        procurementId: '10094197-d9fd-4bd4-a8ef-8fa48600189d',
+        smartAccount: session.smartAccount,
+        delegateId: session.delegateId,
+        stemId: 'Dew Point / Still Pool',
+        idempotencyKey: 'open-1',
+        asset: 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC',
+        amountUnits: '55000000',
+        state: 'challenged',
+        txHash: null,
+        expiresAt: new Date(Date.now() + 600_000).toISOString(),
+        requiredRightsMask: 1,
+        privateOffer: false,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+      {
+        procurementId: '20094197-d9fd-4bd4-a8ef-8fa48600189d',
+        smartAccount: session.smartAccount,
+        delegateId: session.delegateId,
+        stemId: 'Old Attempt',
+        idempotencyKey: 'exp-1',
+        asset: 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC',
+        amountUnits: '10000000',
+        state: 'challenged',
+        txHash: null,
+        expiresAt: new Date(Date.now() - 1000).toISOString(),
+        requiredRightsMask: 1,
+        privateOffer: false,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+    ]
+    render(
+      <AgentControls
+        onActiveSessionChange={vi.fn()}
+        agentFetch={fetcher}
+        externalProcurements={procs as never}
+      />,
+    )
+    expect(await screen.findByText('Expired')).toBeTruthy()
+    const cancelButtons = screen.getAllByRole('button', { name: 'Cancel checkout' })
+    expect(cancelButtons).toHaveLength(1)
+    fireEvent.click(cancelButtons[0]!)
+    await waitFor(() => expect(cancelSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        procurementId: '10094197-d9fd-4bd4-a8ef-8fa48600189d',
+        smartAccount: session.smartAccount,
+      }),
+      expect.anything(),
+      fetcher,
+    ))
+    expect(await screen.findByText(/Recordings are unlocked for retry/i)).toBeTruthy()
+  })
 })

@@ -68,6 +68,26 @@ export function formatRights(mask: number): string {
   return active.length > 0 ? active.join(', ') : `Mask ${mask}`
 }
 
+export function isUnpaidChallenge(record: Pick<ProcurementRecord, 'state' | 'txHash'>): boolean {
+  return record.state === 'challenged' && !record.txHash
+}
+
+export function isChallengeExpired(expiresAt: string | null | undefined, nowMs = Date.now()): boolean {
+  if (!expiresAt) return false
+  const parsed = Date.parse(expiresAt)
+  return Number.isFinite(parsed) && parsed <= nowMs
+}
+
+export function formatCheckoutExpiry(expiresAt: string | null | undefined, nowMs = Date.now()): string {
+  if (!expiresAt) return ''
+  const parsed = Date.parse(expiresAt)
+  if (!Number.isFinite(parsed)) return ''
+  const remainingMs = parsed - nowMs
+  if (remainingMs <= 0) return 'Expired'
+  const minutes = Math.ceil(remainingMs / 60_000)
+  return minutes <= 1 ? 'Expires in <1 min' : `Expires in ${minutes} min`
+}
+
 export function extractFindings(record: ProcurementRecord): ReviewFinding[] {
   const report = record.verificationReport
   if (!report || typeof report !== 'object') return []

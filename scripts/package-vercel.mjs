@@ -28,14 +28,16 @@ const headerRoutes = rules.map((rule) => {
     const match = line.trim().match(/^([\w-]+): (.+)$/)
     if (!match) throw Error('Invalid site header')
     let value = match[2]
-    if (
-      match[1] === 'Content-Security-Policy' &&
-      !value.includes('https://friendbot.stellar.org')
-    ) {
-      value = value.replace(
-        "connect-src 'self'",
-        "connect-src 'self' https://friendbot.stellar.org",
+    if (match[1] === 'Content-Security-Policy') {
+      const additions = ['https://friendbot.stellar.org', backend.origin].filter(
+        (origin) => !value.includes(origin),
       )
+      if (additions.length) {
+        value = value.replace(
+          "connect-src 'self'",
+          `connect-src 'self' ${additions.join(' ')}`,
+        )
+      }
     }
     headers[match[1]] = value
   }
@@ -93,6 +95,15 @@ rmSync(resolve(output, 'public'), { recursive: true, force: true })
 rmSync(resolve(output, 'vercel.json'), { force: true })
 mkdirSync(staticDir, { recursive: true })
 cpSync(site, staticDir, { recursive: true, filter: (path) => path !== resolve(site, '_headers') })
+const apiOriginMeta = `<meta name="stemproof-api-origin" content="${backend.origin}">`
+for (const rel of ['index.html', 'studio/index.html']) {
+  const htmlPath = resolve(staticDir, rel)
+  if (!existsSync(htmlPath)) continue
+  const html = readFileSync(htmlPath, 'utf8')
+  if (html.includes('name="stemproof-api-origin"')) continue
+  if (!/<head\b[^>]*>/i.test(html)) throw Error(`Missing <head> in ${rel}`)
+  writeFileSync(htmlPath, html.replace(/<head\b[^>]*>/i, (tag) => `${tag}${apiOriginMeta}`))
+}
 if (!existsSync(resolve(staticDir, 'integrations/browser.ts'))) {
   delete config.overrides['integrations/browser.ts']
 }

@@ -12,7 +12,7 @@ Start one web dyno. Check `/ready` on Heroku. Through the frontend proxy, check 
 
 ## Vercel
 
-Set WORKSPACE_API_ORIGIN to the exact HTTPS backend origin without a trailing slash, then run **pnpm build:vercel**. The staged public directory contains static assets and downloads. The [proxy rules](../../scripts/package-vercel.mjs) forward workspace API and receipt requests. Check the offline demo and a wallet-free preview before switching traffic. Use the [isolated live test](../../apps/workspace-service/README.md) before a release. Preserve all existing database tables and R2 objects on rollback.
+Set WORKSPACE_API_ORIGIN to the exact HTTPS backend origin without a trailing slash, then run **pnpm build:vercel**. The staged public directory contains static assets and downloads. The [proxy rules](../../scripts/package-vercel.mjs) forward workspace API and receipt requests while allowing the hosted Studio to upload client review files directly to WORKSPACE_API_ORIGIN (adding it to `connect-src` and the `stemproof-api-origin` meta tag on hosted HTML entrypoints only, never on offline downloads) to avoid proxy buffering and throttling. Check the offline demo and a wallet-free preview before switching traffic. Use the [isolated live test](../../apps/workspace-service/README.md) before a release. Preserve all existing database tables and R2 objects on rollback.
 
 ## Marketplace release checks
 

@@ -355,3 +355,262 @@ test('licensed review creation verifies in memory without storage readback and r
     }
   } finally { await db.close() }
 }, 30000)
+
+test('staged parallel review uploads support single-PUT, multipart, validation, abort and prune cleanup', async () => {
+  const { app, sql, files, db, storage } = await dashboardCatalog()
+  const base = '/api/v2/reviews/uploads'
+  const multiparts = new Map<string, { key: string; parts: Map<number, Buffer>; aborted: boolean }>()
+  let mpSeq = 0
+  storage.createMultipart = async (key) => {
+    const uploadId = 'mp-' + ++mpSeq
+    multiparts.set(uploadId, { key, parts: new Map(), aborted: false })
+    return uploadId
+  }
+  storage.uploadPart = async (key, uploadId, partNumber, body) => {
+    const mp = multiparts.get(uploadId)
+    if (!mp || mp.key !== key || mp.aborted) throw Error('Missing upload')
+    mp.parts.set(partNumber, Buffer.from(body))
+    return 'etag-' + partNumber
+  }
+  storage.completeMultipart = async (key, uploadId, parts) => {
+    const mp = multiparts.get(uploadId)
+    if (!mp || mp.key !== key || mp.aborted) throw Error('Missing upload')
+    const combined = Buffer.concat(parts.sort((a, b) => a.partNumber - b.partNumber).map((p) => mp.parts.get(p.partNumber)!))
+    files.set(key, combined)
+    multiparts.delete(uploadId)
+  }
+  storage.abortMultipart = async (key, uploadId) => {
+    const mp = multiparts.get(uploadId)
+    if (mp && mp.key === key) {
+      mp.aborted = true
+      multiparts.delete(uploadId)
+    }
+  }
+
+  const owner = Keypair.random()
+  async function auth(action: string, pair = owner) {
+    const wallet = pair.publicKey()
+    const res = await app.request('/api/v2/auth/nonce', {
+      method: 'POST',
+      body: JSON.stringify({ wallet, action, resourceId: wallet }),
+    })
+    const { nonceId, challengeText } = await res.json()
+    return { wallet, nonceId, signature: Buffer.from(pair.signMessage(Buffer.from(challengeText))).toString('hex') }
+  }
+
+  try {
+    const read = (file: string) => readFileSync('fixtures/receipts/arrangement/' + file)
+    const manifest = JSON.parse(read('manifest.json').toString())
+    const catalogRows: { audio: string }[] = JSON.parse(readFileSync('fixtures/arrangement-catalog.json', 'utf8'))
+    const sources = await Promise.all(
+      catalogRows.map(({ audio }) =>
+        importRecording(new File([new Uint8Array(readFileSync('fixtures/' + audio))], audio)),
+      ),
+    )
+    const { packed } = pack({ sources, tracks: [], clips: [] })
+    const recipe = Buffer.from(manifest.edition.recipe, 'hex')
+    const wav = Buffer.from(renderArrangement(recipe, packed))
+    const backup = Buffer.from(arrangementSidecar(read('manifest.json'), packed, read('proof.json')))
+    const validators = readFileSync('fixtures/trust/validators.toml')
+    const brief = read('brief.json')
+    const policy = read('policy.json')
+    const { orderId, orderDigest: digest, txHash, payer, ledger } = JSON.parse(
+      verifiedDelivery(wav, backup, brief, policy, validators),
+    )
+    await sql`insert into license_orders(order_id,payer_wallet,order_digest,tx_hash,ledger,stem_ids,total_stroops,campaign_label)
+      values(${orderId},${payer},${digest},${txHash},${ledger},'{}',
+      ${manifest.purchase.items.reduce((sum: number, item: { price: string }) => sum + Number(item.price), 0)},'Spring')`
+
+    const authSpy = vi.spyOn(authNonce, 'consumeVerifiedNonce')
+    try {
+      // 1. Single-PUT parallel upload for licensed multitrack
+      authSpy.mockResolvedValueOnce(true)
+      const initRes = await app.request(base, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          wallet: payer,
+          nonceId: crypto.randomUUID(),
+          signature: '00'.repeat(64),
+          projectTitle: 'Staged licensed',
+          campaignLabel: 'Spring',
+          expiresInHours: 24,
+          previewAllowed: true,
+          multitrack: true,
+          deliverableAllowed: true,
+          orderId,
+          orderDigest: digest,
+          txHash,
+          briefJson: brief.toString(),
+          reviewKitJson: JSON.stringify({ policy: policy.toString(), validators: validators.toString() }),
+          deliveryIndex: 0,
+          versions: [{
+            versionNumber: 1,
+            label: 'Master',
+            notes: '',
+            recipeHex: recipe.toString('hex'),
+            durationSeconds: recipe.readUInt32BE(2) / 48000,
+          }],
+        }),
+      })
+      expect(initRes.status).toBe(201)
+      const session = await initRes.json()
+      expect(session.multipart).toBe(true)
+      const headers = { Authorization: 'Bearer ' + session.uploadToken, 'Content-Type': 'application/octet-stream' }
+
+      // Wrong bearer token and incomplete commit rejected
+      expect((await app.request(`${base}/${session.uploadId}/files/v0`, {
+        method: 'PUT', headers: { Authorization: 'Bearer ' + 'a'.repeat(43) }, body: wav,
+      })).status).toBe(403)
+      expect((await app.request(`${base}/${session.uploadId}/commit`, {
+        method: 'POST', headers: { Authorization: headers.Authorization },
+      })).status).toBe(400)
+
+      // Parallel single-PUT uploads of v0 and deliverable
+      const [putV0, putDel] = await Promise.all([
+        app.request(`${base}/${session.uploadId}/files/v0`, { method: 'PUT', headers, body: wav }),
+        app.request(`${base}/${session.uploadId}/files/deliverable`, { method: 'PUT', headers, body: backup }),
+      ])
+      expect(putV0.status).toBe(200)
+      expect(putDel.status).toBe(200)
+      // Duplicate slot rejected
+      expect((await app.request(`${base}/${session.uploadId}/files/v0`, {
+        method: 'PUT', headers, body: wav,
+      })).status).toBe(409)
+
+      const committed = await app.request(`${base}/${session.uploadId}/commit`, {
+        method: 'POST', headers: { Authorization: headers.Authorization },
+      })
+      expect(committed.status).toBe(201)
+      const { id, token } = await committed.json()
+      expect(id).toBe(session.uploadId)
+      expect(await sql`select id from review_uploads`).toHaveLength(0)
+      const details = await (await app.request('/api/v2/reviews/' + token)).json()
+      expect(details).toMatchObject({ deliverableAllowed: true, multitrack: true, txHash })
+
+      // 2. Reject missing order at init time before uploading bytes
+      const missingOrder = await app.request(base, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...await auth('create_review'),
+          projectTitle: 'No order',
+          campaignLabel: 'Spring',
+          expiresInHours: 1,
+          deliverableAllowed: true,
+          versions: [{
+            versionNumber: 1, label: 'V1', notes: '', recipeHex: '01000003a980' + '00'.repeat(51), durationSeconds: 5,
+          }],
+        }),
+      })
+      expect(missingOrder.status).toBe(403)
+      expect(await sql`select id from review_uploads`).toHaveLength(0)
+
+      // 3. Multipart preview upload (>= 5 MiB part 1 + tail part 2) and commit
+      const mpDur = 30
+      const mpFrames = mpDur * 48000
+      const mpWav = Buffer.from(generateStereoWav(mpDur, 48000))
+      const mpRecipe = Buffer.alloc(57)
+      mpRecipe[0] = 1
+      mpRecipe.writeUInt32BE(mpFrames, 2)
+      const initMp = await app.request(base, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...await auth('create_review'),
+          projectTitle: 'Multipart preview',
+          campaignLabel: 'Spring',
+          expiresInHours: 1,
+          deliverableAllowed: false,
+          versions: [{
+            versionNumber: 1, label: 'Long', notes: '', recipeHex: mpRecipe.toString('hex'), durationSeconds: mpDur,
+          }],
+        }),
+      })
+      expect(initMp.status).toBe(201)
+      const mpSession = await initMp.json()
+      const mpAuth = { Authorization: 'Bearer ' + mpSession.uploadToken }
+      expect((await app.request(`${base}/${mpSession.uploadId}/files/v0/multipart`, {
+        method: 'POST', headers: mpAuth,
+      })).status).toBe(201)
+      const part1 = mpWav.subarray(0, 5 * 1024 * 1024)
+      const part2 = mpWav.subarray(5 * 1024 * 1024)
+      expect((await app.request(`${base}/${mpSession.uploadId}/files/v0/parts/1`, {
+        method: 'PUT', headers: { ...mpAuth, 'Content-Type': 'application/octet-stream' }, body: new Uint8Array(64),
+      })).status).toBe(400)
+      expect((await app.request(`${base}/${mpSession.uploadId}/files/v0/parts/1`, {
+        method: 'PUT', headers: { ...mpAuth, 'Content-Type': 'application/octet-stream' }, body: part1,
+      })).status).toBe(200)
+      // Gap in parts rejected on complete
+      expect((await app.request(`${base}/${mpSession.uploadId}/files/v0/complete`, {
+        method: 'POST', headers: mpAuth,
+      })).status).toBe(400)
+      expect((await app.request(`${base}/${mpSession.uploadId}/files/v0/parts/2`, {
+        method: 'PUT', headers: { ...mpAuth, 'Content-Type': 'application/octet-stream' }, body: part2,
+      })).status).toBe(200)
+      expect((await app.request(`${base}/${mpSession.uploadId}/files/v0/complete`, {
+        method: 'POST', headers: mpAuth,
+      })).status).toBe(200)
+      const mpCommit = await app.request(`${base}/${mpSession.uploadId}/commit`, {
+        method: 'POST', headers: mpAuth,
+      })
+      expect(mpCommit.status).toBe(201)
+      const mpBody = await mpCommit.json()
+      const mpDetails = await (await app.request('/api/v2/reviews/' + mpBody.token)).json()
+      expect(mpDetails.versions[0].previewHash).toBe(createHash('sha256').update(mpWav).digest('hex'))
+
+      // 4. Prune aborts active multipart uploads and removes staging rows
+      const initPrune = await app.request(base, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...await auth('create_review'),
+          projectTitle: 'Abandoned multipart',
+          campaignLabel: '',
+          expiresInHours: 1,
+          deliverableAllowed: false,
+          versions: [{
+            versionNumber: 1, label: 'Long', notes: '', recipeHex: mpRecipe.toString('hex'), durationSeconds: mpDur,
+          }],
+        }),
+      })
+      const pruneSession = await initPrune.json()
+      const pruneAuth = { Authorization: 'Bearer ' + pruneSession.uploadToken }
+      expect((await app.request(`${base}/${pruneSession.uploadId}/files/v0/multipart`, {
+        method: 'POST', headers: pruneAuth,
+      })).status).toBe(201)
+      expect(multiparts.size).toBe(1)
+      await sql`update review_uploads set expires_at=now() where id=${pruneSession.uploadId}`
+      await pruneReviews(sql, storage)
+      expect(multiparts.size).toBe(0)
+      expect(await sql`select id from review_uploads`).toHaveLength(0)
+
+      // 5. Explicit DELETE aborts active multipart upload immediately
+      const initDel = await app.request(base, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...await auth('create_review'),
+          projectTitle: 'Canceled multipart',
+          campaignLabel: '',
+          expiresInHours: 1,
+          deliverableAllowed: false,
+          versions: [{
+            versionNumber: 1, label: 'Long', notes: '', recipeHex: mpRecipe.toString('hex'), durationSeconds: mpDur,
+          }],
+        }),
+      })
+      const delSession = await initDel.json()
+      const delAuth = { Authorization: 'Bearer ' + delSession.uploadToken }
+      expect((await app.request(`${base}/${delSession.uploadId}/files/v0/multipart`, {
+        method: 'POST', headers: delAuth,
+      })).status).toBe(201)
+      expect(multiparts.size).toBe(1)
+      expect((await app.request(`${base}/${delSession.uploadId}`, { method: 'DELETE', headers: delAuth })).status).toBe(204)
+      expect(multiparts.size).toBe(0)
+      expect(await sql`select id from review_uploads`).toHaveLength(0)
+    } finally {
+      authSpy.mockRestore()
+    }
+  } finally { await db.close() }
+}, 30000)

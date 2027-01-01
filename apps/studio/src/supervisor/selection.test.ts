@@ -5,7 +5,16 @@ import { initSync, importRecording } from '@stemproof/generated/stemproof.js'
 import { validateListing, type Listing } from '../catalog/arrangement'
 import { channel } from '../audio/arrange'
 import { TESTNET_USDC } from '@stemproof/stellar'
-import { shortlist, available, cost, optionAsset, formatOptionPrice, type Specs } from './selection'
+import {
+  shortlist,
+  available,
+  cost,
+  currencyExcludedMentions,
+  formatCurrencyExclusions,
+  optionAsset,
+  formatOptionPrice,
+  type Specs,
+} from './selection'
 import { compile } from './compile'
 import { quoteMix, x402BlockReason } from './agentMix'
 import { features, similarity, valid } from './clap'
@@ -139,6 +148,46 @@ test('shortlist keeps mixes single-currency, honors asset filter, and labels USD
   expect(x402BlockReason({ ...rows[0]!, grant: { ...rows[0]!.grant, payeeMuxId: '1' } }, 'GPAYER', 'XLM')).toMatch(/W-address/)
   expect(x402BlockReason({ ...rows[0]!, grant: { ...rows[0]!.grant, pqKeyId: 'k1' } }, 'GPAYER', 'XLM')).toMatch(/post-quantum/)
   expect(x402BlockReason({ ...rows[0]!, grant: { ...rows[0]!.grant, allowedFlags: 128 } }, 'GPAYER', 'XLM')).toMatch(/manual approval/)
+})
+test('reports explicitly named stems excluded by the requested currency filter', () => {
+  const quartz = {
+    ...rows[0]!,
+    id: 'usdc-quartz',
+    title: 'Quartz Pulse',
+    grant: {
+      ...rows[0]!.grant,
+      asset: TESTNET_USDC.contractId,
+      minPrice: '1000000',
+      source: '4'.repeat(64),
+    },
+  }
+  const genericDrums = {
+    ...rows[0]!,
+    id: 'usdc-drums',
+    title: 'Drums',
+    grant: {
+      ...rows[0]!.grant,
+      asset: TESTNET_USDC.contractId,
+      minPrice: '2000000',
+      source: '5'.repeat(64),
+    },
+  }
+  const unlisted = { ...quartz, id: 'usdc-unlisted', title: 'Ghost Pulse', active: false }
+  const catalog = [quartz, genericDrums, unlisted, ...rows]
+  const excluded = currencyExcludedMentions(
+    catalog,
+    { asset: 'XLM', preferences: ['Quartz Pulse', 'house'] },
+    'Find Quartz Pulse or Ghost Pulse or drums under 1 XLM',
+  )
+  expect(excluded.map((item) => item.row.id)).toEqual(['usdc-quartz'])
+  expect(formatCurrencyExclusions(excluded, 'XLM')).toBe(
+    'Excluded by XLM filter · Quartz Pulse (0.1 test USDC) is priced in USDC.',
+  )
+  expect(
+    currencyExcludedMentions(catalog, { asset: 'XLM', preferences: ['house'] }, 'Find Quartz Pulse or short house stems under 1 XLM').map((i) => i.row.id),
+  ).toEqual(['usdc-quartz'])
+  expect(currencyExcludedMentions(catalog, { asset: null, preferences: ['Quartz Pulse'] })).toEqual([])
+  expect(currencyExcludedMentions(catalog, { asset: 'USDC', preferences: ['Quartz Pulse'] })).toEqual([])
 })
 test('three signed recordings, one price per source and an exact reveal', () => {
   const mix = shortlist([...rows, ...rows], request)[0]!

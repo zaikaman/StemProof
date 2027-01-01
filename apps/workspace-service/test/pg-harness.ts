@@ -243,6 +243,8 @@ async function startDisposablePostgresInternal(
         '011_zk_order_proofs.sql',
         '012_catalog_pq_proof.sql',
         '013_manual_review_items.sql',
+        '014_review_upload_sessions.sql',
+        '015_api_latency_indexes.sql',
       ]) {
         const migPath = fileURLToPath(new URL('../src/migrations/' + mig, import.meta.url))
         if (existsSync(migPath)) {

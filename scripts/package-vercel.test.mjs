@@ -19,8 +19,8 @@ test('package-vercel emits Build Output API v3 config covering root, directory i
     copyFileSync(scriptSource, script)
     mkdirSync(join(siteDir, 'studio'), { recursive: true })
     mkdirSync(join(siteDir, 'integrations'), { recursive: true })
-    writeFileSync(join(siteDir, 'index.html'), '<!doctype html><title>root</title>')
-    writeFileSync(join(siteDir, 'studio/index.html'), '<!doctype html><title>studio</title>')
+    writeFileSync(join(siteDir, 'index.html'), '<!doctype html><head><title>root</title></head>')
+    writeFileSync(join(siteDir, 'studio/index.html'), '<!doctype html><head><title>studio</title></head>')
     writeFileSync(join(siteDir, 'integrations/browser.ts'), 'export const ok = true\n')
     writeFileSync(join(siteDir, '_headers'), readFileSync(resolve(repoRoot, 'apps/studio/public/_headers'), 'utf8'))
 
@@ -78,7 +78,17 @@ test('package-vercel emits Build Output API v3 config covering root, directory i
         assert.ok(h[key], `missing ${key} on ${path}`)
       }
       assert.match(h['Content-Security-Policy'], /https:\/\/friendbot\.stellar\.org/)
+      assert.match(h['Content-Security-Policy'], /https:\/\/api\.example\.com/)
     }
+
+    assert.match(
+      readFileSync(join(outDir, '.vercel/output/static/index.html'), 'utf8'),
+      /<meta name="stemproof-api-origin" content="https:\/\/api\.example\.com">/,
+    )
+    assert.match(
+      readFileSync(join(outDir, '.vercel/output/static/studio/index.html'), 'utf8'),
+      /<meta name="stemproof-api-origin" content="https:\/\/api\.example\.com">/,
+    )
 
     assert.equal(headersFor('/assets/app.js')['Cache-Control'], 'public, max-age=31536000, immutable')
     assert.equal(headersFor('/downloads/verifier.html')['Content-Disposition'], 'attachment')

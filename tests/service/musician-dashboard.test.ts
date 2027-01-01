@@ -363,3 +363,24 @@ test('musician profile and dashboard include only CATALOG stems and same-contrac
     await db.close()
   }
 }, 30000)
+
+test('musician endpoints reject invalid wallet strings and contract IDs with a descriptive 400', async () => {
+  const { db, app } = await studioCatalog()
+  try {
+    const contractId = TESTNET_USDC.contractId
+    for (const [method, path] of [
+      ['GET', '/api/v3/musicians/invalid/dashboard'],
+      ['GET', `/api/v3/musicians/${contractId}/dashboard`],
+      ['GET', '/api/v2/musicians/invalid'],
+      ['PUT', '/api/v2/musicians/invalid'],
+    ] as const) {
+      const res = await app.request(path, { method })
+      expect(res.status, `${method} ${path}`).toBe(400)
+      expect(await res.json()).toEqual({
+        error: 'Invalid wallet address. Expected a Stellar public key (G...).',
+      })
+    }
+  } finally {
+    await db.close()
+  }
+}, 30000)

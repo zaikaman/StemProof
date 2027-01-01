@@ -11,18 +11,21 @@ import { duck } from '../timeline/score'
 import { RATE } from '../timeline/units'
 import { useWallet } from '../wallet/WalletContext'
 import {
+  cancelPendingCheckout,
   HumanApprovalRequiredError,
   QuarantinedDeliverableError,
+  type PendingCheckout,
   type ProcurementRecord,
 } from './agentClient'
 import { AgentControls } from './AgentControls'
-import { loadStems, quoteMix, type AgentStem } from './agentMix'
+import { displayStemName, formatCheckoutExpiry } from './agentControlsFormat'
+import { findPendingCheckout, loadAgentLibrary, quoteMix, type AgentStem } from './agentMix'
 import { render } from './audio'
 import { Constraints, Lanes } from './Audition'
 import { ask, capabilities } from './client'
 import { compile, type Edit } from './compile'
 import { recent, useConversations } from './conversations'
-import { available, formatOptionPrice, materialize, optionAsset, recheck, shortlist, type Option, type Specs } from './selection'
+import { available, currencyExcludedMentions, formatCurrencyExclusions, formatOptionPrice, materialize, optionAsset, recheck, shortlist, type Option, type Specs } from './selection'
 import { Signal } from './Signal'
 import { Context } from './state'
 import { executeSupervisorAgentPurchase } from './supervisorAgentCheckout'
@@ -78,6 +81,7 @@ function Panel({ project, disabled, stop, controls, offers, review, initialEscal
   const [similar, rank] = useState<Map<string, number>>()
   const [progress, status] = useState('')
   const [error, report] = useState('')
+  const [currencyNotice, setCurrencyNotice] = useState('')
   const [availability, setAvailability] = useState<'unknown' | 'enabled' | 'disabled'>(() => state.availability ?? 'unknown')
   const [editing, edit] = useState(false)
   const [agent, direct] = useState(false)
@@ -88,23 +92,37 @@ function Panel({ project, disabled, stop, controls, offers, review, initialEscal
   }, [])
   const [agentRefresh, setAgentRefresh] = useState(0)
   const [purchases, setPurchases] = useState<AgentStem[]>()
+  const [pendingCheckouts, setPendingCheckouts] = useState<PendingCheckout[]>([])
+  const [cancelingCheckout, setCancelingCheckout] = useState(false)
   const [libraryError, setLibraryError] = useState('')
+  const bumpAgentRefresh = useCallback(() => setAgentRefresh(n => n + 1), [])
+  useEffect(() => {
+    window.addEventListener('stemproof-budget-changed', bumpAgentRefresh)
+    return () => window.removeEventListener('stemproof-budget-changed', bumpAgentRefresh)
+  }, [bumpAgentRefresh])
   const activeSmartAccount = activeSession?.smartAccount
   const activeAgentAsset = activeSmartAccount && agentAsset?.smartAccount === activeSmartAccount
     ? agentAsset.symbol
     : undefined
   useEffect(() => {
     setPurchases(undefined)
+    setPendingCheckouts([])
     setLibraryError('')
     if (!selected || !agentPay || !activeSmartAccount) return
     const controller = new AbortController()
-    void loadStems(agentPay, controller.signal).then(rows => {
-      if (!controller.signal.aborted) setPurchases(rows)
+    void loadAgentLibrary(agentPay, controller.signal).then(snapshot => {
+      if (!controller.signal.aborted) {
+        setPurchases(snapshot.stems)
+        setPendingCheckouts(snapshot.pendingCheckouts)
+      }
     }).catch(() => {
       if (!controller.signal.aborted) setLibraryError('Could not check purchases. Refresh the agent budget before paying.')
     })
     return () => controller.abort()
   }, [selected, agentPay, activeSmartAccount, agentRefresh])
+  const pendingCheckout = selected && activeSession
+    ? findPendingCheckout(selected.option.rows, pendingCheckouts, activeSession.smartAccount)
+    : undefined
   const quote = selected && purchases && activeSession && activeAgentAsset
     ? quoteMix(selected.option.rows, selected.session, purchases, activeSession.smartAccount, {
         account,
@@ -243,6 +261,7 @@ function Panel({ project, disabled, stop, controls, offers, review, initialEscal
     position.current = 0
     patch({ ...p, selected: undefined, options: [], position: 0 })
     report('')
+    setCurrencyNotice('')
   }
   async function listen(option: Option, signal: AbortSignal) {
     const session = await materialize(option, signal, selected?.session)
@@ -251,23 +270,38 @@ function Panel({ project, disabled, stop, controls, offers, review, initialEscal
     position.current = 0
     patch({ selected: { option, session, wav }, position: 0 })
   }
-  async function find(signal: AbortSignal, request: Specs, index?: number) {
+  async function find(signal: AbortSignal, request: Specs, index?: number, queryText = '') {
     status('Checking signed listings…')
     const rows = await listings()
     signal.throwIfAborted()
-    const choices = shortlist(
-      rows,
-      request,
-      account,
-      useAt,
-      index === undefined || !selected ? undefined : { option: selected.option, index },
-      similar,
-    )
-    if (!choices.length) throw Error('Choose a recording to cover the opening.')
+    const skippedNote =
+      index === undefined && request.asset
+        ? formatCurrencyExclusions(currencyExcludedMentions(rows, request, queryText, useAt), request.asset)
+        : ''
+    let choices: Option[]
+    try {
+      choices = shortlist(
+        rows,
+        request,
+        account,
+        useAt,
+        index === undefined || !selected ? undefined : { option: selected.option, index },
+        similar,
+      )
+    } catch (err) {
+      if (index === undefined) setCurrencyNotice('')
+      if (skippedNote && err instanceof Error) throw Error(`${err.message} ${skippedNote}`)
+      throw err
+    }
+    if (!choices.length) {
+      if (index === undefined) setCurrencyNotice('')
+      throw Error(skippedNote ? `Choose a recording to cover the opening. ${skippedNote}` : 'Choose a recording to cover the opening.')
+    }
+    if (index === undefined) setCurrencyNotice(skippedNote)
     patch({ options: choices })
     status('Rendering protected previews…')
     await listen(choices[0]!, signal)
-    return choices[0]!
+    return { option: choices[0]!, skippedNote }
   }
   function guard(base: Session) {
     const p = latest.current
@@ -412,6 +446,28 @@ function Panel({ project, disabled, stop, controls, offers, review, initialEscal
       switchAudio(true)
     }
   }
+  async function handleCancelPendingCheckout(checkout: PendingCheckout) {
+    if (!agentPay) return
+    setCancelingCheckout(true)
+    report('')
+    try {
+      await cancelPendingCheckout(
+        {
+          procurementId: checkout.procurementId,
+          smartAccount: checkout.smartAccount,
+          note: 'Canceled unpaid checkout in Supervisor',
+        },
+        AbortSignal.timeout(10000),
+        agentPay,
+      )
+      setPendingCheckouts(prev => prev.filter(item => item.procurementId !== checkout.procurementId))
+      bumpAgentRefresh()
+    } catch (e) {
+      report(e instanceof Error ? e.message : 'Could not cancel unpaid checkout.')
+    } finally {
+      setCancelingCheckout(false)
+    }
+  }
   const locked = !!disabled || (!!project && !project.canPropose)
   async function purchase(signal: AbortSignal) {
     if (!selected || !activeSession || !quote || !wallet || !agentPay)
@@ -514,9 +570,10 @@ function Panel({ project, disabled, stop, controls, offers, review, initialEscal
       if (result.intent === 'search') {
         if (!result.constraints) throw Error('Please describe the sound or instruments you want.')
         patch({ specs: result.constraints, options: [], selected: undefined })
-        const option = await find(signal, result.constraints)
+        const { option, skippedNote } = await find(signal, result.constraints, undefined, request)
         const tags = [...new Set(option.rows.flatMap(row => [row.genre, ...(row.tags ?? [])]).filter(Boolean))]
         reply += '\n\nFirst preview · ' + describeOption(option)
+        if (skippedNote) reply += '\n' + skippedNote
         if (tags.length) reply += '\nCatalog tags · ' + tags.slice(0, 8).join(', ')
       } else if (result.intent === 'license') {
         reply = licenseReply()
@@ -695,6 +752,9 @@ function Panel({ project, disabled, stop, controls, offers, review, initialEscal
                     ))}
                   </div>
                 )}
+                {currencyNotice && (
+                  <p className="sv-empty-msg" role="status">{currencyNotice}</p>
+                )}
               </>
             )}
 
@@ -777,8 +837,23 @@ function Panel({ project, disabled, stop, controls, offers, review, initialEscal
                     )}
                     {!!quote.single.length && <span>Single placement only · {quote.single.join(', ')}</span>}
                     {quote.blocked && <span role="status">{quote.blocked}</span>}
-                    {!!quote.reused.length && <a href="#library" className={button}>View Library</a>}
-                    {!quote.blocked && quote.assetSymbol && <button type="button" className={button} disabled={busy || !activeSession.active}
+                    {!quote.blocked && pendingCheckout && (
+                      <span role="status">
+                        Unpaid checkout open · {displayStemName(pendingCheckout.stemId, pendingCheckout.procurementId)} ({formatCheckoutExpiry(pendingCheckout.expiresAt)}). Cancel it before paying again.
+                      </span>
+                    )}
+                    {!quote.blocked && pendingCheckout && (
+                      <button
+                        type="button"
+                        className={button}
+                        disabled={busy || cancelingCheckout}
+                        onClick={() => void handleCancelPendingCheckout(pendingCheckout)}
+                      >
+                        {cancelingCheckout ? <><Spinner size={12} />Canceling…</> : 'Cancel checkout'}
+                      </button>
+                    )}
+                    {(!!quote.reused.length || Boolean(pendingCheckout)) && <a href="#library" className={button}>View Library</a>}
+                    {!quote.blocked && !pendingCheckout && quote.assetSymbol && <button type="button" className={button} disabled={busy || !activeSession.active}
                       onClick={() => run('Checking mix and prior payments…', purchase)}>
                       {busy ? <><Spinner size={12} />Checking…</> : quote.due.length
                         ? <>Buy with agent budget · {quote.due.length} {quote.due.length === 1 ? 'stem' : 'stems'} · {formatAssetWithSymbol(quote.total, quote.assetSymbol)}</>

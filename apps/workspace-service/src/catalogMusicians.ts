@@ -118,8 +118,15 @@ export function mountMusicianAndReportRoutes(
     return c.json({ id, active: false })
   })
 
+  const parseMusicianWallet = (raw: string) => {
+    const parsed = wallet.safeParse(raw)
+    if (!parsed.success || !StrKey.isValidEd25519PublicKey(parsed.data)) return null
+    return parsed.data
+  }
+
   app.put('/api/v2/musicians/:wallet', async c => {
-    const account = wallet.parse(c.req.param('wallet'))
+    const account = parseMusicianWallet(c.req.param('wallet'))
+    if (!account) return c.json({ error: 'Invalid wallet address. Expected a Stellar public key (G...).' }, 400)
     const { displayName, bio, genres, ...proof } = authorization.extend({
       displayName: label, bio: z.string().trim().max(500).regex(/^\P{Cc}*$/u),
       genres: z.array(shortText(40)).max(8),
@@ -180,7 +187,8 @@ export function mountMusicianAndReportRoutes(
   }
 
   app.get('/api/v2/musicians/:wallet', async (c) => {
-    const targetWallet = wallet.parse(c.req.param('wallet'))
+    const targetWallet = parseMusicianWallet(c.req.param('wallet'))
+    if (!targetWallet) return c.json({ error: 'Invalid wallet address. Expected a Stellar public key (G...).' }, 400)
     const page = parseOptionalPage((k) => c.req.query(k), 12)
     const { profile: musicianProfile, stems, exists } = await musician(targetWallet, false)
     if (!exists) return c.json({ error: 'Musician not found' }, 404)
@@ -205,7 +213,8 @@ export function mountMusicianAndReportRoutes(
   })
 
   app.get('/api/v2/musicians/:wallet/dashboard', async c => {
-    const account = wallet.parse(c.req.param('wallet'))
+    const account = parseMusicianWallet(c.req.param('wallet'))
+    if (!account) return c.json({ error: 'Invalid wallet address. Expected a Stellar public key (G...).' }, 400)
     const listingsPage = parseOptionalPage((k) => c.req.query(k === 'limit' ? 'listingsLimit' : 'listingsOffset'), 10)
     const salesPage = parseOptionalPage((k) => c.req.query(k === 'limit' ? 'salesLimit' : 'salesOffset'), 10)
     const { profile: musicianProfile, stems } = await musician(account, true)

@@ -17,6 +17,7 @@ import { useWallet } from '../wallet/WalletContext'
 import { autoSyncAgentSession } from '../workspace/smartAccountSync'
 import {
   AgentHttpError,
+  cancelPendingCheckout,
   fetchAgentBudget,
   fetchAgentProcurements,
   HumanApprovalRequiredError,
@@ -106,6 +107,7 @@ export function AgentControls({
     note: string
   } | null>(null)
   const [checkingReceiptId, setCheckingReceiptId] = useState<string | null>(null)
+  const [cancelingId, setCancelingId] = useState<string | null>(null)
   const [statusMessage, setStatusMessage] = useState('')
 
   const activeSession = sessions.find((s) => s.sessionId === selectedId) ?? sessions[0]
@@ -441,6 +443,37 @@ export function AgentControls({
     }
   }
 
+  function handleCancelCheckout(rec: ProcurementRecord) {
+    setCancelingId(rec.procurementId)
+    setBudgetError('')
+    void cancelPendingCheckout(
+      {
+        procurementId: rec.procurementId,
+        smartAccount: rec.smartAccount,
+        note: 'Canceled unpaid checkout in Supervisor',
+      },
+      AbortSignal.timeout(10000),
+      agentFetch,
+    )
+      .then((res) => {
+        setProcurements((prev) =>
+          prev.map((item) =>
+            item.procurementId === rec.procurementId
+              ? { ...item, state: res.state as ProcurementRecord['state'], resolutionNote: res.resolutionNote }
+              : item,
+          ),
+        )
+        setStatusMessage(`Unpaid checkout ${rec.procurementId.slice(0, 8)}… canceled. Recordings are unlocked for retry.`)
+        if (activeSession) void refreshLive(activeSession, true, true)
+      })
+      .catch((err) => {
+        setBudgetError(err instanceof Error ? err.message : 'Could not cancel unpaid checkout.')
+      })
+      .finally(() => {
+        setCancelingId((prev) => (prev === rec.procurementId ? null : prev))
+      })
+  }
+
   function handleCheckNow(rec: ProcurementRecord) {
     setCheckingReceiptId(rec.procurementId)
     setBudgetError('')
@@ -686,8 +719,10 @@ export function AgentControls({
         procurements={displayedProcurements}
         assetSymbol={assetSymbol}
         checkingReceiptId={checkingReceiptId}
+        cancelingId={cancelingId}
         remainingCap={activeSession?.remainingCap}
         onCheckNow={handleCheckNow}
+        onCancelCheckout={handleCancelCheckout}
         onReviewEscalation={setSelectedEscalation}
         onInspectFindings={(rec) => {
           setDecisionNote('')

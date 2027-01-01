@@ -242,7 +242,11 @@ export function parseStemMetadata(raw: string): unknown {
 export function validateStem(data: unknown, audio: Uint8Array) {
   const stem = submission.parse(data)
   const { grant: g, agreement, grantSignature } = stem
-  const { frames, digest } = JSON.parse(wasm.importMono(audio))
+  const { frames, offset, digest } = JSON.parse(wasm.importMono(audio)) as {
+    frames: number
+    offset: number
+    digest: string
+  }
   if (
     frames > 5760000 ||
     digest !== g.source ||
@@ -251,7 +255,7 @@ export function validateStem(data: unknown, audio: Uint8Array) {
     !wasm.verifyStandingGrant(encode(g), Buffer.from(grantSignature, 'hex'))
   )
     throw Error('Invalid grant')
-  return { ...stem, frames }
+  return { ...stem, frames, offset, channels: 1 }
 }
 export function validateRecording(data: unknown, audio: Uint8Array, deployment: Profile) {
   assertProfile(deployment)
@@ -287,10 +291,15 @@ export function validateRecording(data: unknown, audio: Uint8Array, deployment: 
       (pq && !wasm.verifyInlineLicenseGrant(encode(g), Buffer.from(pq.publicKey, 'hex'),
         Buffer.from(pq.walletPqBindingSig, 'hex'), Buffer.from(pq.pqSig, 'hex'))))
     throw Error('Invalid hybrid recording grant')
-  const { frames, digest, channels } = JSON.parse(wasm.importRecording(audio))
+  const { frames, offset, digest, channels } = JSON.parse(wasm.importRecording(audio)) as {
+    frames: number
+    offset: number
+    digest: string
+    channels: number
+  }
   if (digest !== g.source || BigInt(g.validUntil) > 253402300799n ||
       hex(wasm.agreementDigest(stem.agreement)) !== g.agreementDigest ||
       !wasm.verifyLicenseGrant(encode(g), Buffer.from(stem.grantSignature,'hex')))
     throw Error('Invalid recording grant')
-  return {...stem, frames, channels, grant:{...g,slot:null}}
+  return {...stem, frames, offset, channels, grant:{...g,slot:null}}
 }

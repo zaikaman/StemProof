@@ -750,24 +750,38 @@ describe('LicensedMix', () => {
     fireEvent.focus(linkInput)
     expect(linkInput.select).toHaveBeenCalled()
 
-    // Activity panel lists reviews and revokes a matching link.
+    // Activity panel auto-loads reviews on open and revokes a matching link.
     mocks.listProducerReviews.mockResolvedValue([
       { id: 'link-1', projectTitle: 'Review Mix', revoked: false, expiresAt: 1700000000000, lastExpiredAccess: 1699999999000, versions: [{ sourceProject: 'project-1' }] },
       { id: 'revoked-1', projectTitle: 'Old Mix', revoked: true, expiresAt: 1, versions: [] },
     ])
+    const reviewsBeforeOpen = mocks.listProducerReviews.mock.calls.length
     fireEvent.click(screen.getByText('Review inbox'))
     await waitFor(() => expect(screen.getByTestId('market-panel').textContent).toBe('true'))
-    await act(async () => {
-      fireEvent.click(screen.getByText('Refresh review activity'))
-    })
+    await waitFor(() => expect(mocks.listProducerReviews).toHaveBeenCalledTimes(reviewsBeforeOpen + 1))
     await waitFor(() => expect(screen.getByText(/Review Mix/)).toBeTruthy())
     expect(screen.getByText('Last expired access · ' + new Date(1699999999000).toLocaleString())).toBeTruthy()
     expect(screen.getByTestId('delivery-link-1')).toBeTruthy()
+    await act(async () => {
+      fireEvent.click(screen.getByText('Refresh review activity'))
+    })
+    await waitFor(() => expect(mocks.listProducerReviews).toHaveBeenCalledTimes(reviewsBeforeOpen + 2))
     await act(async () => {
       fireEvent.click(screen.getByText('Revoke link'))
     })
     await waitFor(() => expect(mocks.revokeReviewLink).toHaveBeenCalledWith(expect.objectContaining({ account: 'GUSER' }), 'link-1'))
     expect(screen.queryByText('Revoke link')).toBeNull()
+
+    // Empty and failed review inbox states.
+    fireEvent.click(screen.getByText('Close dialog'))
+    mocks.listProducerReviews.mockResolvedValueOnce([])
+    fireEvent.click(screen.getByRole('button', { name: 'Review inbox' }))
+    await waitFor(() => expect(screen.getByText('No review links for this wallet yet.')).toBeTruthy())
+    fireEvent.click(screen.getByText('Close dialog'))
+    mocks.listProducerReviews.mockRejectedValueOnce(new Error('Wallet authorization failed.'))
+    fireEvent.click(screen.getByRole('button', { name: 'Review inbox' }))
+    await waitFor(() => expect(screen.getByText('Wallet authorization failed.')).toBeTruthy())
+    expect(screen.queryByText('No review links for this wallet yet.')).toBeNull()
 
     // Orders panel with recovery and renewal/check actions.
     fireEvent.click(screen.getByText(/Orders ·/))

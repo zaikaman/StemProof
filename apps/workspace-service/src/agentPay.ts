@@ -1,4 +1,4 @@
-import { agentLibrary, checkedOriginal } from './agentLibrary.ts'
+import { agentLibrary, checkedOriginal, pendingAgentCheckouts } from './agentLibrary.ts'
 import { createHash } from 'node:crypto'
 import { StrKey } from '@stellar/stellar-sdk'
 import { Hono } from 'hono'
@@ -55,8 +55,12 @@ export function agentPayRoutes(sql: postgres.Sql, options: AgentPayRouteOptions)
   app.get('/library', async c => {
     const wallet = await authenticateCaller(c, sql, scope, 'agent_read', { resourceId: 'library' })
     if (!wallet) return c.json({ error: 'AUTH_REQUIRED' }, 401)
-    if (!options.v4SaCatalog || !options.v4SaEpoch) return c.json({ stems: [] })
-    return c.json({ stems: await agentLibrary(sql, wallet, scope.networkId, options.v4SaEpoch, options.v4SaCatalog) })
+    const pendingCheckouts = await pendingAgentCheckouts(sql, wallet, scope.networkId, assetSymbols)
+    if (!options.v4SaCatalog || !options.v4SaEpoch) return c.json({ stems: [], pendingCheckouts })
+    return c.json({
+      stems: await agentLibrary(sql, wallet, scope.networkId, options.v4SaEpoch, options.v4SaCatalog),
+      pendingCheckouts,
+    })
   })
 
   app.get('/library/:id/:source', async c => {
@@ -393,18 +397,15 @@ export function agentPayRoutes(sql: postgres.Sql, options: AgentPayRouteOptions)
       payloadDigest,
     })
     if (!caller) return c.json({ error: 'AUTH_REQUIRED', message: 'Authenticated wallet session required.' }, 401)
-    const [row] = await sql<(ProcurementRow & { owner_wallet: string | null })[]>`
-      select p.*, sa.owner_wallet
+    const [preRow] = await sql<{ smart_account: string; owner_wallet: string | null }[]>`
+      select p.smart_account, sa.owner_wallet
       from agent_procurements p
       join campaign_smart_accounts sa on sa.contract_id = p.smart_account
       where p.network_id = ${scope.networkId} and p.procurement_id = ${procurementId}
     `
-    if (!row) return c.json({ error: 'Procurement not found' }, 404)
-    if (row.owner_wallet !== caller) {
+    if (!preRow) return c.json({ error: 'Procurement not found' }, 404)
+    if (preRow.owner_wallet !== caller) {
       return c.json({ error: 'FORBIDDEN', message: 'Only the smart-account owner can decide on this procurement.' }, 403)
-    }
-    if (!['quarantined', 'awaiting_human', 'challenged'].includes(row.state)) {
-      return c.json({ error: `Cannot record decision in state ${row.state}` }, 409)
     }
     const note = parsed.data.note?.trim() || (
       parsed.data.decision === 'hold'
@@ -413,21 +414,51 @@ export function agentPayRoutes(sql: postgres.Sql, options: AgentPayRouteOptions)
           ? 'Replacement requested from musician'
           : 'Refused by operator'
     )
-    const nextState = parsed.data.decision === 'hold' && row.state === 'quarantined' ? 'quarantined' : 'refused'
-    const nowIso = new Date().toISOString()
-    // Preserve settled_at unchanged so settled spend remains counted against campaign cap.
-    await sql`
-      update agent_procurements
-      set state = ${nextState}, resolution_note = ${note}, updated_at = ${nowIso}
-      where network_id = ${scope.networkId} and procurement_id = ${procurementId}
-    `
-    return c.json({
-      procurementId,
-      state: nextState,
-      decision: parsed.data.decision,
-      resolutionNote: note,
-      updatedAt: nowIso,
+    const outcome = await sql.begin(async (tx) => {
+      await tx`select pg_advisory_xact_lock(hashtext(${`${scope.networkId}:${preRow.smart_account}`}))`
+      const [row] = await tx<(ProcurementRow & { owner_wallet: string | null })[]>`
+        select p.*, sa.owner_wallet
+        from agent_procurements p
+        join campaign_smart_accounts sa on sa.contract_id = p.smart_account
+        where p.network_id = ${scope.networkId} and p.procurement_id = ${procurementId}
+      `
+      if (!row) return { status: 404 as const, body: { error: 'Procurement not found' } }
+      if (row.owner_wallet !== caller) {
+        return { status: 403 as const, body: { error: 'FORBIDDEN', message: 'Only the smart-account owner can decide on this procurement.' } }
+      }
+      if (!['quarantined', 'awaiting_human', 'challenged'].includes(row.state)) {
+        return { status: 409 as const, body: { error: `Cannot record decision in state ${row.state}` } }
+      }
+      if (row.state === 'challenged' && row.tx_hash !== null) {
+        return { status: 409 as const, body: { error: 'Cannot cancel a procurement with a settlement transaction.' } }
+      }
+      const nextState = parsed.data.decision === 'hold' && row.state === 'quarantined' ? 'quarantined' : 'refused'
+      const nowIso = new Date().toISOString()
+      // Preserve settled_at unchanged so settled spend remains counted against campaign cap.
+      const updated = await tx<{ procurement_id: string }[]>`
+        update agent_procurements
+        set state = ${nextState}, resolution_note = ${note}, updated_at = ${nowIso}
+        where network_id = ${scope.networkId}
+          and procurement_id = ${procurementId}
+          and state = ${row.state}
+          and (state <> 'challenged' or tx_hash is null)
+        returning procurement_id
+      `
+      if (updated.length === 0) {
+        return { status: 409 as const, body: { error: 'Procurement state changed. Refresh before trying again.' } }
+      }
+      return {
+        status: 200 as const,
+        body: {
+          procurementId,
+          state: nextState,
+          decision: parsed.data.decision,
+          resolutionNote: note,
+          updatedAt: nowIso,
+        },
+      }
     })
+    return c.json(outcome.body, outcome.status)
   })
 
   app.post('/procure', (c) => handleProcure(c, sql, options))

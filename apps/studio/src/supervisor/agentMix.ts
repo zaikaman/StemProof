@@ -1,7 +1,7 @@
 import { duration, type Session } from '../audio/arrange'
 import { requiredEdits } from '../catalog/editions'
 import { assetSymbolFor, type AssetSymbol } from '../orders/money'
-import type { AgentFetch } from './agentClient'
+import type { AgentFetch, PendingCheckout } from './agentClient'
 import type { Listing } from '../catalog/arrangement'
 import { optionAsset } from './selection'
 
@@ -30,7 +30,12 @@ export type AgentMix = {
   created: number
 }
 
-const pendingStems = new WeakMap<AgentFetch, Promise<AgentStem[]>>()
+export type AgentLibrarySnapshot = {
+  stems: AgentStem[]
+  pendingCheckouts: PendingCheckout[]
+}
+
+const pendingLibraries = new WeakMap<AgentFetch, Promise<AgentLibrarySnapshot>>()
 
 function raceAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   if (signal.aborted) return Promise.reject(signal.reason)
@@ -50,24 +55,51 @@ function raceAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   })
 }
 
-async function fetchStems(fetcher: AgentFetch): Promise<AgentStem[]> {
+async function fetchAgentLibrary(fetcher: AgentFetch): Promise<AgentLibrarySnapshot> {
   try {
     const res = await fetcher('/api/v4/agent-pay/library')
     if (!res.ok) throw Error('Could not confirm prior purchases. Refresh Library before paying.')
-    return (await res.json()).stems as AgentStem[]
+    const data = (await res.json()) as { stems?: AgentStem[]; pendingCheckouts?: PendingCheckout[] }
+    return {
+      stems: Array.isArray(data.stems) ? data.stems : [],
+      pendingCheckouts: Array.isArray(data.pendingCheckouts) ? data.pendingCheckouts : [],
+    }
   } finally {
-    pendingStems.delete(fetcher)
+    pendingLibraries.delete(fetcher)
   }
 }
 
-export async function loadStems(fetcher: AgentFetch, signal: AbortSignal): Promise<AgentStem[]> {
+export async function loadAgentLibrary(fetcher: AgentFetch, signal: AbortSignal): Promise<AgentLibrarySnapshot> {
   signal.throwIfAborted()
-  let pending = pendingStems.get(fetcher)
+  let pending = pendingLibraries.get(fetcher)
   if (!pending) {
-    pending = fetchStems(fetcher)
-    pendingStems.set(fetcher, pending)
+    pending = fetchAgentLibrary(fetcher)
+    pendingLibraries.set(fetcher, pending)
   }
   return raceAbort(pending, signal)
+}
+
+export async function loadStems(fetcher: AgentFetch, signal: AbortSignal): Promise<AgentStem[]> {
+  return (await loadAgentLibrary(fetcher, signal)).stems
+}
+
+export function findPendingCheckout(
+  rows: readonly Listing[],
+  pendingCheckouts: readonly PendingCheckout[],
+  smartAccount: string,
+  nowMs = Date.now(),
+): PendingCheckout | undefined {
+  const rowSources = new Set(rows.map((r) => r.grant.source))
+  const rowTitles = new Set(rows.map((r) => r.title))
+  return pendingCheckouts.find((checkout) => {
+    if (checkout.smartAccount !== smartAccount) return false
+    const expiresMs = Date.parse(checkout.expiresAt)
+    if (!Number.isFinite(expiresMs) || expiresMs <= nowMs) return false
+    if (checkout.sources.length > 0) {
+      return checkout.sources.some((source) => rowSources.has(source))
+    }
+    return Boolean(checkout.stemId && rowTitles.has(checkout.stemId))
+  })
 }
 
 export function x402BlockReason(

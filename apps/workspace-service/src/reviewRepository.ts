@@ -69,23 +69,42 @@ export async function publishStagedReview(
     source_version: v.sourceVersion ?? null,
     draft_digest: v.draftDigest ?? null,
   }))
-  await sql.begin(async (tx) => {
-    const claimed = await tx`delete from review_uploads where id=${id} and expires_at>now() returning id`
-    if (!claimed.length) throw new UploadError('Review upload expired')
-    await tx`insert into review_links(id,token_digest,producer_wallet,project_title,campaign_label,expires_at,
-          edition_digest,verified_campaign,preview_allowed,deliverable_allowed,deliverable_object_key,order_id,order_digest,tx_hash,brief_json,review_kit_json,delivery_version_id,delivery_sha256)
-          values(${id},${hash(token)},${m.wallet},${m.projectTitle},${m.campaignLabel},${expiresAt},
-          ${delivery?.editionDigest ?? null},${delivery ? (JSON.parse(m.briefJson!).campaignId ?? null) : null},${!!m.previewAllowed},${!!delivery},${key},${delivery ? m.orderId! : null},${delivery ? m.orderDigest! : null},
-          ${delivery ? m.txHash! : null},${delivery ? m.briefJson! : null},${delivery ? m.reviewKitJson! : null},
-          ${delivery ? items[delivery.index]!.id : null},${deliveryHash ?? null})`
-    await tx`insert into review_versions(id,review_id,version_number,label,notes,recipe_hex,preview_object_key,duration_seconds,preview_sha256,source_project,source_version,draft_digest)
-      select id,review_id,version_number,label,notes,recipe_hex,preview_object_key,duration_seconds,preview_sha256,source_project,source_version,draft_digest
-      from jsonb_to_recordset(${JSON.stringify(versionRows)}::text::jsonb) as v(
+  const claimed = await sql<{ id: string }[]>`
+    with claimed as (
+      delete from review_uploads where id=${id} and expires_at>now() returning id
+    ), link as (
+      insert into review_links(
+        id,token_digest,producer_wallet,project_title,campaign_label,expires_at,
+        edition_digest,verified_campaign,preview_allowed,deliverable_allowed,deliverable_object_key,
+        order_id,order_digest,tx_hash,brief_json,review_kit_json,delivery_version_id,delivery_sha256
+      )
+      select
+        c.id,${hash(token)},${m.wallet},${m.projectTitle},${m.campaignLabel},${expiresAt},
+        ${delivery?.editionDigest ?? null},${delivery ? (JSON.parse(m.briefJson!).campaignId ?? null) : null},${!!m.previewAllowed},${!!delivery},${key},
+        ${delivery ? m.orderId! : null},${delivery ? m.orderDigest! : null},${delivery ? m.txHash! : null},
+        ${delivery ? m.briefJson! : null},${delivery ? m.reviewKitJson! : null},
+        ${delivery ? items[delivery.index]!.id : null},${deliveryHash ?? null}
+      from claimed c
+      returning id
+    ), versions as (
+      insert into review_versions(
+        id,review_id,version_number,label,notes,recipe_hex,preview_object_key,
+        duration_seconds,preview_sha256,source_project,source_version,draft_digest
+      )
+      select
+        v.id,l.id,v.version_number,v.label,v.notes,v.recipe_hex,v.preview_object_key,
+        v.duration_seconds,v.preview_sha256,v.source_project,v.source_version,v.draft_digest
+      from link l
+      cross join jsonb_to_recordset(${JSON.stringify(versionRows)}::text::jsonb) as v(
         id uuid, review_id uuid, version_number integer, label text, notes text,
         recipe_hex text, preview_object_key text, duration_seconds real,
         preview_sha256 text, source_project uuid, source_version uuid, draft_digest text
-      )`
-  })
+      )
+      returning id
+    )
+    select id from claimed
+  `
+  if (!claimed.length) throw new UploadError('Review upload expired')
 
   return expiresAt
 }

@@ -17,6 +17,7 @@ import { CATALOG } from './deployment.ts'
 import { feePolicyFor } from './feePolicy.ts'
 import { rpcServer, verifiedNetworkHead, type Profile } from './network.ts'
 import {
+  PreBroadcastError,
   assertSmartAccountWasmHash,
   attachSmartAccountAuth,
   exactHex,
@@ -252,128 +253,135 @@ export async function executeDelegatedCheckoutV4(
 }> {
   const pubkeyHex = normalizeDelegatePubkeyHex(params.delegatePubkeyHex)
   if (!StrKey.isValidContract(params.smartAccountId) || !StrKey.isValidContract(params.assetContractId)) {
-    throw new Error('Invalid smart account or asset contract ID.')
+    throw new PreBroadcastError('Invalid smart account or asset contract ID.')
   }
   const orderIdBytes = exactHex(params.orderIdHex, 32, 'orderId')
   const totalAmount = params.items.reduce((sum, it) => sum + it.price, 0n)
   if (totalAmount <= 0n || params.items.length === 0) {
-    throw new Error('Checkout requires at least one paid item.')
+    throw new PreBroadcastError('Checkout requires at least one paid item.')
   }
 
-  const server = rpcServer(profile)
-  onStatus?.('Checking Stellar Testnet head, allowlist, and balance…')
-  const head = await verifiedNetworkHead(server, profile)
-  await assertSmartAccountWasmHash(params.smartAccountId, profile, expectedWasmHash)
-  const [allowed, grant, currentBalance] = await Promise.all([
-    isContractAllowed(params.smartAccountId, profile.checkout, profile),
-    readOnChainDelegate(params.smartAccountId, pubkeyHex, profile),
-    readOnChainBalance(params.smartAccountId, params.assetContractId, profile),
-  ])
-  if (!allowed) {
-    throw new Error(
-      `This smart account does not allowlist the current checkout contract (${profile.checkout.slice(0, 8)}…). Deploy a new campaign passkey smart account to enable verified checkout procurement.`,
-    )
-  }
-  if (!grant || !grant.active) {
-    throw new Error('Delegate key is not active on-chain.')
-  }
-  if (Number(grant.expiresAt) * 1000 <= Date.now()) {
-    throw new Error('Delegate grant has expired on-chain.')
-  }
-  if (totalAmount > grant.maxPerOrder) {
-    throw new Error('Order amount exceeds delegate on-chain max per order.')
-  }
-  if (grant.spent + totalAmount > grant.cap) {
-    throw new Error('Order amount exceeds delegate on-chain remaining spend cap.')
-  }
-  if (currentBalance !== null && currentBalance < totalAmount) {
-    throw new Error(
-      `Smart account balance is ${Number(currentBalance) / 1e7} (${Number(totalAmount) / 1e7} needed). Fund the smart account in Campaigns -> Passkey account first.`,
-    )
-  }
-
-  const account = await server.getAccount(wallet.account)
-  const savedSeq = account.sequenceNumber()
-  const expirationLedger = head.sequence + 100
-
-  const checkoutContract = new Contract(profile.checkout)
-  const op = checkoutContract.call(
-    'checkout_v4',
-    new Address(params.smartAccountId).toScVal(),
-    xdr.ScVal.scvBytes(orderIdBytes),
-    new Address(params.assetContractId).toScVal(),
-    nativeToScVal(0, { type: 'u32' }),
-    xdr.ScVal.scvVec(params.items.map(encodeStandingItemV4ScVal)),
-    xdr.ScVal.scvVec([]),
-    xdr.ScVal.scvVoid(),
-    xdr.ScVal.scvVoid(),
-  )
-
-  const baseTx = new TransactionBuilder(new Account(wallet.account, savedSeq), {
-    fee: String(feePolicyFor(profile.network).inclusionFeeStroops),
-    networkPassphrase: profile.networkPassphrase,
-  })
-    .addOperation(op)
-    .setTimeout(300)
-    .build()
-
-  onStatus?.('Simulating delegated checkout_v4…')
-  const sim = await server.simulateTransaction(baseTx)
-  if (!rpc.Api.isSimulationSuccess(sim)) {
-    const rawErr = sim.error || 'Delegated checkout_v4 simulation failed.'
-    if (/Error\(Contract,\s*#10\)/.test(rawErr)) {
-      throw new Error(
-        'Insufficient smart account balance for checkout_v4 (SAC Error #10). Fund the smart account in Campaigns -> Passkey account first.',
+  let finalTx: ReturnType<TransactionBuilder['build']>
+  let server: rpc.Server
+  try {
+    server = rpcServer(profile)
+    onStatus?.('Checking Stellar Testnet head, allowlist, and balance…')
+    const head = await verifiedNetworkHead(server, profile)
+    await assertSmartAccountWasmHash(params.smartAccountId, profile, expectedWasmHash)
+    const [allowed, grant, currentBalance] = await Promise.all([
+      isContractAllowed(params.smartAccountId, profile.checkout, profile),
+      readOnChainDelegate(params.smartAccountId, pubkeyHex, profile),
+      readOnChainBalance(params.smartAccountId, params.assetContractId, profile),
+    ])
+    if (!allowed) {
+      throw new PreBroadcastError(
+        `This smart account does not allowlist the current checkout contract (${profile.checkout.slice(0, 8)}…). Deploy a new campaign passkey smart account to enable verified checkout procurement.`,
       )
     }
-    throw new Error(rawErr)
-  }
-  const assembled = rpc.assembleTransaction(baseTx, sim).build()
-  const firstOp = assembled.operations[0]
-  if (!firstOp || firstOp.type !== 'invokeHostFunction' || firstOp.func.type !== 'hostFunctionTypeInvokeContract') {
-    throw new Error('Unexpected checkout_v4 operation shape.')
-  }
+    if (!grant || !grant.active) {
+      throw new PreBroadcastError('Delegate key is not active on-chain.')
+    }
+    if (Number(grant.expiresAt) * 1000 <= Date.now()) {
+      throw new PreBroadcastError('Delegate grant has expired on-chain.')
+    }
+    if (totalAmount > grant.maxPerOrder) {
+      throw new PreBroadcastError('Order amount exceeds delegate on-chain max per order.')
+    }
+    if (grant.spent + totalAmount > grant.cap) {
+      throw new PreBroadcastError('Order amount exceeds delegate on-chain remaining spend cap.')
+    }
+    if (currentBalance !== null && currentBalance < totalAmount) {
+      throw new PreBroadcastError(
+        `Smart account balance is ${Number(currentBalance) / 1e7} (${Number(totalAmount) / 1e7} needed). Fund the smart account in Campaigns -> Passkey account first.`,
+      )
+    }
 
-  onStatus?.('Signing checkout_v4 with browser agent key…')
-  const signedAuth = await attachSmartAccountAuth(
-    assembled,
-    params.smartAccountId,
-    profile.networkId,
-    expirationLedger,
-    async (payloadHash) => {
-      const signature = await signWithDelegateKey(pubkeyHex, payloadHash)
-      return encodeDelegateAccountSignature({
-        delegatePubkeyHex: pubkeyHex,
-        signature,
-        nonce: grant.nonce,
-      })
-    },
-  )
-  if (signedAuth.length === 0) {
-    throw new Error('Transaction did not request authorization from this smart account.')
-  }
+    const account = await server.getAccount(wallet.account)
+    const savedSeq = account.sequenceNumber()
+    const expirationLedger = head.sequence + 100
 
-  onStatus?.('Metering delegated checkout_v4 fee…')
-  const inv = firstOp.func.invokeContract
-  const freshTx = new TransactionBuilder(new Account(wallet.account, savedSeq), {
-    fee: String(feePolicyFor(profile.network).inclusionFeeStroops),
-    networkPassphrase: profile.networkPassphrase,
-  })
-    .addOperation(
-      Operation.invokeContractFunction({
-        contract: Address.fromScAddress(inv.contractAddress).toString(),
-        function: String(inv.functionName),
-        args: inv.args,
-        auth: signedAuth,
-      }),
+    const checkoutContract = new Contract(profile.checkout)
+    const op = checkoutContract.call(
+      'checkout_v4',
+      new Address(params.smartAccountId).toScVal(),
+      xdr.ScVal.scvBytes(orderIdBytes),
+      new Address(params.assetContractId).toScVal(),
+      nativeToScVal(0, { type: 'u32' }),
+      xdr.ScVal.scvVec(params.items.map(encodeStandingItemV4ScVal)),
+      xdr.ScVal.scvVec([]),
+      xdr.ScVal.scvVoid(),
+      xdr.ScVal.scvVoid(),
     )
-    .setTimeout(300)
-    .build()
-  const resSim = await server.simulateTransaction(freshTx)
-  if (!rpc.Api.isSimulationSuccess(resSim)) {
-    throw new Error(resSim.error || 'Delegated checkout_v4 authorization simulation failed.')
+
+    const baseTx = new TransactionBuilder(new Account(wallet.account, savedSeq), {
+      fee: String(feePolicyFor(profile.network).inclusionFeeStroops),
+      networkPassphrase: profile.networkPassphrase,
+    })
+      .addOperation(op)
+      .setTimeout(300)
+      .build()
+
+    onStatus?.('Simulating delegated checkout_v4…')
+    const sim = await server.simulateTransaction(baseTx)
+    if (!rpc.Api.isSimulationSuccess(sim)) {
+      const rawErr = sim.error || 'Delegated checkout_v4 simulation failed.'
+      if (/Error\(Contract,\s*#10\)/.test(rawErr)) {
+        throw new PreBroadcastError(
+          'Insufficient smart account balance for checkout_v4 (SAC Error #10). Fund the smart account in Campaigns -> Passkey account first.',
+        )
+      }
+      throw new PreBroadcastError(rawErr)
+    }
+    const assembled = rpc.assembleTransaction(baseTx, sim).build()
+    const firstOp = assembled.operations[0]
+    if (!firstOp || firstOp.type !== 'invokeHostFunction' || firstOp.func.type !== 'hostFunctionTypeInvokeContract') {
+      throw new PreBroadcastError('Unexpected checkout_v4 operation shape.')
+    }
+
+    onStatus?.('Signing checkout_v4 with browser agent key…')
+    const signedAuth = await attachSmartAccountAuth(
+      assembled,
+      params.smartAccountId,
+      profile.networkId,
+      expirationLedger,
+      async (payloadHash) => {
+        const signature = await signWithDelegateKey(pubkeyHex, payloadHash)
+        return encodeDelegateAccountSignature({
+          delegatePubkeyHex: pubkeyHex,
+          signature,
+          nonce: grant.nonce,
+        })
+      },
+    )
+    if (signedAuth.length === 0) {
+      throw new PreBroadcastError('Transaction did not request authorization from this smart account.')
+    }
+
+    onStatus?.('Metering delegated checkout_v4 fee…')
+    const inv = firstOp.func.invokeContract
+    const freshTx = new TransactionBuilder(new Account(wallet.account, savedSeq), {
+      fee: String(feePolicyFor(profile.network).inclusionFeeStroops),
+      networkPassphrase: profile.networkPassphrase,
+    })
+      .addOperation(
+        Operation.invokeContractFunction({
+          contract: Address.fromScAddress(inv.contractAddress).toString(),
+          function: String(inv.functionName),
+          args: inv.args,
+          auth: signedAuth,
+        }),
+      )
+      .setTimeout(300)
+      .build()
+    const resSim = await server.simulateTransaction(freshTx)
+    if (!rpc.Api.isSimulationSuccess(resSim)) {
+      throw new PreBroadcastError(resSim.error || 'Delegated checkout_v4 authorization simulation failed.')
+    }
+    finalTx = rpc.assembleTransaction(freshTx, resSim).build()
+  } catch (err) {
+    if (err instanceof PreBroadcastError) throw err
+    throw new PreBroadcastError(err instanceof Error ? err.message : String(err))
   }
-  const finalTx = rpc.assembleTransaction(freshTx, resSim).build()
   const confirmed = await signVerifyAndSend(wallet, server, finalTx, profile, onStatus, params.journal)
   const orderDigest = computeV4SaOrderDigest(
     profile.networkId,

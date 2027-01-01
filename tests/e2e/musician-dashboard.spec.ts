@@ -71,6 +71,14 @@ test('musician can publish and unlist a recording while historical payouts and o
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
       await page.screenshot({ path: info.outputPath('dashboard-' + width + '.png'), fullPage: true })
     }
+    await page.goto('http://localhost/#dashboard?wallet=invalid')
+    await expect(page.getByRole('alert')).toContainText('Invalid wallet address. Expected a Stellar public key (G...).')
+    await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible()
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 })
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+      await page.screenshot({ path: info.outputPath('dashboard-invalid-' + width + '.png'), fullPage: true })
+    }
     const check = await offlineStudio(page)
     await selectFiles(page)
     await page.getByRole('button', { name: 'Verify original' }).click()

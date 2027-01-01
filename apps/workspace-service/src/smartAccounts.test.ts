@@ -1,10 +1,33 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { PGlite } from '@electric-sql/pglite'
 import { Keypair, StrKey } from '@stellar/stellar-sdk'
 import { Hono } from 'hono'
+import type postgres from 'postgres'
 import { describe, expect, it } from 'vitest'
 import { ARRANGEMENT_V4_PQ } from '../../../packages/stellar/src/deployment.ts'
 import { mountAuthNonceRoutes } from './authNonce.ts'
+import { runAdditiveMigrations } from './migrations/runner.ts'
 import { smartAccountRoutes, type ExpectedSmartAccountState } from './smartAccounts.ts'
+
+function makeSql(pg: PGlite): postgres.Sql {
+  const query = async (strings: TemplateStringsArray, ...vals: unknown[]) => {
+    const statement = strings.reduce((out, part, i) => out + '$' + i + part)
+    return (await pg.query(statement, vals)).rows
+  }
+  query.unsafe = (statement: string) => pg.exec(statement)
+  query.file = (path: string) => pg.exec(readFileSync(path, 'utf8'))
+  query.begin = (fn: (tx: postgres.Sql) => Promise<unknown>) =>
+    pg.transaction((tx) => {
+      const tQuery = async (strings: TemplateStringsArray, ...vals: unknown[]) => {
+        const statement = strings.reduce((out, part, i) => out + '$' + i + part)
+        return (await tx.query(statement, vals)).rows
+      }
+      tQuery.unsafe = (statement: string) => tx.exec(statement)
+      return fn(tQuery as unknown as postgres.Sql)
+    })
+  return query as unknown as postgres.Sql
+}
 
 describe('smartAccountRoutes (/api/v4/smart-accounts)', () => {
   it('enforces auth on reads, strict owner checks (including null owner_wallet), full on-chain account verification, and revokes cleanly', async () => {
@@ -13,117 +36,12 @@ describe('smartAccountRoutes (/api/v4/smart-accounts)', () => {
       networkId: ARRANGEMENT_V4_PQ.networkId,
       epoch: ARRANGEMENT_V4_PQ.epoch,
     }
-    const nonces = new Map<string, {
-      wallet: string; action: string; resourceId: string; nonce: string
-      expiresAt: Date; origin: string; networkId: string; epoch: string; payloadDigest: string; consumed: boolean
-    }>()
-    const sessions = new Map<string, { wallet: string; expiresAt: Date }>()
-    const accounts = new Map<string, Record<string, unknown>>()
-    const delegates = new Map<string, Record<string, unknown>>()
-
-    const sql = Object.assign(
-      async (strings: TemplateStringsArray, ...vals: unknown[]) => {
-        const q = strings.join('?').replace(/\s+/g, ' ').trim().toLowerCase()
-        if (q.includes('from studio_sessions')) {
-          const s = sessions.get(String(vals[0]))
-          if (!s || s.expiresAt.getTime() <= Date.now()) return []
-          return [{ wallet: s.wallet }]
-        }
-        if (q.startsWith('insert into action_nonces')) {
-          const [id, wallet, action, resourceId, nonce, expiresAt, origin, networkId, epoch, payloadDigest] = vals
-          nonces.set(String(id), {
-            wallet: String(wallet), action: String(action), resourceId: String(resourceId),
-            nonce: String(nonce), expiresAt: new Date(String(expiresAt)),
-            origin: String(origin), networkId: String(networkId), epoch: String(epoch),
-            payloadDigest: String(payloadDigest), consumed: false,
-          })
-          return []
-        }
-        if (q.includes('from action_nonces') && q.startsWith('select')) {
-          const [id, wallet, action, resourceId, origin, networkId, epoch, payloadDigest] = vals
-          const n = nonces.get(String(id))
-          if (!n || n.consumed || n.wallet !== wallet || n.action !== action || n.resourceId !== resourceId ||
-              n.origin !== origin || n.networkId !== networkId || n.epoch !== epoch || n.payloadDigest !== payloadDigest) {
-            return []
-          }
-          return [{
-            nonce: n.nonce, expires_at: n.expiresAt, origin: n.origin,
-            network_id: n.networkId, deployment_epoch: n.epoch, payload_digest: n.payloadDigest,
-          }]
-        }
-        if (q.startsWith('update action_nonces')) {
-          const n = nonces.get(String(vals[0]))
-          if (!n || n.consumed) return []
-          n.consumed = true
-          return [{ id: String(vals[0]) }]
-        }
-        if (q.startsWith('insert into campaign_smart_accounts')) {
-          const [contract_id, network_id, owner_wallet, campaign_id, owner_passkey_id, root_pubkey_hex, asset, budget_cap, max_per_order, expires_at, status] = vals
-          if (accounts.has(String(contract_id))) return []
-          accounts.set(String(contract_id), {
-            contract_id, network_id, owner_wallet, campaign_id, owner_passkey_id, root_pubkey_hex,
-            asset, budget_cap, max_per_order, expires_at, status, created_at: new Date(),
-          })
-          return [{ contract_id }]
-        }
-        if (q.includes('from campaign_smart_accounts')) {
-          if (q.includes('and contract_id =')) {
-            const [networkId, contractId] = vals
-            const row = accounts.get(String(contractId))
-            return row && row.network_id === networkId ? [row] : []
-          }
-          if (q.includes('and owner_wallet =') && q.includes('and campaign_id =')) {
-            const [networkId, ownerWallet, campaignId] = vals
-            return [...accounts.values()].filter(
-              (r) => r.network_id === networkId && r.owner_wallet === ownerWallet && r.campaign_id === campaignId,
-            )
-          }
-          if (q.includes('and owner_wallet =')) {
-            const [networkId, ownerWallet] = vals
-            return [...accounts.values()].filter(
-              (r) => r.network_id === networkId && r.owner_wallet === ownerWallet,
-            )
-          }
-          return [...accounts.values()].filter((r) => r.network_id === vals[0])
-        }
-        if (q.startsWith('insert into smart_account_delegates')) {
-          const [id, smart_account, delegate_pubkey, role, max_per_order, budget_cap, required_rights_mask, human_approval_required_for_private, expires_at] = vals
-          delegates.set(String(id), {
-            id, smart_account, delegate_pubkey, role, max_per_order, budget_cap,
-            required_rights_mask, human_approval_required_for_private, expires_at, revoked_at: null, paused_at: null, created_at: new Date(),
-          })
-          return []
-        }
-        if (q.includes('from smart_account_delegates')) {
-          if (q.includes('delegate_pubkey =') && q.includes('revoked_at is null')) {
-            const [sa, pk] = vals
-            const match = [...delegates.values()].find(
-              (d) => d.smart_account === sa && d.delegate_pubkey === pk && !d.revoked_at,
-            )
-            return match ? [match] : []
-          }
-          if (q.includes('where d.id =') || q.includes('where id =')) {
-            const [id, sa, networkId] = vals
-            const row = delegates.get(String(id))
-            if (!row || row.smart_account !== sa) return []
-            const acct = accounts.get(String(sa))
-            if (networkId !== undefined && acct?.network_id !== networkId) return []
-            return [{ ...row, owner_wallet: acct?.owner_wallet ?? null }]
-          }
-          const arg = vals[0]
-          const filterIds = Array.isArray(arg) ? arg : [arg]
-          return [...delegates.values()].filter((d) => filterIds.includes(d.smart_account))
-        }
-        if (q.startsWith('update smart_account_delegates')) {
-          const [revoked_at, id] = vals
-          const row = delegates.get(String(id))
-          if (row && !row.revoked_at) row.revoked_at = revoked_at
-          return []
-        }
-        return []
-      },
-      { begin: async (fn: (tx: unknown) => Promise<unknown>) => fn(sql) },
-    ) as unknown as Parameters<typeof smartAccountRoutes>[0]
+    const pg = new PGlite()
+    const sql = makeSql(pg)
+    try {
+    await sql.file('apps/workspace-service/src/catalog-schema.sql')
+    await sql.file('apps/workspace-service/src/marketplace-schema.sql')
+    await runAdditiveMigrations(sql, { target: 'testnet' })
 
     let chainAccountOk = true
     let verifiedExpected: { contractId: string; expected: ExpectedSmartAccountState } | null = null
@@ -139,17 +57,18 @@ describe('smartAccountRoutes (/api/v4/smart-accounts)', () => {
       verifyOnChainDelegate: async (_sa, _pk, expected) => chainDelegateActive === expected,
     }))
 
-    function createSessionToken(wallet: string): string {
+    async function createSessionToken(wallet: string): Promise<string> {
       const token = randomBytes(32).toString('hex')
       const digest = createHash('sha256').update(token).digest('hex')
-      sessions.set(digest, { wallet, expiresAt: new Date(Date.now() + 3_600_000) })
+      await sql`insert into studio_workspaces(wallet) values (${wallet}) on conflict do nothing`
+      await sql`insert into studio_sessions values (${digest}, ${wallet}, now() + interval '1 hour')`
       return token
     }
 
     const owner = Keypair.random()
     const stranger = Keypair.random()
-    const ownerToken = createSessionToken(owner.publicKey())
-    const strangerToken = createSessionToken(stranger.publicKey())
+    const ownerToken = await createSessionToken(owner.publicKey())
+    const strangerToken = await createSessionToken(stranger.publicKey())
     const ownerHeaders = { Authorization: `Bearer ${ownerToken}` }
     const strangerHeaders = { Authorization: `Bearer ${strangerToken}` }
 
@@ -198,49 +117,34 @@ describe('smartAccountRoutes (/api/v4/smart-accounts)', () => {
     }
 
     // Seed another owner's account and a legacy owner_wallet = null account with a delegate.
-    accounts.set(strangerContractId, {
-      contract_id: strangerContractId,
-      network_id: scope.networkId,
-      owner_wallet: stranger.publicKey(),
-      campaign_id: campaignId,
-      owner_passkey_id: 'cred-stranger',
-      root_pubkey_hex: '04' + 'b'.repeat(128),
-      asset,
-      budget_cap: '20000000',
-      max_per_order: '10000000',
-      expires_at: expiresAt,
-      status: 'active',
-      created_at: new Date(),
-    })
+    await sql`
+      insert into campaign_smart_accounts (
+        contract_id, network_id, owner_wallet, campaign_id, owner_passkey_id, root_pubkey_hex,
+        asset, budget_cap, max_per_order, expires_at, status
+      ) values (
+        ${strangerContractId}, ${scope.networkId}, ${stranger.publicKey()}, ${campaignId}, 'cred-stranger',
+        ${'04' + 'b'.repeat(128)}, ${asset}, '20000000', '10000000', ${expiresAt}, 'active'
+      )
+    `
     const orphanDelegateId = '33333333-3333-4333-8333-333333333333'
-    accounts.set(orphanContractId, {
-      contract_id: orphanContractId,
-      network_id: scope.networkId,
-      owner_wallet: null,
-      campaign_id: campaignId,
-      owner_passkey_id: 'cred-orphan',
-      root_pubkey_hex: '04' + 'c'.repeat(128),
-      asset,
-      budget_cap: '20000000',
-      max_per_order: '10000000',
-      expires_at: expiresAt,
-      status: 'active',
-      created_at: new Date(),
-    })
-    delegates.set(orphanDelegateId, {
-      id: orphanDelegateId,
-      smart_account: orphanContractId,
-      delegate_pubkey: '7'.repeat(64),
-      role: 'supervisor_agent',
-      max_per_order: '5000000',
-      budget_cap: '10000000',
-      required_rights_mask: 1,
-      human_approval_required_for_private: true,
-      expires_at: expiresAt,
-      revoked_at: null,
-      paused_at: null,
-      created_at: new Date(),
-    })
+    await sql`
+      insert into campaign_smart_accounts (
+        contract_id, network_id, owner_wallet, campaign_id, owner_passkey_id, root_pubkey_hex,
+        asset, budget_cap, max_per_order, expires_at, status
+      ) values (
+        ${orphanContractId}, ${scope.networkId}, ${null}, ${campaignId}, 'cred-orphan',
+        ${'04' + 'c'.repeat(128)}, ${asset}, '20000000', '10000000', ${expiresAt}, 'active'
+      )
+    `
+    await sql`
+      insert into smart_account_delegates (
+        id, smart_account, delegate_pubkey, role, max_per_order, budget_cap,
+        required_rights_mask, human_approval_required_for_private, expires_at, revoked_at, paused_at
+      ) values (
+        ${orphanDelegateId}, ${orphanContractId}, ${'7'.repeat(64)}, 'supervisor_agent',
+        '5000000', '10000000', 1, true, ${expiresAt}, ${null}, ${null}
+      )
+    `
 
     // Unauthenticated GET requests must fail closed with 401 and private, no-store.
     const unauthList = await app.request('/api/v4/smart-accounts')
@@ -321,7 +225,7 @@ describe('smartAccountRoutes (/api/v4/smart-accounts)', () => {
       }),
     ])
     expect([raceRes1.status, raceRes2.status].sort()).toEqual([200, 201])
-    accounts.delete(raceContractId)
+    await sql`delete from campaign_smart_accounts where contract_id = ${raceContractId}`
 
     // Idempotent retry with equivalent UTC ISO offset returns 200 with canonical account.
     const equivExpiresAt = expiresAt.replace(/Z$/, '+00:00')
@@ -385,20 +289,15 @@ describe('smartAccountRoutes (/api/v4/smart-accounts)', () => {
     })).status).toBe(409)
 
     const otherNetContractId = StrKey.encodeContract(Buffer.alloc(32, 0x66))
-    accounts.set(otherNetContractId, {
-      contract_id: otherNetContractId,
-      network_id: 'f'.repeat(64),
-      owner_wallet: owner.publicKey(),
-      campaign_id: campaignId,
-      owner_passkey_id: 'cred-other',
-      root_pubkey_hex: rootPubkeyHex,
-      asset,
-      budget_cap: '15000000',
-      max_per_order: '10000000',
-      expires_at: expiresAt,
-      status: 'active',
-      created_at: new Date(),
-    })
+    await sql`
+      insert into campaign_smart_accounts (
+        contract_id, network_id, owner_wallet, campaign_id, owner_passkey_id, root_pubkey_hex,
+        asset, budget_cap, max_per_order, expires_at, status
+      ) values (
+        ${otherNetContractId}, ${'f'.repeat(64)}, ${owner.publicKey()}, ${campaignId}, 'cred-other',
+        ${rootPubkeyHex}, ${asset}, '15000000', '10000000', ${expiresAt}, 'active'
+      )
+    `
     const otherNetDigest = createHash('sha256')
       .update(`${otherNetContractId}:${campaignId}:${rootPubkeyHex}:${asset}:15000000:10000000:${expiresAt}`)
       .digest('hex')
@@ -412,7 +311,7 @@ describe('smartAccountRoutes (/api/v4/smart-accounts)', () => {
         budgetCap: '15000000', maxPerOrder: '10000000', expiresAt, ...otherNetAuth,
       }),
     })).status).toBe(409)
-    accounts.delete(otherNetContractId)
+    await sql`delete from campaign_smart_accounts where contract_id = ${otherNetContractId}`
 
     // GET list returns only the authenticated owner's accounts (excludes stranger and null owner_wallet).
     const ownerList = await app.request(`/api/v4/smart-accounts?campaignId=${campaignId}`, { headers: ownerHeaders })
@@ -466,7 +365,10 @@ describe('smartAccountRoutes (/api/v4/smart-accounts)', () => {
       body: JSON.stringify({ ownerWallet: stranger.publicKey(), ...orphanRevAuth }),
     })
     expect(orphanRevRes.status).toBe(403)
-    expect(delegates.get(orphanDelegateId)?.revoked_at).toBeNull()
+    const [orphanRow] = await sql<{ revoked_at: Date | string | null }[]>`
+      select revoked_at from smart_account_delegates where id = ${orphanDelegateId}
+    `
+    expect(orphanRow?.revoked_at).toBeNull()
 
     // Add delegate.
     const delegatePubkey = '9'.repeat(64)
@@ -550,5 +452,8 @@ describe('smartAccountRoutes (/api/v4/smart-accounts)', () => {
     const supervisorRow = listBody.accounts[0]?.delegates.find((d) => d.id === delBody.id)
     expect(supervisorRow?.active).toBe(false)
     expect(supervisorRow?.revokedAt).toBeTruthy()
-  })
+    } finally {
+      await pg.close()
+    }
+  }, 30000)
 })

@@ -4,11 +4,13 @@ import {
   AgentHttpError,
   AmbiguousBroadcastError,
   assertChallengeWithinSession,
+  cancelPendingCheckout,
   encodeX402PaymentProof,
   fetchAgentBudget,
   fetchAgentProcurements,
   fetchV4SaOfferings,
   HumanApprovalRequiredError,
+  PreBroadcastError,
   VerifyingProcurementError,
   loadAgentSessions,
   parseX402ChallengeHeader,
@@ -23,6 +25,7 @@ import {
   X402_PROTOCOL,
   type X402Challenge,
 } from './agentClient'
+import { findPendingCheckout, loadAgentLibrary } from './agentMix'
 import { db } from '../orders/db'
 import type { AgentSessionRecord } from '../../../../packages/stellar/src/smartAccountWallet'
 
@@ -31,6 +34,7 @@ const originalFetch = globalThis.fetch
 afterEach(async () => {
   globalThis.fetch = originalFetch
   await db.agentSessions.clear()
+  await db.pendingPayments.clear()
   vi.restoreAllMocks()
 })
 
@@ -343,7 +347,46 @@ describe('agentClient x402 parser and bounded retry handler', () => {
     ).rejects.toThrow(/idempotency key/)
     await expect(
       procureStemWithX402(baseInput, async () => { throw new Error('wallet closed') }, signal, async () => chResp(challenge)),
-    ).rejects.toBeInstanceOf(AmbiguousBroadcastError)
+    ).rejects.toMatchObject({
+      name: 'AmbiguousBroadcastError',
+      message: 'Settlement interrupted before confirmation: wallet closed. Check orders before retrying.',
+    })
+    await expect(
+      procureStemWithX402(
+        baseInput,
+        async () => {
+          throw new Error('Smart account balance is 0 (5.5 needed). Fund the smart account in Campaigns -> Passkey account first.')
+        },
+        signal,
+        async () => chResp(challenge),
+      ),
+    ).rejects.toMatchObject({
+      name: 'AmbiguousBroadcastError',
+      message:
+        'Settlement interrupted before confirmation: Smart account balance is 0 (5.5 needed). Fund the smart account in Campaigns -> Passkey account first. Check orders before retrying.',
+    })
+    await expect(
+      procureStemWithX402(
+        baseInput,
+        async () => { throw new Error('RPC timed out!  ') },
+        signal,
+        async () => chResp(challenge),
+      ),
+    ).rejects.toMatchObject({
+      name: 'AmbiguousBroadcastError',
+      message: 'Settlement interrupted before confirmation: RPC timed out! Check orders before retrying.',
+    })
+    await expect(
+      procureStemWithX402(
+        baseInput,
+        async () => { throw new Error('   ') },
+        signal,
+        async () => chResp(challenge),
+      ),
+    ).rejects.toMatchObject({
+      name: 'AmbiguousBroadcastError',
+      message: 'Settlement interrupted before confirmation. Check orders before retrying.',
+    })
     await expect(
       procureStemWithX402(
         baseInput,
@@ -387,5 +430,116 @@ describe('agentClient x402 parser and bounded retry handler', () => {
           .mockResolvedValueOnce(new Response(JSON.stringify({ procurementId: 'pi', state: 'approved', overall: 'pass', exitCode: 0 }), { status: 200 })),
       ),
     ).resolves.toMatchObject({ state: 'approved' })
+  })
+
+  it('auto-cancels challenged rows on PreBroadcastError and blocks canceling while local recovery is pending', async () => {
+    const session = makeSession()
+    const challenge = makeChallenge()
+    const input = {
+      session,
+      stemId: 'Dew Point / Still Pool',
+      idempotencyKey: 'idem-1',
+      asset: challenge.asset,
+      amountUnits: challenge.amountUnits,
+      payee: challenge.payee,
+      requiredRightsMask: 1,
+      orderDigest: challenge.orderDigest,
+    }
+    const signal = new AbortController().signal
+
+    // PreBroadcastError cancels the exact server procurementId and rethrows PreBroadcastError (not AmbiguousBroadcastError)
+    const cancelFetcher = vi.fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ procurementId: '10094197-d9fd-4bd4-a8ef-8fa48600189d', state: 'challenged' }), {
+          status: 402,
+          headers: { 'X-Payment-Protocol': X402_PROTOCOL, 'X-Payment-Challenge': JSON.stringify(challenge) },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ state: 'refused', resolutionNote: 'Aborted before broadcast' }), { status: 200 }),
+      )
+    await expect(
+      procureStemWithX402(
+        input,
+        async () => { throw new PreBroadcastError('Smart account balance is 0 XLM (5.5 XLM needed).') },
+        signal,
+        cancelFetcher,
+      ),
+    ).rejects.toBeInstanceOf(PreBroadcastError)
+    expect(cancelFetcher).toHaveBeenNthCalledWith(
+      2,
+      '/api/v4/agent-pay/procurements/10094197-d9fd-4bd4-a8ef-8fa48600189d/decision',
+      expect.objectContaining({ method: 'POST' }),
+    )
+
+    // If auto-cancel fails (e.g. offline), original error is preserved with a hint to cancel in Library
+    const offlineCancelFetcher = vi.fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ procurementId: '10094197-d9fd-4bd4-a8ef-8fa48600189d', state: 'challenged' }), {
+          status: 402,
+          headers: { 'X-Payment-Protocol': X402_PROTOCOL, 'X-Payment-Challenge': JSON.stringify(challenge) },
+        }),
+      )
+      .mockRejectedValueOnce(new Error('network down'))
+    await expect(
+      procureStemWithX402(
+        input,
+        async () => { throw new PreBroadcastError('Smart account balance is 0 XLM.') },
+        signal,
+        offlineCancelFetcher,
+      ),
+    ).rejects.toThrow(/10094197.*Library/)
+
+    // cancelPendingCheckout refuses while a local pendingPayments record exists for the smart account
+    await db.pendingPayments.put({
+      smartAccount: session.smartAccount,
+      wallet: 'GABC',
+      orderId: 'ord-1',
+      body: '{}',
+      proof: { txHash: 'ab'.repeat(32), profile: challenge.epoch, orderId: challenge.orderDigest },
+    })
+    const neverFetch = vi.fn()
+    await expect(
+      cancelPendingCheckout({ procurementId: '10094197-d9fd-4bd4-a8ef-8fa48600189d', smartAccount: session.smartAccount }, signal, neverFetch),
+    ).rejects.toThrow(/pending recovery/i)
+    expect(neverFetch).not.toHaveBeenCalled()
+    await db.pendingPayments.clear()
+
+    // loadAgentLibrary + findPendingCheckout match active checkouts by source and fallback title
+    const future = new Date(Date.now() + 300_000).toISOString()
+    const past = new Date(Date.now() - 1000).toISOString()
+    const libFetcher = vi.fn(async () =>
+      new Response(JSON.stringify({
+        stems: [],
+        pendingCheckouts: [
+          {
+            procurementId: 'expired-id', smartAccount: session.smartAccount, delegateId: session.delegateId,
+            stemId: 'Dew Point', asset: challenge.asset, assetSymbol: 'XLM', amountUnits: '55000000',
+            sources: ['src-a'], expiresAt: past, createdAt: past,
+          },
+          {
+            procurementId: 'active-id', smartAccount: session.smartAccount, delegateId: session.delegateId,
+            stemId: 'Dew Point', asset: challenge.asset, assetSymbol: 'XLM', amountUnits: '55000000',
+            sources: ['src-a'], expiresAt: future, createdAt: future,
+          },
+        ],
+      }), { status: 200 }),
+    )
+    const snapshot = await loadAgentLibrary(libFetcher, signal)
+    expect(snapshot.stems).toEqual([])
+    expect(
+      findPendingCheckout(
+        [{ title: 'Dew Point', grant: { source: 'src-a' } }] as never,
+        snapshot.pendingCheckouts,
+        session.smartAccount,
+      )?.procurementId,
+    ).toBe('active-id')
+    expect(
+      findPendingCheckout(
+        [{ title: 'Dew Point', grant: { source: 'src-other' } }] as never,
+        [{ ...snapshot.pendingCheckouts[1]!, sources: [] }],
+        session.smartAccount,
+      )?.procurementId,
+    ).toBe('active-id')
   })
 })

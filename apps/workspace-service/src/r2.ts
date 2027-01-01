@@ -71,9 +71,13 @@ export const previewLimit = 24 * MiB
 export const backupLimit = limits.backup
 export const deliveryLimit = limits.wav
 export const reviewLimit = 240 * MiB
-const partSize = 8 * MiB
+export const reviewPartSize = 8 * MiB
+export const minMultipartPartSize = 5 * MiB
+const partSize = reviewPartSize
 const singlePutLimit = 16 * MiB
 const maxPartConcurrency = 4
+const contentTypeFor = (key: string) =>
+  key.startsWith('zk/') || key.endsWith('.stpf') ? 'application/octet-stream' : 'audio/wav'
 const limitFor = (key: string) => {
   if (key.startsWith('zk/')) return limits.zkpf
   if (key.endsWith('/licensed.stpf')) return backupLimit
@@ -82,6 +86,15 @@ const limitFor = (key: string) => {
 
 function md5Base64(body: Uint8Array) {
   return createHash('md5').update(body).digest('base64')
+}
+
+function isNoSuchUploadError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false
+  const name = 'name' in error ? String(error.name) : ''
+  const meta = '$metadata' in error && error.$metadata && typeof error.$metadata === 'object'
+    ? error.$metadata as { httpStatusCode?: number }
+    : undefined
+  return name === 'NoSuchUpload' || meta?.httpStatusCode === 404
 }
 
 async function abortMultipart(client: S3Client, Bucket: string, Key: string, UploadId: string) {
@@ -260,7 +273,7 @@ export function r2Storage(
     async put(Key, source) {
       await ensureIdentity()
       if (Key === BUCKET_IDENTITY_KEY) throw Error('Cannot overwrite bucket identity marker')
-      const target = { Key, Bucket, ContentType: Key.startsWith('zk/') || Key.endsWith('.stpf') ? 'application/octet-stream' : 'audio/wav' }
+      const target = { Key, Bucket, ContentType: contentTypeFor(Key) }
       const limit = limitFor(Key)
       if (source instanceof Uint8Array) {
         if (!source.length) throw Error('Empty audio object')
@@ -279,6 +292,48 @@ export function r2Storage(
       await ensureIdentity()
       if (Key === BUCKET_IDENTITY_KEY) throw Error('Cannot remove bucket identity marker')
       await client.send(new DeleteObjectCommand({ Key, Bucket }))
+    },
+    async createMultipart(Key) {
+      await ensureIdentity()
+      if (Key === BUCKET_IDENTITY_KEY) throw Error('Cannot overwrite bucket identity marker')
+      const { UploadId } = await client.send(
+        new CreateMultipartUploadCommand({ Key, Bucket, ContentType: contentTypeFor(Key) }),
+      )
+      if (!UploadId) throw Error('Missing multipart upload ID')
+      return UploadId
+    },
+    async uploadPart(Key, UploadId, PartNumber, Body) {
+      await ensureIdentity()
+      if (Key === BUCKET_IDENTITY_KEY) throw Error('Cannot overwrite bucket identity marker')
+      if (!Body.length || Body.length > reviewPartSize) throw Error('Invalid multipart part size')
+      const { ETag } = await client.send(
+        new UploadPartCommand({ Key, Bucket, UploadId, PartNumber, Body, ContentMD5: md5Base64(Body) }),
+      )
+      if (!ETag) throw Error('Missing part receipt')
+      return ETag
+    },
+    async completeMultipart(Key, UploadId, parts) {
+      await ensureIdentity()
+      if (Key === BUCKET_IDENTITY_KEY) throw Error('Cannot overwrite bucket identity marker')
+      const sorted = [...parts].sort((a, b) => a.partNumber - b.partNumber)
+      await client.send(new CompleteMultipartUploadCommand({
+        Key,
+        Bucket,
+        UploadId,
+        MultipartUpload: {
+          Parts: sorted.map((part) => ({ PartNumber: part.partNumber, ETag: part.etag })),
+        },
+        IfNoneMatch: '*',
+      }))
+    },
+    async abortMultipart(Key, UploadId) {
+      await ensureIdentity()
+      if (Key === BUCKET_IDENTITY_KEY) throw Error('Cannot overwrite bucket identity marker')
+      try {
+        await client.send(new AbortMultipartUploadCommand({ Key, Bucket, UploadId }))
+      } catch (error) {
+        if (!isNoSuchUploadError(error)) throw error
+      }
     },
   }
 }

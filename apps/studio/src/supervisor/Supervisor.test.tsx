@@ -23,11 +23,13 @@ const mocks = vi.hoisted(() => ({
   recheck: vi.fn(),
   hasDelegateKey: vi.fn(),
   isContractAllowed: vi.fn(),
+  readOnChainBalance: vi.fn(),
   submitDelegatedCheckoutV4: vi.fn(),
   registerPayment: vi.fn(async () => {}),
   fetchV4SaOfferings: vi.fn(),
   procureStemWithX402: vi.fn(),
   loadStems: vi.fn(),
+  pendingCheckouts: [] as unknown[],
   quoteMix: vi.fn(),
   wallet: { current: { account: 'GACCOUNT' } as { account: string } | null },
 }))
@@ -49,7 +51,8 @@ vi.mock('../audio/arrange', () => ({
     Math.max(0, ...session.clips.map((clip) => clip.start + clip.to - clip.from)),
   getLimits: () => ({ unity: 100, frames: 1_000_000, sources: 8, tracks: 8, clips: 20, bytes: 1_000_000 }),
 }))
-vi.mock('../catalog/arrangement', () => ({
+vi.mock('../catalog/arrangement', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../catalog/arrangement')>()),
   applyPermission: mocks.applyPermission,
   listings: mocks.listings,
 }))
@@ -87,6 +90,8 @@ vi.mock('./selection', async () => {
     recheck: mocks.recheck,
     optionAsset: actual.optionAsset,
     formatOptionPrice: actual.formatOptionPrice,
+    currencyExcludedMentions: actual.currencyExcludedMentions,
+    formatCurrencyExclusions: actual.formatCurrencyExclusions,
   }
 })
 vi.mock('../../../../packages/stellar/src/delegateKeystore', () => ({
@@ -99,12 +104,18 @@ vi.mock('../../../../packages/stellar/src/smartAccountTx', () => ({
   computeV4SaOrderDigest: () => '11'.repeat(32),
   agentTermsDigest: () => '22'.repeat(32),
   isContractAllowed: mocks.isContractAllowed,
+  readOnChainBalance: mocks.readOnChainBalance,
   submitDelegatedCheckoutV4: mocks.submitDelegatedCheckoutV4,
 }))
 vi.mock('./agentMix', async () => {
   const actual = await vi.importActual<typeof import('./agentMix')>('./agentMix')
   return {
     loadStems: mocks.loadStems,
+    loadAgentLibrary: async (fetcher: unknown, signal: unknown) => ({
+      stems: await mocks.loadStems(fetcher, signal),
+      pendingCheckouts: mocks.pendingCheckouts,
+    }),
+    findPendingCheckout: actual.findPendingCheckout,
     quoteMix: mocks.quoteMix,
     x402BlockReason: actual.x402BlockReason,
   }
@@ -295,13 +306,16 @@ beforeEach(() => {
   mocks.editionBlockers.mockReturnValue([])
   mocks.applyPermission.mockImplementation((row: unknown) => ({ ...(row as object), title: 'Private Drums' }))
   mocks.available.mockReturnValue(true)
+  mocks.listings.mockResolvedValue([])
   mocks.shortlist.mockReturnValue([option])
   mocks.materialize.mockResolvedValue(projectSession)
   mocks.recheck.mockResolvedValue(undefined)
   mocks.hasDelegateKey.mockResolvedValue(true)
   mocks.isContractAllowed.mockResolvedValue(true)
+  mocks.readOnChainBalance.mockResolvedValue(1_000_000_000n)
   mocks.submitDelegatedCheckoutV4.mockResolvedValue({ txHash: 'cc'.repeat(32), ledger: 123 })
   mocks.loadStems.mockResolvedValue([])
+  mocks.pendingCheckouts = []
   mocks.quoteMix.mockReturnValue({ due: [], reused: [], single: [], total: 0n, blocked: '', assetSymbol: 'XLM', clips: projectSession.clips })
   URL.createObjectURL = vi.fn(() => 'blob:preview')
   URL.revokeObjectURL = vi.fn()
@@ -1001,6 +1015,15 @@ describe('Supervisor', () => {
     await buy()
     expect(await screen.findByText(/older checkout allowlist/i)).toBeTruthy()
 
+    // Zero smart account balance aborts before issuing an HTTP 402 challenge
+    mocks.readOnChainBalance.mockResolvedValueOnce(0n)
+    const callsBeforeZero = authedFetch.mock.calls.length
+    await buy()
+    expect(await screen.findByText(/Smart account balance is 0 XLM/i)).toBeTruthy()
+    expect(
+      authedFetch.mock.calls.slice(callsBeforeZero).some(([url]) => String(url).includes('/procure')),
+    ).toBe(false)
+
     // No matching offering
     authedFetch.mockResolvedValueOnce(new Response(JSON.stringify({ offerings: [] }), { status: 200 }))
     await buy()
@@ -1074,6 +1097,41 @@ describe('Supervisor', () => {
     await waitFor(() => expect(mocks.submitDelegatedCheckoutV4).toHaveBeenCalled())
     expect(mocks.registerPayment).toHaveBeenCalled()
     await waitFor(() => expect(location.hash).toBe('#library'))
+
+    // Active unpaid checkout blocks Buy button and lets user cancel inline
+    cleanup()
+    mocks.pendingCheckouts = [{
+      procurementId: '10094197-d9fd-4bd4-a8ef-8fa48600189d',
+      smartAccount: saId,
+      delegateId: delId,
+      stemId: 'Drums',
+      asset: TESTNET.nativeSac,
+      assetSymbol: 'XLM',
+      amountUnits: '10000000',
+      sources: ['src'],
+      expiresAt: new Date(Date.now() + 600_000).toISOString(),
+      createdAt: new Date().toISOString(),
+    }]
+    authedFetch.mockImplementation(async (url: string) => {
+      if (url.includes('/decision')) {
+        mocks.pendingCheckouts = []
+        return new Response(JSON.stringify({ state: 'refused', resolutionNote: 'Canceled unpaid checkout in Supervisor' }), { status: 200 })
+      }
+      if (url.includes('/budget/')) {
+        return new Response(JSON.stringify({
+          smartAccount: saId, delegateId: delId, asset: TESTNET.nativeSac, assetSymbol: 'XLM',
+          spentUnits: '0', remainingCapUnits: '150000000', effectiveCapUnits: '150000000',
+          effectiveMaxPerOrderUnits: '100000000', requiredRightsMask: 1,
+          humanApprovalRequiredForPrivate: true, paused: false, pausedAt: null, active: true,
+        }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ procurements: [] }), { status: 200 })
+    })
+    render(<BuyHost />)
+    expect(await screen.findByText(/Unpaid checkout open/i)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Buy with agent budget/i })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel checkout' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /Buy with agent budget/i })).toBeTruthy())
 
     // loadStems error alert
     cleanup()
@@ -1236,5 +1294,57 @@ describe('Supervisor', () => {
 
     await db.agentSessions.clear()
     await db.smartAccounts.clear()
+  })
+
+  it('notes explicitly named USDC stems excluded by an XLM currency search and appends the note when no XLM option fits', async () => {
+    const baseGrant = (listing('x1') as { grant: Record<string, unknown> }).grant
+    const xlmRow = listing('x1', {
+      title: 'Switch On',
+      artistName: 'Maya',
+      genre: 'Sonic branding',
+      tags: ['Pack: Signal', 'pop'],
+      grant: { ...baseGrant, minPrice: '10000000', source: '6'.repeat(64) },
+    })
+    const usdcRow = listing('u1', {
+      title: 'Quartz Pulse',
+      artistName: 'Tessa',
+      genre: 'House',
+      tags: ['Pack: Clearline', 'drums', 'house', 'usdc'],
+      grant: { ...baseGrant, asset: TESTNET_USDC.contractId, minPrice: '1000000', source: '7'.repeat(64) },
+    })
+    mocks.listings.mockResolvedValue([xlmRow, usdcRow])
+    mocks.shortlist.mockReturnValueOnce([{ rows: [xlmRow], clips: projectSession.clips, price: 10000000n, score: 1 }])
+    mocks.ask.mockResolvedValueOnce({
+      intent: 'search',
+      reply: 'Checking XLM matches under 1 XLM.',
+      constraints: { ...specs, asset: 'XLM', maxXlm: '1', preferences: ['short', 'house'] },
+    })
+    render(<Host project={makeProject()} />)
+    fireEvent.change(screen.getByLabelText('Message Supervisor'), {
+      target: { value: 'Find Quartz Pulse or short house stems under 1 XLM' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }))
+
+    await screen.findByText(/First preview · Switch On · 1 test XLM/)
+    expect(
+      screen.getAllByText(/Excluded by XLM filter · Quartz Pulse \(0\.1 test USDC\) is priced in USDC\./).length,
+    ).toBeGreaterThanOrEqual(2)
+
+    fireEvent.click(screen.getByRole('button', { name: '+ New chat' }))
+    expect(screen.queryByRole('status')).toBeNull()
+
+    mocks.shortlist.mockImplementationOnce(() => {
+      throw Error('No compatible recording priced in XLM.')
+    })
+    mocks.ask.mockResolvedValueOnce({
+      intent: 'search',
+      reply: 'Checking Quartz Pulse in XLM.',
+      constraints: { ...specs, asset: 'XLM', maxXlm: '1', preferences: ['Quartz Pulse'] },
+    })
+    fireEvent.change(screen.getByLabelText('Message Supervisor'), {
+      target: { value: 'Find Quartz Pulse under 1 XLM' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }))
+    await screen.findByText(/No compatible recording priced in XLM\. Excluded by XLM filter · Quartz Pulse \(0\.1 test USDC\) is priced in USDC\./)
   })
 })

@@ -99,17 +99,27 @@ export const decision = z.strictObject({
 })
 export type Metadata = z.infer<typeof metadata>
 
-// Only accept canonical stereo PCM16. Reject ancillary chunks so an embedded private
-// license or source recording cannot accidentally travel with an audition.
-export function validatePreview(data: Buffer, length: number, version: Metadata['versions'][number]) {
+export function hasLicenseMetadata(m: Omit<Metadata, 'nonceId' | 'signature'>) {
+  return Boolean(m.deliverableAllowed && m.orderId && m.orderDigest && m.txHash && m.briefJson && m.reviewKitJson)
+}
+
+export function expectedPreviewLength(version: Metadata['versions'][number]) {
   const recipe = Buffer.from(version.recipeHex, 'hex')
   const frames = recipe.readUInt32BE(2)
   if (recipe[0] !== 1 && recipe.length !== 10 + recipe[7]! * 7 + recipe.readUInt16BE(8) * (recipe[0] === 3 ? 22 : 14))
     throw new UploadError('Invalid multitrack preview')
+  if (frames / 48000 !== version.durationSeconds)
+    throw new UploadError('Invalid preview')
+  return 44 + frames * 4
+}
+
+// Only accept canonical stereo PCM16. Reject ancillary chunks so an embedded private
+// license or source recording cannot accidentally travel with an audition.
+export function validatePreview(data: Buffer, length: number, version: Metadata['versions'][number]) {
+  const expected = expectedPreviewLength(version)
   if (
     data.length !== 44 ||
-    length !== 44 + frames * 4 ||
-    frames / 48000 !== version.durationSeconds ||
+    length !== expected ||
     data.toString('latin1', 0, 4) !== 'RIFF' ||
     data.readUInt32LE(4) !== length - 8 ||
     data.toString('latin1', 8, 16) !== 'WAVEfmt ' ||

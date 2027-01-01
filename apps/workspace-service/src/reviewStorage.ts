@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { UploadError } from './reviewUpload.ts'
 import { validatePreview, type Metadata } from './reviewInput.ts'
 
-async function* validateReviewStream(
+export async function* validateReviewStream(
   file: AsyncIterable<Uint8Array>,
   multitrack: boolean,
   version: Metadata['versions'][number] | undefined,
@@ -76,20 +76,59 @@ export async function storeAndReadReviewFile(
   }
 }
 
+export interface StagedFileEntry {
+  key: string
+  completed?: boolean
+  uploadId?: string
+  size?: number
+  checksum?: string | null
+  state?: string
+  parts?: Record<string, { etag: string; size: number }>
+}
+
+export type StagedFilesMap = Record<string, StagedFileEntry>
+
+export async function cleanupStagedFiles(
+  storage: Storage,
+  id: string,
+  previewCount: number,
+  hasDelivery: boolean,
+  stagedFiles?: StagedFilesMap | null,
+) {
+  const prefix = 'reviews/' + id + '/'
+  const removals: Promise<unknown>[] = []
+  if (stagedFiles && typeof stagedFiles === 'object') {
+    for (const entry of Object.values(stagedFiles)) {
+      if (entry && typeof entry.key === 'string' && entry.key.startsWith(prefix) && entry.uploadId && !entry.completed) {
+        if (storage.abortMultipart) removals.push(storage.abortMultipart(entry.key, entry.uploadId))
+      }
+    }
+  }
+  for (let i = 0; i < previewCount; i++) removals.push(storage.remove(prefix + i + '.wav'))
+  if (hasDelivery) {
+    removals.push(storage.remove(prefix + 'licensed.wav'))
+    removals.push(storage.remove(prefix + 'licensed.stpf'))
+  }
+  return Promise.allSettled(removals)
+}
+
 // Keep the digest tombstone for 410. Failed deletes remain eligible on the next pass.
 export async function pruneReviews(sql: postgres.Sql, storage: Storage) {
   // Claim expired uploads by updating them first. This serializes against
   // publication, which consumes the staging row inside its SQL transaction.
   const abandoned = await sql`update review_uploads set expires_at=now()
     where id in (select id from review_uploads where expires_at <= now() order by expires_at limit 100)
-    returning id,preview_count,has_delivery`
+    returning id,preview_count,has_delivery,staged_files`
   for (const row of abandoned) {
-    const prefix = 'reviews/' + row.id + '/'
-    for (let i = 0; i < row.preview_count; i++) await storage.remove(prefix + i + '.wav')
-    if (row.has_delivery) {
-      await storage.remove(prefix + 'licensed.wav')
-      await storage.remove(prefix + 'licensed.stpf')
-    }
+    const results = await cleanupStagedFiles(
+      storage,
+      row.id,
+      row.preview_count,
+      row.has_delivery,
+      row.staged_files as StagedFilesMap | null | undefined,
+    )
+    const firstRejected = results.find((r): r is PromiseRejectedResult => r.status === 'rejected')
+    if (firstRejected) throw firstRejected.reason
     await sql`delete from review_uploads where id=${row.id}`
   }
   const rows = await sql`select id,deliverable_object_key from review_links where pruned_at is null

@@ -38,6 +38,7 @@ import {
 import type { PayoutWallet } from './wallet.ts'
 
 export {
+  PreBroadcastError,
   attachSmartAccountAuth,
   computeSorobanAuthPayload,
   type PaymentJournal,

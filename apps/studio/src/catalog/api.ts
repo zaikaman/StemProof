@@ -252,15 +252,46 @@ export async function getDashboard(account: string, multi = false): Promise<Dash
       throw Error('Local catalog unavailable. Restart pnpm dev, then retry.')
     throw Error('Connect to the Testnet catalog to load your dashboard.')
   }
-  return request<Dashboard>('musicians/' + encodeURIComponent(account) + '/dashboard', undefined, 'GET', multi ? '/api/v3/' : '/api/v2/')
+  const api = multi ? '/api/v3/' : '/api/v2/'
+  const response = await fetch(api + 'musicians/' + encodeURIComponent(account) + '/dashboard', {
+    cache: 'no-store',
+    redirect: 'error',
+    credentials: 'omit',
+  })
+  if (response.status === 400) {
+    const payload = await response.json().catch(() => null) as { error?: unknown } | null
+    const message =
+      typeof payload?.error === 'string' && payload.error.trim() && payload.error !== 'Invalid input'
+        ? payload.error
+        : 'Invalid wallet address. Expected a Stellar public key (G...).'
+    throw Error(message)
+  }
+  if (!response.ok || !response.headers.get('Content-Type')?.includes('application/json'))
+    throw Error(
+      response.status === 403
+        ? 'Wallet authorization failed. Check the connected account and sign again.'
+        : 'Catalog unavailable. Check your connection and retry.',
+    )
+  return response.json() as Promise<Dashboard>
 }
 
 export const EMPTY_PAYLOAD_DIGEST = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
 
 export type AuthorizeOptions = {
   api?: '/api/v4/compliance/' | '/api/v4/' | '/api/v2/' | ReturnType<typeof arrangementApi>
+  apiOrigin?: string
   deployment?: Pick<import('@stemproof/stellar').Profile, 'networkId' | 'epoch'>
   payloadDigest?: string
+}
+
+export function uploadApiOrigin(): string {
+  if (typeof document === 'undefined') return ''
+  const raw = document.querySelector('meta[name="stemproof-api-origin"]')?.getAttribute('content')?.trim()
+  if (!raw) return ''
+  const parsed = URL.parse(raw)
+  if (!parsed || parsed.protocol !== 'https:' || parsed.origin !== raw) return ''
+  if (typeof location !== 'undefined' && parsed.origin === location.origin) return ''
+  return parsed.origin
 }
 
 export async function authorize(
@@ -270,6 +301,7 @@ export async function authorize(
   options: AuthorizeOptions = {},
 ) {
   const api = options.api ?? (options.deployment && options.deployment.epoch === ARRANGEMENT_ASSETS.epoch ? '/api/v4/assets/' : options.deployment && options.deployment.epoch !== TESTNET.epoch ? '/api/v3/' : '/api/v2/')
+  const apiBase = options.apiOrigin ? options.apiOrigin + api : api
   const deployment =
     options.deployment ??
     (api === '/api/v4/assets/' ? ARRANGEMENT_ASSETS : api === '/api/v3/history/' ? HISTORICAL_ARRANGEMENT : api === '/api/v3/' ? ARRANGEMENT : TESTNET)
@@ -290,7 +322,7 @@ export async function authorize(
       deploymentEpoch: deployment.epoch,
     }),
     'POST',
-    api,
+    apiBase,
   )
   if (
     typeof nonceId !== 'string' ||
@@ -478,7 +510,8 @@ export async function publish(meta: Metadata, wav: Uint8Array<ArrayBuffer>) {
   const data = new FormData()
   data.set('metadata', JSON.stringify(meta))
   data.set('audio', new Blob([wav], { type: 'audio/wav' }), 'stem.wav')
-  const result = await request<{ id: string }>('stems', data)
+  const apiOrigin = uploadApiOrigin()
+  const result = await request<{ id: string }>('stems', data, 'POST', apiOrigin ? apiOrigin + '/api/v2/' : '/api/v2/')
   stemsCache = undefined
   return result.id
 }
@@ -594,18 +627,191 @@ type ShareInput = {
   delivery?: { file: File; orderId: string; orderDigest: string; txHash: string; briefJson: string; reviewKitJson: string; deliveryIndex: number }
 }
 
+type ReviewUploadSession = {
+  uploadId: string
+  uploadToken: string
+  partSize: number
+  multipart: boolean
+  expiresAt: string
+}
+
+const REVIEW_UPLOAD_CONCURRENCY = 4
+const REVIEW_RETRY_DELAYS_MS = [300, 900]
+
+function reviewUploadError(status: number): Error {
+  return Error(
+    status === 403
+      ? 'Wallet authorization failed. Check the connected account and sign again.'
+      : status === 400
+      ? 'Check the submitted details and try again.'
+      : status === 413
+      ? 'Review too large. Choose a smaller WAV or fewer versions.'
+      : status === 409
+      ? 'This upload is already in progress. Retry in a moment.'
+      : status === 410
+      ? 'This upload expired. Create the link again.'
+      : 'Catalog unavailable. Check your connection and retry.',
+  )
+}
+
+async function fetchReviewWithRetry(url: string, init: RequestInit): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const response = await fetch(url, {
+        ...init,
+        cache: 'no-store',
+        redirect: 'error',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+      })
+      if (
+        !response.ok &&
+        [429, 502, 503, 504].includes(response.status) &&
+        attempt < REVIEW_RETRY_DELAYS_MS.length
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, REVIEW_RETRY_DELAYS_MS[attempt]!))
+        continue
+      }
+      return response
+    } catch (error) {
+      if (attempt >= REVIEW_RETRY_DELAYS_MS.length) throw error
+      await new Promise((resolve) => setTimeout(resolve, REVIEW_RETRY_DELAYS_MS[attempt]!))
+    }
+  }
+}
+
 export async function createReviewLink(wallet: PayoutWallet, input: ShareInput): Promise<ReviewLink> {
   const { versions, delivery, ...fields } = input
   const { file, ...license } = delivery ?? { file: undefined }
-  const form = new FormData()
   const descriptors = versions.map(({ wav: _wav, ...version }) => version)
-  form.set('metadata', JSON.stringify({
-    ...fields, versions: descriptors, deliverableAllowed: !!file, ...license, wallet: wallet.account,
-    ...await authorize(wallet, 'create_review', wallet.account),
-  }))
-  versions.forEach(({ wav }, i) => form.set('v' + i, wav, 'preview.wav'))
-  if (file) form.set('deliverable', file)
-  return request<ReviewLink>('reviews', form)
+  const apiOrigin = uploadApiOrigin()
+  const base = apiOrigin + '/api/v2/'
+  const proof = await authorize(wallet, 'create_review', wallet.account, apiOrigin ? { apiOrigin } : {})
+  const session = await request<ReviewUploadSession>(
+    'reviews/uploads',
+    enc({
+      ...fields,
+      versions: descriptors,
+      deliverableAllowed: !!file,
+      ...license,
+      wallet: wallet.account,
+      ...proof,
+    }),
+    'POST',
+    base,
+  )
+  const uploadBase = base + 'reviews/uploads/' + encodeURIComponent(session.uploadId)
+  const authHeader = { Authorization: 'Bearer ' + session.uploadToken }
+  const files: { slot: string; blob: Blob }[] = versions.map(({ wav }, i) => ({ slot: 'v' + i, blob: wav }))
+  if (file) files.push({ slot: 'deliverable', blob: file })
+
+  try {
+    const multipartFiles: { slot: string; blob: Blob; partCount: number }[] = []
+    const singleFiles: { slot: string; blob: Blob }[] = []
+    for (const item of files) {
+      if (session.multipart && item.blob.size > session.partSize) {
+        multipartFiles.push({
+          ...item,
+          partCount: Math.ceil(item.blob.size / session.partSize),
+        })
+      } else {
+        singleFiles.push(item)
+      }
+    }
+
+    await Promise.all(
+      multipartFiles.map(async ({ slot }) => {
+        const res = await fetch(uploadBase + '/files/' + slot + '/multipart', {
+          method: 'POST',
+          headers: authHeader,
+          cache: 'no-store',
+          redirect: 'error',
+          credentials: 'omit',
+          referrerPolicy: 'no-referrer',
+        })
+        if (!res.ok) throw reviewUploadError(res.status)
+      }),
+    )
+
+    const tasks: (() => Promise<void>)[] = []
+    for (const { slot, blob } of singleFiles) {
+      tasks.push(async () => {
+        const res = await fetchReviewWithRetry(uploadBase + '/files/' + slot, {
+          method: 'PUT',
+          headers: { ...authHeader, 'Content-Type': 'application/octet-stream' },
+          body: blob,
+        })
+        if (!res.ok) throw reviewUploadError(res.status)
+      })
+    }
+    for (const { slot, blob, partCount } of multipartFiles) {
+      for (let i = 0; i < partCount; i++) {
+        const partNumber = i + 1
+        const start = i * session.partSize
+        const chunk = blob.slice(start, Math.min(blob.size, start + session.partSize))
+        tasks.push(async () => {
+          const res = await fetchReviewWithRetry(uploadBase + '/files/' + slot + '/parts/' + partNumber, {
+            method: 'PUT',
+            headers: { ...authHeader, 'Content-Type': 'application/octet-stream' },
+            body: chunk,
+          })
+          if (!res.ok) throw reviewUploadError(res.status)
+        })
+      }
+    }
+
+    let nextIndex = 0
+    let firstError: unknown
+    const worker = async () => {
+      while (!firstError) {
+        const idx = nextIndex++
+        if (idx >= tasks.length) return
+        try {
+          await tasks[idx]!()
+        } catch (error) {
+          firstError ??= error
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(REVIEW_UPLOAD_CONCURRENCY, tasks.length) }, worker))
+    if (firstError) throw firstError
+
+    await Promise.all(
+      multipartFiles.map(async ({ slot }) => {
+        const res = await fetch(uploadBase + '/files/' + slot + '/complete', {
+          method: 'POST',
+          headers: authHeader,
+          cache: 'no-store',
+          redirect: 'error',
+          credentials: 'omit',
+          referrerPolicy: 'no-referrer',
+        })
+        if (!res.ok) throw reviewUploadError(res.status)
+      }),
+    )
+
+    const committed = await fetch(uploadBase + '/commit', {
+      method: 'POST',
+      headers: authHeader,
+      cache: 'no-store',
+      redirect: 'error',
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+    })
+    if (!committed.ok || !committed.headers.get('Content-Type')?.includes('application/json'))
+      throw reviewUploadError(committed.status)
+    return await committed.json() as ReviewLink
+  } catch (error) {
+    void fetch(uploadBase, {
+      method: 'DELETE',
+      headers: authHeader,
+      cache: 'no-store',
+      redirect: 'error',
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+    }).catch(() => {})
+    throw error
+  }
 }
 export async function listProducerReviews(wallet: PayoutWallet): Promise<ProducerReview[]> {
   const proof = await authorize(wallet, 'list_reviews', wallet.account)

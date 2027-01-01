@@ -17,6 +17,14 @@ import {
 } from './smartAccountWallet.ts'
 import type { PayoutWallet } from './wallet.ts'
 
+export class PreBroadcastError extends Error {
+  readonly preBroadcast = true
+  constructor(message: string) {
+    super(message)
+    this.name = 'PreBroadcastError'
+  }
+}
+
 export function exactHex(value: string, expectedBytes: number, label: string): Buffer {
   const clean = value.trim().toLowerCase()
   if (!/^[a-f0-9]+$/.test(clean) || clean.length !== expectedBytes * 2) {
@@ -144,33 +152,47 @@ export async function signVerifyAndSend(
   journal?: PaymentJournal,
 ): Promise<{ txHash: string; ledger: number; returnValue?: xdr.ScVal }> {
   if (!wallet.signContractTx) {
-    throw new Error(
+    throw new PreBroadcastError(
       'This wallet adapter does not expose Soroban contract signing yet. Use the Testnet session wallet or Freighter / Varial.',
     )
   }
   const expectedHash = Buffer.from(tx.hash()).toString('hex')
   const policy = feePolicyFor(profile.network)
   if (BigInt(tx.fee) > policy.maxCombinedFeeStroops) {
-    throw new Error(`Estimated fee ${tx.fee} exceeds ceiling ${policy.maxCombinedFeeStroops}.`)
+    throw new PreBroadcastError(`Estimated fee ${tx.fee} exceeds ceiling ${policy.maxCombinedFeeStroops}.`)
   }
-  await journal?.register(expectedHash)
-  onStatus?.('Approve the Testnet transaction in your wallet…')
-  const signedXdr = await wallet.signContractTx(tx.toXDR(), profile.networkPassphrase)
+  let signedXdr: string
+  try {
+    await journal?.register(expectedHash)
+    onStatus?.('Approve the Testnet transaction in your wallet…')
+    signedXdr = await wallet.signContractTx(tx.toXDR(), profile.networkPassphrase)
+  } catch (err) {
+    if (err instanceof PreBroadcastError) throw err
+    throw new PreBroadcastError(err instanceof Error ? err.message : String(err))
+  }
   const signed = TransactionBuilder.fromXDR(signedXdr, profile.networkPassphrase)
   if (!('signatures' in signed) || signed.signatures.length === 0) {
-    throw new Error('Wallet returned an unsigned transaction.')
+    throw new PreBroadcastError('Wallet returned an unsigned transaction.')
   }
   if (Buffer.from(signed.hash()).toString('hex') !== expectedHash) {
-    throw new Error('Wallet modified the transaction before signing.')
+    throw new PreBroadcastError('Wallet modified the transaction before signing.')
   }
   const sig = signed.signatures[0]
   if (!sig || !Keypair.fromPublicKey(wallet.account).verify(signed.hash(), sig.signature)) {
-    throw new Error('Invalid wallet signature.')
+    throw new PreBroadcastError('Invalid wallet signature.')
   }
   onStatus?.('Submitting to Stellar Testnet…')
-  await journal?.beforeSend(expectedHash)
+  try {
+    await journal?.beforeSend(expectedHash)
+  } catch (err) {
+    if (err instanceof PreBroadcastError) throw err
+    throw new PreBroadcastError(err instanceof Error ? err.message : String(err))
+  }
   const sent = await server.sendTransaction(signed)
-  if (sent.status === 'ERROR') await journal?.rejected(expectedHash)
+  if (sent.status === 'ERROR') {
+    await journal?.rejected(expectedHash)
+    throw new PreBroadcastError(`Transaction rejected (${sent.status}).`)
+  }
   if (sent.status !== 'PENDING' && sent.status !== 'DUPLICATE') {
     throw new Error(`Transaction rejected (${sent.status}).`)
   }
@@ -183,7 +205,7 @@ export async function signVerifyAndSend(
     }
     if (res.status !== 'SUCCESS') {
       await journal?.rejected(expectedHash)
-      throw new Error(`Transaction failed on-chain (${res.status}).`)
+      throw new PreBroadcastError(`Transaction failed on-chain (${res.status}).`)
     }
     return {
       txHash: expectedHash,

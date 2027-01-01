@@ -53,7 +53,7 @@ const primary = 'fc-btn fc-btn-primary'
 const panels = {
   activity: [
     'Review inbox',
-    'Refresh with your wallet to see feedback and manage access across projects. Timestamps refer to the shared version.',
+    'Feedback and access across projects for your connected wallet. Timestamps refer to the shared version.',
   ],
   share: [
     'Client review',
@@ -79,6 +79,9 @@ export default function LicensedMix({ supervising, active, publish, browsing, sh
 }) {
   const { wallet, setPickerOpen, busy: connecting, error: walletError, refreshBalance } = useWallet()
   const [reviews, inbox] = useState<ProducerReview[]>([])
+  const [reviewsLoaded, setReviewsLoaded] = useState(false)
+  const reviewsRequestRef = useRef(0)
+  const accountRef = useRef<string | undefined>(undefined)
   const [previewAllowed, permit] = useState(false)
   const [link, share] = useState<ReviewLink>()
   const [target, replaceAt] = useState<number>()
@@ -105,6 +108,7 @@ export default function LicensedMix({ supervising, active, publish, browsing, sh
   const [pubStage, setPubStage] = useState<PublishStage>('audio')
   const [published, confirm] = useState('')
   const account = wallet?.account
+  accountRef.current = account
   const orders = saved.filter((s) => s.account === account)
   const params = new URLSearchParams(location.hash.split('?')[1])
   const requestedRecording = browsing && params.get('browse')
@@ -208,8 +212,10 @@ export default function LicensedMix({ supervising, active, publish, browsing, sh
 
   useEffect(() => {
     let current = true
+    reviewsRequestRef.current += 1
     save([])
     inbox([])
+    setReviewsLoaded(false)
     setConfirmed(undefined)
     share(undefined)
     protect('')
@@ -259,6 +265,17 @@ export default function LicensedMix({ supervising, active, publish, browsing, sh
       status('')
       wait(false)
     }
+  }
+
+  const refreshReviews = (activeWallet: NonNullable<typeof wallet>) => {
+    const req = ++reviewsRequestRef.current
+    const reqAccount = activeWallet.account
+    return run(async () => {
+      const result = await listProducerReviews(activeWallet)
+      if (reviewsRequestRef.current !== req || accountRef.current !== reqAccount) return
+      inbox(result)
+      setReviewsLoaded(true)
+    }, 'Checking activity…')
   }
 
   const refresh = () => run(async () => show(await listings('checkout=1', true)), 'Checking catalog signatures…')
@@ -325,8 +342,14 @@ export default function LicensedMix({ supervising, active, publish, browsing, sh
       versionInfo={{
         status: row => wallet ? versionStatus(row, orders, reviews) : 'Connect the paying wallet to check approval and licenses',
         refresh: wallet ? async () => {
+          const req = ++reviewsRequestRef.current
+          const reqAccount = wallet.account
           const [links, purchases] = await Promise.all([listProducerReviews(wallet), history(wallet.account)])
-          inbox(links)
+          if (accountRef.current !== reqAccount) return
+          if (reviewsRequestRef.current === req) {
+            inbox(links)
+            setReviewsLoaded(true)
+          }
           save(purchases)
         } : undefined,
       }}
@@ -391,10 +414,14 @@ export default function LicensedMix({ supervising, active, publish, browsing, sh
           <>
             <button
               className={secondary}
-              onClick={() => void run(async () => inbox(await listProducerReviews(wallet)), 'Checking activity…')}
+              disabled={busy}
+              onClick={() => void refreshReviews(wallet)}
             >
               Refresh review activity
             </button>
+            {reviewsLoaded && !reviews.length && !busy && !error && (
+              <p className="sp-field-hint">No review links for this wallet yet.</p>
+            )}
             {reviews.map((r) => (
               <div key={r.id} className="ar-form">
                 <strong>
@@ -417,12 +444,13 @@ export default function LicensedMix({ supervising, active, publish, browsing, sh
                 {!r.revoked && (
                   <button
                     className={secondary}
+                    disabled={busy}
                     onClick={() =>
                       void run(async () => {
                         await revokeReviewLink(wallet, r.id)
                         if (link?.id === r.id) share(undefined)
                         if (handoff?.id === r.id) setHandoff(undefined)
-                        inbox(reviews.map((item) => (item === r ? { ...item, revoked: true } : item)))
+                        inbox((current) => current.map((item) => (item.id === r.id ? { ...item, revoked: true } : item)))
                       }, 'Revoking link…')
                     }
                   >
@@ -688,7 +716,14 @@ export default function LicensedMix({ supervising, active, publish, browsing, sh
                 </button>
               )}
               {account && (
-                <button className={secondary} disabled={busy} onClick={() => open('activity')}>
+                <button
+                  className={secondary}
+                  disabled={busy}
+                  onClick={() => {
+                    open('activity')
+                    if (wallet) void refreshReviews(wallet)
+                  }}
+                >
                   Review inbox
                 </button>
               )}

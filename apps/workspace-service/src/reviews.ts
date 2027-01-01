@@ -8,15 +8,12 @@ import { listeningWav } from '../../../generated/stemproof.js'
 import type { Storage } from './catalog.ts'
 import { consumeVerifiedNonce, type ChallengeScope } from './authNonce.ts'
 import { licensed } from './reviewEvidence.ts'
-import { auth, comment, decision, digest, metadata, type Metadata } from './reviewInput.ts'
+import { auth, comment, decision, digest, hasLicenseMetadata, metadata, type Metadata } from './reviewInput.ts'
 import { details, hash, publishStagedReview, type StagedVersion, type VerifiedDelivery } from './reviewRepository.ts'
+import { reviewStaging } from './reviewStaging.ts'
 import { storeAndReadReviewFile, storeReviewFile } from './reviewStorage.ts'
 export { publishStagedReview } from './reviewRepository.ts'
 export { pruneReviews } from './reviewStorage.ts'
-
-function hasLicenseMetadata(m: Metadata) {
-  return Boolean(m.deliverableAllowed && m.orderId && m.orderDigest && m.txHash && m.briefJson && m.reviewKitJson)
-}
 
 function signingKey() {
   const seed = process.env.REVIEW_SIGNING_SEED
@@ -377,6 +374,7 @@ export function reviews(sql: postgres.Sql, storage: Storage, scope: ChallengeSco
     })
     return receipt ? c.json(receipt) : c.json({ error: 'Invalid decision' }, 400)
   })
+  app.route('/uploads', reviewStaging(sql, storage, scope))
   app.route('/:token', client)
   return app
 }

@@ -1,6 +1,6 @@
 import type { PayoutWallet } from '@stemproof/stellar'
 import { TESTNET } from '../../../../packages/stellar/src/deployment'
-import { authorize, EMPTY_PAYLOAD_DIGEST, enc, request } from '../catalog/api'
+import { authorize, EMPTY_PAYLOAD_DIGEST, enc, request, uploadApiOrigin } from '../catalog/api'
 import { fromBase64, toBase64 } from './recoveryExport'
 
 export type RemoteFile = { parts: string[]; bytes: number; secret: string }
@@ -28,7 +28,8 @@ export async function connectCloud(wallet: PayoutWallet, signal: AbortSignal) {
   let token = initial.token
   const controller = new AbortController()
   async function send(path: string, body?: BodyInit, renew = true): Promise<Response> {
-    const response = await fetch('/api/v2/sync/' + path, {
+    const apiOrigin = path === 'objects' && body !== undefined ? uploadApiOrigin() : ''
+    const response = await fetch((apiOrigin ? apiOrigin : '') + '/api/v2/sync/' + path, {
       headers: { Authorization: 'Bearer ' + token },
       ...(body !== undefined ? { method: 'POST', body } : {}),
       cache: 'no-store', credentials: 'omit', redirect: 'error',
@@ -91,15 +92,26 @@ export async function connectCloud(wallet: PayoutWallet, signal: AbortSignal) {
     async upload(name: string, bytes: Uint8Array): Promise<RemoteFile> {
       const secret = crypto.getRandomValues(new Uint8Array(32))
       const key = await crypto.subtle.importKey('raw', secret, 'AES-GCM', false, ['encrypt'])
-      const parts: string[] = []
       const size = 4 * 1024 * 1024 - 28
-      for (let i = 0; i < bytes.length; i += size) {
-        const iv = crypto.getRandomValues(new Uint8Array(12))
-        const additionalData = enc([wallet.account, name, parts.length, bytes.length])
-        const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData }, key, bytes.slice(i, i + size))
-        const { id } = await (await send('objects', new Blob([iv, encrypted]))).json()
-        parts.push(id)
-      }
+      const partCount = Math.max(1, Math.ceil(bytes.length / size))
+      const parts = Array.from<string>({ length: partCount })
+      let next = 0
+      const workers = Math.min(3, partCount)
+      await Promise.all(Array.from({ length: workers }, async () => {
+        while (next < partCount) {
+          const index = next++
+          const start = index * size
+          const iv = crypto.getRandomValues(new Uint8Array(12))
+          const additionalData = enc([wallet.account, name, index, bytes.length])
+          const encrypted = await crypto.subtle.encrypt(
+            { name: 'AES-GCM', iv, additionalData },
+            key,
+            bytes.slice(start, start + size),
+          )
+          const { id } = await (await send('objects', new Blob([iv, encrypted]))).json()
+          parts[index] = id
+        }
+      }))
       return { parts, bytes: bytes.length, secret: toBase64(secret) }
     },
     async download(name: string, file: RemoteFile) {

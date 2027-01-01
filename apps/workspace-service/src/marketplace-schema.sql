@@ -113,7 +113,10 @@ CREATE TABLE IF NOT EXISTS review_uploads (
   id uuid PRIMARY KEY,
   preview_count integer NOT NULL CHECK (preview_count BETWEEN 1 AND 6),
   has_delivery boolean NOT NULL,
-  expires_at timestamptz NOT NULL DEFAULT now() + interval '1 hour'
+  expires_at timestamptz NOT NULL DEFAULT now() + interval '1 hour',
+  upload_token_digest text,
+  metadata_json jsonb,
+  staged_files jsonb NOT NULL DEFAULT '{}'::jsonb
 );
 CREATE INDEX IF NOT EXISTS review_upload_expiry_idx ON review_uploads (expires_at);
 

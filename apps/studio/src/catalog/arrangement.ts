@@ -43,6 +43,7 @@ import {
   recoverOrderWithProof,
   request,
   trust,
+  uploadApiOrigin,
 } from './api'
 import { resolveCheckoutBrief, type Brief } from './brief'
 import type { Licensing } from '../timeline/projects'
@@ -253,7 +254,8 @@ export async function publishRecording(
     }),
   )
   form.set('audio', file)
-  const { id } = await request<{ id: string }>('stems', form, 'POST', api)
+  const apiOrigin = uploadApiOrigin()
+  const { id } = await request<{ id: string }>('stems', form, 'POST', apiOrigin ? apiOrigin + api : api)
   invalidateListings()
   return id
 }

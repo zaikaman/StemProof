@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState, type FormEvent } from 'react'
 import { liveQuery } from 'dexie'
 import { StrKey } from '@stemproof/stellar'
 import {
@@ -41,6 +41,17 @@ import { available } from './budgetSync'
 import { formatAssetAmount, parseAssetAmount, type AssetSymbol } from '../orders/money'
 import { useWallet } from '../wallet/WalletContext'
 import { Context } from '../supervisor/state'
+import {
+  cancelPendingCheckout,
+  fetchAgentProcurements,
+  type ProcurementRecord,
+} from '../supervisor/agentClient'
+import {
+  displayStemName,
+  formatCheckoutExpiry,
+  isChallengeExpired,
+  isUnpaidChallenge,
+} from '../supervisor/agentControlsFormat'
 import { authorize, enc } from '../catalog/api'
 import {
   ensureDelegateSynced,
@@ -85,6 +96,9 @@ export function CampaignSmartAccountDialog({
   const [localSignerKeys, setLocalSignerKeys] = useState<Set<string>>(() => new Set())
   const [onChainBalance, setOnChainBalance] = useState<bigint | null>(null)
   const [v4SaAllowed, setV4SaAllowed] = useState<boolean | null>(null)
+  const [unpaidCheckouts, setUnpaidCheckouts] = useState<ProcurementRecord[]>([])
+  const [hasLocalPendingTx, setHasLocalPendingTx] = useState(false)
+  const [procRefresh, setProcRefresh] = useState(0)
   const [campaignIdHex, setCampaignIdHex] = useState<string>(() => (/^[a-f0-9]{64}$/.test(campaignId) ? campaignId : ''))
 
   useEffect(() => {
@@ -165,6 +179,56 @@ export function CampaignSmartAccountDialog({
     autoSyncKeyRef.current = key
     void reconcileSmartAccountWithBackend(wallet, account, agentPay).catch(() => {})
   }, [account, wallet, agentPay])
+
+  const triggerProcRefresh = useCallback(() => setProcRefresh(n => n + 1), [])
+  useEffect(() => {
+    window.addEventListener('stemproof-budget-changed', triggerProcRefresh)
+    return () => window.removeEventListener('stemproof-budget-changed', triggerProcRefresh)
+  }, [triggerProcRefresh])
+
+  useEffect(() => {
+    if (!account || !wallet || !agentPay || account.delegates.length === 0) {
+      setUnpaidCheckouts([])
+      setHasLocalPendingTx(false)
+      return
+    }
+    const controller = new AbortController()
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10000)])
+    void Promise.all([
+      fetchAgentProcurements(account.contractId, undefined, signal, agentPay).catch(() => [] as ProcurementRecord[]),
+      db.pendingPayments.get(account.contractId).catch(() => undefined),
+    ]).then(([rows, localPending]) => {
+      if (controller.signal.aborted) return
+      setUnpaidCheckouts(rows.filter(r => isUnpaidChallenge(r) && !isChallengeExpired(r.expiresAt)))
+      setHasLocalPendingTx(Boolean(localPending))
+    })
+    return () => controller.abort()
+  }, [account, wallet, agentPay, procRefresh])
+
+  async function handleCancelCheckout(checkout: ProcurementRecord) {
+    if (!agentPay) return
+    setBusy(true)
+    setError('')
+    setStatus(`Canceling unpaid checkout ${checkout.procurementId.slice(0, 8)}…`)
+    try {
+      await cancelPendingCheckout(
+        {
+          procurementId: checkout.procurementId,
+          smartAccount: checkout.smartAccount,
+          note: 'Canceled unpaid checkout in Campaigns',
+        },
+        AbortSignal.timeout(10000),
+        agentPay,
+      )
+      setUnpaidCheckouts(prev => prev.filter(item => item.procurementId !== checkout.procurementId))
+      setStatus(`Unpaid checkout ${checkout.procurementId.slice(0, 8)}… canceled. Recordings are unlocked for retry.`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not cancel unpaid checkout.')
+      setStatus('')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const assetContract = assetSymbol === 'USDC' ? TESTNET_USDC.contractId : TESTNET.nativeSac
 
@@ -869,6 +933,50 @@ export function CampaignSmartAccountDialog({
                 </div>
               </div>
             </div>
+
+            {unpaidCheckouts.length > 0 && (
+              <section className="sa-section" aria-label="Unpaid checkouts">
+                <div className="sa-summary-head">
+                  <h4>Unpaid checkouts</h4>
+                  <StatusBadge tone="warn">{unpaidCheckouts.length} open</StatusBadge>
+                </div>
+                <p className="sp-field-hint">
+                  No payment was recorded for these checkouts. Cancel one to unlock its recordings immediately.
+                </p>
+                <ul className="sa-delegates">
+                  {unpaidCheckouts.map((checkout) => (
+                    <li className="sa-delegate-row" key={checkout.procurementId}>
+                      <div className="sa-delegate-head">
+                        <div className="sa-row">
+                          <strong>{displayStemName(checkout.stemId, checkout.procurementId)}</strong>
+                          <StatusBadge tone="warn">
+                            {hasLocalPendingTx ? 'Recovery pending' : 'Unpaid checkout'}
+                          </StatusBadge>
+                        </div>
+                        <button
+                          type="button"
+                          className="fc-btn fc-btn-secondary fc-btn-sm"
+                          disabled={busy || hasLocalPendingTx}
+                          onClick={() => void handleCancelCheckout(checkout)}
+                        >
+                          Cancel checkout
+                        </button>
+                      </div>
+                      <div className="sa-delegate-meta">
+                        <span>Checkout {checkout.procurementId.slice(0, 8)}…</span>
+                        {checkout.amountUnits && (
+                          <span>
+                            {formatAssetAmount(checkout.amountUnits, checkout.assetSymbol ?? account.assetSymbol)}{' '}
+                            {checkout.assetSymbol ?? account.assetSymbol}
+                          </span>
+                        )}
+                        {checkout.expiresAt && <span>{formatCheckoutExpiry(checkout.expiresAt)}</span>}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
 
             <SmartAccountDelegates
               account={account}

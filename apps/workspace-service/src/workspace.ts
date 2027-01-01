@@ -34,8 +34,8 @@ export async function verifyOnChainSmartAccount(
     if (!Number.isFinite(expiresMs)) return false
     const expectedCap = BigInt(expected.budgetCap)
     const expectedMaxPerOrder = BigInt(expected.maxPerOrder)
-    await requireCurrentAccount(contractId, profile)
-    const [budget, info] = await Promise.all([
+    const [, budget, info] = await Promise.all([
+      requireCurrentAccount(contractId, profile),
       readOnChainBudget(contractId, expected.asset, profile),
       readOnChainCampaignInfo(contractId, profile),
     ])
@@ -55,8 +55,8 @@ export async function verifyOnChainSmartAccount(
 
 async function readChainCounters(smartAccount: string, asset: string, delegatePubkey: string) {
   try {
-    await requireCurrentAccount(smartAccount, CATALOG)
-    const [budget, grant] = await Promise.all([
+    const [, budget, grant] = await Promise.all([
+      requireCurrentAccount(smartAccount, CATALOG),
       readOnChainBudget(smartAccount, asset, CATALOG),
       readOnChainDelegate(smartAccount, delegatePubkey, CATALOG),
     ])
@@ -175,8 +175,12 @@ export function mountPqRoutes(
     verifyOnChainAccount: (contractId, expected) => verifyOnChainSmartAccount(contractId, expected, CATALOG),
     verifyOnChainDelegate: async (contractId, delegatePubkey, expectedActive) => {
       try {
-        if (expectedActive) await requireCurrentAccount(contractId, CATALOG)
-        const grant = await readOnChainDelegate(contractId, delegatePubkey, CATALOG)
+        const [, grant] = expectedActive
+          ? await Promise.all([
+              requireCurrentAccount(contractId, CATALOG),
+              readOnChainDelegate(contractId, delegatePubkey, CATALOG),
+            ])
+          : [undefined, await readOnChainDelegate(contractId, delegatePubkey, CATALOG)]
         return Boolean(grant && grant.active === expectedActive)
       } catch {
         return false

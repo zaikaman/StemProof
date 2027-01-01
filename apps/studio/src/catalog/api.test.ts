@@ -9,6 +9,7 @@ import {
   authorize,
   authorizeUnlist,
   createReviewLink,
+  uploadApiOrigin,
   download,
   enc,
   filterStemsLocally,
@@ -287,6 +288,25 @@ describe('wallet authorization and catalog mutations', () => {
     await expect(getMusicianProfile('G500')).rejects.toThrow(/unavailable/i)
     expect((await getDashboard(wallet.account, true)).wallet).toBe(wallet.account)
 
+    mockFetch((url) => {
+      if (url.includes('/capabilities')) return json(caps)
+      if (url.includes('/musicians/invalid/dashboard')) {
+        return json({ error: 'Invalid wallet address. Expected a Stellar public key (G...).' }, 400)
+      }
+      if (url.includes('/musicians/legacy/dashboard')) return json({ error: 'Invalid input' }, 400)
+      if (url.includes('/musicians/plain/dashboard')) return new Response('bad', { status: 400 })
+      return new Response('err', { status: 500 })
+    })
+    await expect(getDashboard('invalid', true)).rejects.toThrow(
+      'Invalid wallet address. Expected a Stellar public key (G...).',
+    )
+    await expect(getDashboard('legacy', true)).rejects.toThrow(
+      'Invalid wallet address. Expected a Stellar public key (G...).',
+    )
+    await expect(getDashboard('plain', true)).rejects.toThrow(
+      'Invalid wallet address. Expected a Stellar public key (G...).',
+    )
+
     // recordOrder & recoverOrderWithProof all status branches
     const p = { networkId: 'n', checkout: 'c', nativeSac: 's', orderId: 'o', payer: wallet.account, items: [] } as never
     mockFetch(() => json({ txHash: 't1', ledger: 10 }))
@@ -313,14 +333,26 @@ describe('wallet authorization and catalog mutations', () => {
     mockFetch(() => new Response('err', { status: 500 }))
     await expect(recoverOrderWithProof(p, 't2', ['s1'], new Uint8Array([1]))).rejects.toThrow(/Catalog unavailable/)
 
-    // Review links
+    // Review links (staged parallel upload)
     const nonce = 'c'.repeat(64)
     const nonceId = '00000000-0000-4000-8000-000000000001'
+    const seenUrls: Array<{ url: string; method: string; auth?: string }> = []
     mockFetch((url, init) => {
+      const headers = new Headers(init.headers)
+      seenUrls.push({
+        url,
+        method: init.method ?? 'GET',
+        ...(headers.get('authorization') ? { auth: headers.get('authorization')! } : {}),
+      })
       if (url.endsWith('/auth/nonce')) {
         const body = JSON.parse(new TextDecoder().decode(init.body as Uint8Array)) as { action: string; resourceId: string }
         return json({ nonceId, nonce, expiresAt, challengeText: makeChallenge(body.action, body.resourceId, nonce) })
       }
+      if (url.endsWith('/reviews/uploads')) {
+        return json({ uploadId: 'up-1', uploadToken: 'tok-up', partSize: 8 * 1024 * 1024, multipart: false, expiresAt }, 201)
+      }
+      if (url.includes('/reviews/uploads/up-1/files/v0')) return json({ slot: 'v0', size: 1, checksum: 'a'.repeat(64) })
+      if (url.endsWith('/reviews/uploads/up-1/commit')) return json({ id: 'rev-1', token: 't'.repeat(43), expiresAt }, 201)
       if (url.endsWith('/revoke')) return json({ revoked: true })
       if (url.endsWith('/list')) return json([])
       return json({ id: 'rev-1' })
@@ -331,7 +363,95 @@ describe('wallet authorization and catalog mutations', () => {
       expiresInHours: 24,
       versions: [{ versionNumber: 1, label: 'v1', notes: '', recipeHex: '00', durationSeconds: 1, wav: new Blob(['w']) }],
     })).id).toBe('rev-1')
+    expect(seenUrls.map((s) => `${s.method} ${s.url}`)).toEqual([
+      'POST /api/v2/auth/nonce',
+      'POST /api/v2/reviews/uploads',
+      'PUT /api/v2/reviews/uploads/up-1/files/v0',
+      'POST /api/v2/reviews/uploads/up-1/commit',
+    ])
+    expect(seenUrls[2]!.auth).toBe('Bearer tok-up')
     expect(await listProducerReviews(wallet)).toEqual([])
     expect(await revokeReviewLink(wallet, 'rev-1')).toEqual({ revoked: true })
+  })
+
+  test('routes staged review uploads directly to stemproof-api-origin, uses multipart, retries transient PUT failures and aborts on failure', async () => {
+    vi.stubGlobal('location', { origin })
+    const prevDoc = globalThis.document
+    const setMeta = (content: string | null) => {
+      vi.stubGlobal('document', {
+        querySelector: (selector: string) =>
+          selector === 'meta[name="stemproof-api-origin"]' && content !== null
+            ? { getAttribute: () => content }
+            : null,
+      })
+    }
+    try {
+      setMeta('https://api.example.com')
+      expect(uploadApiOrigin()).toBe('https://api.example.com')
+      setMeta('http://api.example.com')
+      expect(uploadApiOrigin()).toBe('')
+      setMeta('https://api.example.com/subpath')
+      expect(uploadApiOrigin()).toBe('')
+      setMeta('https://api.example.com')
+
+      const nonce = 'd'.repeat(64)
+      const nonceId = '00000000-0000-4000-8000-000000000001'
+      const calls: string[] = []
+      let part1Attempts = 0
+      mockFetch((url, init) => {
+        const key = `${init.method ?? 'GET'} ${url}`
+        calls.push(key)
+        if (url.endsWith('/auth/nonce')) {
+          const body = JSON.parse(new TextDecoder().decode(init.body as Uint8Array)) as { action: string; resourceId: string }
+          return json({ nonceId, nonce, expiresAt, challengeText: makeChallenge(body.action, body.resourceId, nonce) })
+        }
+        if (url === 'https://api.example.com/api/v2/reviews/uploads') {
+          return json({ uploadId: 'up-2', uploadToken: 'tok-2', partSize: 4, multipart: true, expiresAt }, 201)
+        }
+        if (url.endsWith('/files/v0/parts/1')) {
+          part1Attempts++
+          if (part1Attempts === 1) return new Response('bad gateway', { status: 502 })
+        }
+        if (url.endsWith('/commit')) return json({ id: 'rev-2', token: 't'.repeat(43), expiresAt }, 201)
+        return json({ ok: true })
+      })
+
+      const created = await createReviewLink(wallet, {
+        projectTitle: 'MP',
+        campaignLabel: 'C',
+        expiresInHours: 24,
+        versions: [{ versionNumber: 1, label: 'v1', notes: '', recipeHex: '00', durationSeconds: 1, wav: new Blob([new Uint8Array(9)]) }],
+      })
+      expect(created.id).toBe('rev-2')
+      expect(part1Attempts).toBe(2)
+      expect(calls[0]).toBe('POST https://api.example.com/api/v2/auth/nonce')
+      expect(calls).toContain('POST https://api.example.com/api/v2/reviews/uploads/up-2/files/v0/multipart')
+      expect(calls).toContain('PUT https://api.example.com/api/v2/reviews/uploads/up-2/files/v0/parts/3')
+      expect(calls).toContain('POST https://api.example.com/api/v2/reviews/uploads/up-2/files/v0/complete')
+      expect(calls.at(-1)).toBe('POST https://api.example.com/api/v2/reviews/uploads/up-2/commit')
+
+      calls.length = 0
+      mockFetch((url, init) => {
+        calls.push(`${init.method ?? 'GET'} ${url}`)
+        if (url.endsWith('/auth/nonce')) {
+          const body = JSON.parse(new TextDecoder().decode(init.body as Uint8Array)) as { action: string; resourceId: string }
+          return json({ nonceId, nonce, expiresAt, challengeText: makeChallenge(body.action, body.resourceId, nonce) })
+        }
+        if (url.endsWith('/reviews/uploads')) {
+          return json({ uploadId: 'up-3', uploadToken: 'tok-3', partSize: 1024, multipart: false, expiresAt }, 201)
+        }
+        if (url.endsWith('/files/v0')) return new Response('nope', { status: 400 })
+        return new Response(null, { status: 204 })
+      })
+      await expect(createReviewLink(wallet, {
+        projectTitle: 'Fail',
+        campaignLabel: 'C',
+        expiresInHours: 24,
+        versions: [{ versionNumber: 1, label: 'v1', notes: '', recipeHex: '00', durationSeconds: 1, wav: new Blob(['abc']) }],
+      })).rejects.toThrow('Check the submitted details and try again.')
+      expect(calls).toContain('DELETE https://api.example.com/api/v2/reviews/uploads/up-3')
+    } finally {
+      vi.stubGlobal('document', prevDoc)
+    }
   })
 })

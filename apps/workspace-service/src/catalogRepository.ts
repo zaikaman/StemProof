@@ -2,7 +2,7 @@ import type { Purchase } from '../../../packages/stellar/src/types.ts'
 import { fileURLToPath } from 'node:url'
 import { createHash, randomUUID } from 'node:crypto'
 import type postgres from 'postgres'
-import { synthesizePreviewWav } from './previewAudio.ts'
+import { renderPreview } from './renderPreview.ts'
 import { DEPLOYMENTS, TESTNET as net } from '../../../packages/stellar/src/deployment.ts'
 import { consumeVerifiedNonce, type ChallengeScope } from './authNonce.ts'
 import type { Storage } from './catalog.ts'
@@ -30,10 +30,16 @@ export async function insert(
   const id = randomUUID(),
     key = 'catalog/' + id + '.wav'
   const previewKey = 'previews/' + id + '.wav'
-  const preview = synthesizePreviewWav(audio)
-  const checksum = createHash('sha256').update(preview).digest('hex')
+  // Overlap original upload to R2 with CPU preview synthesis and hashing.
+  const originalPut = storage.put(key, audio)
+  originalPut.catch(() => {})
+  let previewPut: Promise<void> | undefined
   try {
-    await Promise.all([storage.put(key, audio), storage.put(previewKey, preview)])
+    const preview = renderPreview(audio, { frames, offset: stem.offset, channels: stem.channels })
+    const checksum = createHash('sha256').update(preview).digest('hex')
+    previewPut = storage.put(previewKey, preview)
+    previewPut.catch(() => {})
+    await Promise.all([originalPut, previewPut])
     const save = async (tx: postgres.Sql | postgres.TransactionSql) => {
       if (stem.replacesStemId) {
         const [old] = await tx`select active from catalog_stems where id=${stem.replacesStemId}
@@ -47,11 +53,12 @@ export async function insert(
         }
       }
       await tx`insert into catalog_stems(id,slot,title,artist_name,genre,bpm,musical_key,energy,tags,musician_key,payee_wallet,source_digest,frames,min_price_stroops,allowed_flags,use_code,valid_from,valid_until,agreement_text,agreement_digest,grant_signature,network_id,checkout_contract,object_key,seeded,replaces_stem_id,preview_object_key,preview_sha256,channels,deployment_epoch,settlement_asset,payee_kind,payee_mux_id,pq_key_id,pq_proof)
-values(${id},${g.slot},${title},${artistName},${genre},${bpm ?? null},${normalizedKey},${energy ?? null},${tags}::text[],${g.musician},${g.payee},${g.source},${frames},${g.minPrice},${g.allowedFlags},1,${g.validFrom},${g.validUntil},${agreement},${g.agreementDigest},${grantSignature},${networkId},${checkout},${key},${seeded},${stem.replacesStemId ?? null},${previewKey},${checksum},${"channels" in stem ? stem.channels : 1},${epoch},${asset},${mux === null ? 'classic_g' : 'muxed_w'},${mux},${pq},${"pq" in stem && stem.pq ? JSON.stringify(stem.pq) : null}::text::jsonb)`
+values(${id},${g.slot},${title},${artistName},${genre},${bpm ?? null},${normalizedKey},${energy ?? null},${tags}::text[],${g.musician},${g.payee},${g.source},${frames},${g.minPrice},${g.allowedFlags},1,${g.validFrom},${g.validUntil},${agreement},${g.agreementDigest},${grantSignature},${networkId},${checkout},${key},${seeded},${stem.replacesStemId ?? null},${previewKey},${checksum},${stem.channels},${epoch},${asset},${mux === null ? 'classic_g' : 'muxed_w'},${mux},${pq},${"pq" in stem && stem.pq ? JSON.stringify(stem.pq) : null}::text::jsonb)`
     }
     if (stem.replacesStemId) await sql.begin(save)
     else await save(sql)
   } catch (error) {
+    await Promise.allSettled(previewPut ? [originalPut, previewPut] : [originalPut])
     // Only remove our fresh upload after confirming that no commit references it.
     const linked = await sql`select 1 from catalog_stems where object_key=${key}`
     if (!linked.length) await Promise.all([storage.remove(key), storage.remove(previewKey)])

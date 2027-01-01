@@ -37,6 +37,50 @@ export function formatOptionPrice(
   if (symbol === 'MIXED') return 'Mixed currencies'
   return `${formatAssetAmount(price, symbol)} ${testPrefix ? 'test ' : ''}${symbol}`
 }
+export type CurrencyExcludedStem = { row: Listing; asset: AssetSymbol }
+const GENERIC_SLOT_TITLES = new Set(['drum', 'drums', 'bass', 'key', 'keys', 'mix'])
+const normalizePhrase = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ')
+const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+function mentionsTitle(haystacks: readonly string[], title: string): boolean {
+  if (title.length < 3 || GENERIC_SLOT_TITLES.has(title)) return false
+  const pattern = new RegExp(`(?:^|[^\\p{L}\\p{N}])${escapeRegex(title)}(?:$|[^\\p{L}\\p{N}])`, 'u')
+  return haystacks.some((hay) => hay && pattern.test(hay))
+}
+export function currencyExcludedMentions(
+  rows: readonly Listing[],
+  spec: Pick<Specs, 'asset' | 'preferences'>,
+  prompt = '',
+  useAt?: string,
+): CurrencyExcludedStem[] {
+  const requestedAsset = spec.asset ?? null
+  if (!requestedAsset) return []
+  const haystacks = [normalizePhrase(prompt), normalizePhrase(spec.preferences.join(' '))]
+  if (!haystacks.some(Boolean)) return []
+  const seen = new Set<string>()
+  const excluded: CurrencyExcludedStem[] = []
+  for (const row of rows) {
+    if (seen.has(row.id) || !available(row, useAt)) continue
+    const rowAsset = assetSymbolFor(row.grant)
+    if (rowAsset === requestedAsset) continue
+    if (!mentionsTitle(haystacks, normalizePhrase(row.title))) continue
+    seen.add(row.id)
+    excluded.push({ row, asset: rowAsset })
+  }
+  return excluded
+}
+export function formatCurrencyExclusions(
+  excluded: readonly CurrencyExcludedStem[],
+  requestedAsset: AssetSymbol,
+): string {
+  if (!excluded.length) return ''
+  const items = excluded
+    .slice(0, 3)
+    .map(({ row, asset }) => `${row.title} (${formatAssetAmount(BigInt(row.grant.minPrice), asset)} test ${asset})`)
+  const suffix = excluded.length > 3 ? ` and ${excluded.length - 3} more` : ''
+  const otherAssets = [...new Set(excluded.map((e) => e.asset))]
+  const verb = excluded.length === 1 ? 'is' : 'are'
+  return `Excluded by ${requestedAsset} filter · ${items.join(', ')}${suffix} ${verb} priced in ${otherAssets.join(' / ')}.`
+}
 const words = (r: Listing) => [r.title, r.genre, ...(r.tags ?? [])].join(' ').toLowerCase()
 const family = (name: string) => {
   const text = name.trim().toLowerCase()

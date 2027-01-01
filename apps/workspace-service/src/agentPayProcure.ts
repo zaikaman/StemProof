@@ -137,6 +137,68 @@ function replayExistingProcurement(
   return null
 }
 
+type AccountAndDelegateRow = SmartAccountRow & {
+  d_id: string | null
+  d_smart_account: string | null
+  d_delegate_pubkey: string | null
+  d_role: DelegateRow['role'] | null
+  d_max_per_order: string | null
+  d_budget_cap: string | null
+  d_required_rights_mask: number | null
+  d_human_approval_required_for_private: boolean | null
+  d_expires_at: Date | string | null
+  d_revoked_at: Date | string | null
+  d_paused_at: Date | string | null
+}
+
+async function fetchAccountAndDelegate(
+  sql: SqlLike,
+  networkId: string,
+  smartAccount: string,
+  delegateId: string,
+): Promise<{ account: SmartAccountRow | null; delegate: DelegateRow | null }> {
+  const [row] = await sql<AccountAndDelegateRow[]>`
+    select
+      sa.contract_id, sa.network_id, sa.owner_wallet, sa.asset, sa.budget_cap, sa.max_per_order, sa.expires_at, sa.status,
+      d.id as d_id, d.smart_account as d_smart_account, d.delegate_pubkey as d_delegate_pubkey,
+      d.role as d_role, d.max_per_order as d_max_per_order, d.budget_cap as d_budget_cap,
+      d.required_rights_mask as d_required_rights_mask,
+      d.human_approval_required_for_private as d_human_approval_required_for_private,
+      d.expires_at as d_expires_at, d.revoked_at as d_revoked_at, d.paused_at as d_paused_at
+    from campaign_smart_accounts sa
+    left join smart_account_delegates d
+      on d.id = ${delegateId} and d.smart_account = sa.contract_id
+    where sa.network_id = ${networkId} and sa.contract_id = ${smartAccount}
+  `
+  if (!row) return { account: null, delegate: null }
+  const account: SmartAccountRow = {
+    contract_id: row.contract_id,
+    network_id: row.network_id,
+    owner_wallet: row.owner_wallet,
+    asset: row.asset,
+    budget_cap: row.budget_cap,
+    max_per_order: row.max_per_order,
+    expires_at: row.expires_at,
+    status: row.status,
+  }
+  const delegate: DelegateRow | null = row.d_id
+    ? {
+        id: row.d_id,
+        smart_account: row.d_smart_account!,
+        delegate_pubkey: row.d_delegate_pubkey!,
+        role: row.d_role!,
+        max_per_order: row.d_max_per_order!,
+        budget_cap: row.d_budget_cap!,
+        required_rights_mask: row.d_required_rights_mask!,
+        human_approval_required_for_private: row.d_human_approval_required_for_private!,
+        expires_at: row.d_expires_at!,
+        revoked_at: row.d_revoked_at,
+        paused_at: row.d_paused_at,
+      }
+    : null
+  return { account, delegate }
+}
+
 export async function handleProcure(
   c: Context,
   sql: postgres.Sql,
@@ -170,19 +232,25 @@ export async function handleProcure(
       return c.json({ error: 'Catalog terms changed. Refresh the mix before paying.' }, 409)
   }
 
-  // Pre-fetch all external RPC checks OUTSIDE the Postgres transaction and advisory lock.
-  const [preAccount] = await sql<SmartAccountRow[]>`
-    select contract_id, network_id, owner_wallet, asset, budget_cap, max_per_order, expires_at, status
-    from campaign_smart_accounts
-    where network_id = ${scope.networkId} and contract_id = ${req.smartAccount}
-  `
+  let preParsedProof: z.infer<typeof paymentProofSchema> | null = null
+  if (proofHeader && options.verifySettlementProof) {
+    preParsedProof = parsePaymentProofHeader(proofHeader)
+    if (!preParsedProof) {
+      return c.json({ error: 'INVALID_PAYMENT_PROOF', message: 'Malformed X-Payment-Proof header.' }, 400)
+    }
+  }
+
+  // Pre-fetch all DB metadata and external RPC checks OUTSIDE the Postgres transaction and advisory lock.
+  const [{ account: preAccount, delegate: preDelegate }, preExistingRows] = await Promise.all([
+    fetchAccountAndDelegate(sql, scope.networkId, req.smartAccount, req.delegateId),
+    proofHeader && options.verifySettlementProof
+      ? sql<{ state: string; challenge_json: X402Challenge | string | null }[]>`
+          select state, challenge_json from agent_procurements
+          where network_id = ${scope.networkId} and idempotency_key = ${req.idempotencyKey}
+        `
+      : Promise.resolve([] as { state: string; challenge_json: X402Challenge | string | null }[]),
+  ])
   if (!preAccount) return c.json({ error: 'SMART_ACCOUNT_NOT_FOUND' }, 404)
-  const [preDelegate] = await sql<DelegateRow[]>`
-    select id, smart_account, delegate_pubkey, role, max_per_order, budget_cap,
-           required_rights_mask, human_approval_required_for_private, expires_at, revoked_at, paused_at
-    from smart_account_delegates
-    where id = ${req.delegateId} and smart_account = ${req.smartAccount}
-  `
   if (!preDelegate) return c.json({ error: 'DELEGATE_NOT_FOUND' }, 404)
   if (!canCallerAccessDelegate(preAccount, preDelegate, caller)) {
     return c.json({ error: 'FORBIDDEN', message: 'Caller is not authorized to spend from this delegate.' }, 403)
@@ -191,52 +259,52 @@ export async function handleProcure(
     return c.json({ error: 'ASSET_MISMATCH', message: 'Asset does not match campaign smart account asset.' }, 400)
   }
 
-  const chain = await options.readChainCounters?.(req.smartAccount, req.asset, preDelegate.delegate_pubkey)
+  const preExisting = preExistingRows[0]
+  const preChallenge = decodeJsonb<X402Challenge>(preExisting?.challenge_json)
+  const shouldVerifyHook = Boolean(
+    proofHeader &&
+    options.verifySettlementProof &&
+    preParsedProof &&
+    preExisting &&
+    preExisting.state === 'challenged' &&
+    preChallenge,
+  )
+  if (shouldVerifyHook && preParsedProof!.profile !== preChallenge!.epoch) {
+    return c.json({ error: 'PROFILE_MISMATCH', message: 'Payment proof profile does not match challenge epoch.' }, 403)
+  }
+
+  const shouldReadChain = Boolean(
+    options.readChainCounters &&
+    (!proofHeader || shouldVerifyHook || !options.verifySettlementProof),
+  )
+  const [chain, preVerifiedHook] = await Promise.all([
+    shouldReadChain
+      ? options.readChainCounters!(req.smartAccount, req.asset, preDelegate.delegate_pubkey)
+      : Promise.resolve(undefined),
+    shouldVerifyHook
+      ? options.verifySettlementProof!(
+          preParsedProof!,
+          preChallenge!,
+          req.smartAccount,
+          preDelegate.delegate_pubkey,
+        )
+      : Promise.resolve(null),
+  ])
   if (!proofHeader && options.readChainCounters && !chain)
     return c.json({ error: 'BUDGET_UNAVAILABLE', message: 'Cannot confirm Stellar spending. Refresh before paying.' }, 503)
   const onChainDelegateActive = chain?.active ?? true
-
-  let preParsedProof: z.infer<typeof paymentProofSchema> | null = null
-  let preVerifiedHook: { ok: boolean; certified?: boolean; kind?: 'checkout_v4'; error?: string } | null = null
-  if (proofHeader && options.verifySettlementProof) {
-    preParsedProof = parsePaymentProofHeader(proofHeader)
-    if (!preParsedProof) {
-      return c.json({ error: 'INVALID_PAYMENT_PROOF', message: 'Malformed X-Payment-Proof header.' }, 400)
-    }
-    const [preExisting] = await sql<{ state: string; challenge_json: X402Challenge | string | null }[]>`
-      select state, challenge_json from agent_procurements
-      where network_id = ${scope.networkId} and idempotency_key = ${req.idempotencyKey}
-    `
-    const preChallenge = decodeJsonb<X402Challenge>(preExisting?.challenge_json)
-    if (preExisting && preExisting.state === 'challenged' && preChallenge) {
-      if (preParsedProof.profile !== preChallenge.epoch) {
-        return c.json({ error: 'PROFILE_MISMATCH', message: 'Payment proof profile does not match challenge epoch.' }, 403)
-      }
-      preVerifiedHook = await options.verifySettlementProof(
-        preParsedProof,
-        preChallenge,
-        req.smartAccount,
-        preDelegate.delegate_pubkey,
-      )
-    }
-  }
 
   // Serialize only fast in-DB checks, cap enforcement, challenge creation, and settlement binding.
   const txResult = await sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtext(${`${scope.networkId}:${req.smartAccount}`}))`
 
-    const [account] = await tx<SmartAccountRow[]>`
-      select contract_id, network_id, owner_wallet, asset, budget_cap, max_per_order, expires_at, status
-      from campaign_smart_accounts
-      where network_id = ${scope.networkId} and contract_id = ${req.smartAccount}
-    `
+    const { account, delegate } = await fetchAccountAndDelegate(
+      tx,
+      scope.networkId,
+      req.smartAccount,
+      req.delegateId,
+    )
     if (!account) return { status: 404 as const, body: { error: 'SMART_ACCOUNT_NOT_FOUND' } }
-    const [delegate] = await tx<DelegateRow[]>`
-      select id, smart_account, delegate_pubkey, role, max_per_order, budget_cap,
-             required_rights_mask, human_approval_required_for_private, expires_at, revoked_at, paused_at
-      from smart_account_delegates
-      where id = ${req.delegateId} and smart_account = ${req.smartAccount}
-    `
     if (!delegate) return { status: 404 as const, body: { error: 'DELEGATE_NOT_FOUND' } }
     if (!canCallerAccessDelegate(account, delegate, caller)) {
       return {
@@ -375,18 +443,48 @@ export async function handleProcure(
     }
 
     if (!proofHeader && req.items) {
-      const prior = await tx<{ challenge_json: X402Challenge | string; stem_id: string }[]>`
-        select challenge_json, stem_id from agent_procurements
+      const prior = await tx<{
+        procurement_id: string
+        state: ProcurementRow['state']
+        tx_hash: string | null
+        expires_at: Date | string | null
+        challenge_json: X402Challenge | string | null
+        stem_id: string | null
+      }[]>`
+        select procurement_id, state, tx_hash, expires_at, challenge_json, stem_id
+        from agent_procurements
         where network_id=${scope.networkId} and smart_account=${req.smartAccount}
           and (tx_hash is not null or (state='challenged' and expires_at>now()))
+        order by (tx_hash is not null) desc, created_at desc
       `
-      const duplicate = prior.some(row => {
+      const matchedPrior = prior.find(row => {
         const old = decodeJsonb<X402Challenge>(row.challenge_json)
         return req.items!.some(line => old?.items
           ? old.items.some(previous => previous.source === line.source)
           : options.v4SaCatalog?.findById(line.source)?.title === row.stem_id)
       })
-      if (duplicate) return { status: 409 as const, body: { error: 'A recording was already purchased or has a pending checkout. Check Library before paying again.' } }
+      if (matchedPrior) {
+        if (matchedPrior.tx_hash !== null) {
+          return {
+            status: 409 as const,
+            body: {
+              code: 'ALREADY_PURCHASED',
+              procurementId: matchedPrior.procurement_id,
+              error: 'A recording was already purchased. Check Library before paying again.',
+            },
+          }
+        }
+        return {
+          status: 409 as const,
+          body: {
+            code: 'PENDING_CHECKOUT',
+            procurementId: matchedPrior.procurement_id,
+            stemId: matchedPrior.stem_id,
+            expiresAt: toIso(matchedPrior.expires_at),
+            error: 'An unpaid checkout for one of these recordings is still open. Cancel it in Library or Campaigns before paying again.',
+          },
+        }
+      }
     }
     if (!proofHeader || !existing || !challenged) {
       const procurementId = randomUUID()
@@ -552,7 +650,14 @@ async function finalizeProcureVerification(
     options.verifyDeliverableFromReceipt
   ) {
     const reg = await options.registerReceipt(txHash).catch(() => ({ state: 'pending_rpc' }))
-    const receipt = await options.getReceiptBundle(txHash).catch(() => ({ state: reg.state, bundle: undefined as Buffer | undefined, ledger: undefined as number | undefined }))
+    const receipt =
+      reg.state === 'available'
+        ? await options.getReceiptBundle(txHash).catch(() => ({
+            state: reg.state,
+            bundle: undefined as Buffer | undefined,
+            ledger: undefined as number | undefined,
+          }))
+        : { state: reg.state, bundle: undefined as Buffer | undefined, ledger: undefined as number | undefined }
     if (receipt.state !== 'available' || !receipt.bundle) {
       return c.json(
         {
